@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ideologies</title>
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../../../../styles/general.css" />
+  <link rel="stylesheet" href="../../../../../styles/menu.css" />
+  <link rel="stylesheet" href="../../../../../styles/secondary.css" />
+  <script type="module" src="../../../../../js/page-imports.js"></script>
+</head>
+<body>
+  <div id="menu-container"></div>
+
+<button id="go-back-btn" onclick="goBack()">← Go Back</button>
+
+<h1 id="page-title">Panategwa d Ideologies</h1>
+
+<div id="ideology-list" class="ideology-buttons">
+
+  <button class="ideology-button" data-ideology="Pitosialism">
+    Pitosialism
+  </button>
+
+  <button class="ideology-button" data-ideology="Rashootianism">
+    Rashootianism
+  </button>
+
+</div>
+
+<!-- IDEOLOGY CONTENT -->
+<div id="ideology-display"></div>
+
+<script defer>
+
+// --- Button click logic (LIKE MAP PAGE) ---
+document.querySelectorAll(".ideology-button").forEach(el => {
+  el.addEventListener("click", () => {
+    const ideology = el.dataset.ideology;
+    if (ideology) {
+      window.location.href = `panategwa-d-ideologies-page.html?ideology=${encodeURIComponent(ideology)}`;
+    }
+  });
+});
+
+// --- Ideology list
+const ideologies = {
+  "Pitosialism": `
+    <p>Main ideology of the Pitosians, focused on trade, seafaring, and strong community bonds.</p>
+  `,
+  "Rashootianism": `
+    <p>Focused on culture, storytelling, and artistic expression.</p>
+  `
+};
+
+// --- Get URL param ---
+function getParam(name) {
+  var search = window.location.search.substring(1);
+  return new URLSearchParams(search).get(name);
+}
+
+// --- Go Back function ---
+function goBack() {
+  window.location.href = "../civilization-page/civilization.html";
+}
+
+// The router re-runs this page's inline script inside a block, so a top-level
+// function is no longer a global and the markup's onclick="goBack()" could not
+// find it. Publishing it here is what keeps that button working.
+window.goBack = goBack;
+
+// --- Show ideology ---
+const ideologyParam = getParam("ideology");
+
+if (ideologyParam && ideologies[ideologyParam]) {
+
+  // AUTO TITLE GENERATED HERE
+  document.getElementById("ideology-display").innerHTML = `
+    <section>
+      <h2>${ideologyParam}</h2>
+      ${ideologies[ideologyParam]}
+    </section>
+  `;
+
+  // hide list + title
+  document.getElementById("ideology-list").style.display = "none";
+  document.getElementById("page-title").style.display = "none";
+
+  // show back button
+  document.getElementById("go-back-btn").style.display = "block";
+
+} else {
+  // hide back button if not inside ideology
+  document.getElementById("go-back-btn").style.display = "none";
+}
+
+</script>
+
+</body>
+</html>

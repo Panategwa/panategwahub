@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panategwa Hub - Streak</title>
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../styles/general.css" />
+  <link rel="stylesheet" href="../../styles/menu.css" />
+  <link rel="stylesheet" href="../../styles/secondary.css" />
+  <script type="module" src="../../js/page-imports.js"></script>
+
+  <style>
+    .streak-wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    .streak-card {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 20px;
+      padding: 18px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 18px 40px rgba(0,0,0,0.18);
+    }
+
+    .streak-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: start;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .streak-head h1 {
+      margin: 0 0 6px;
+    }
+
+    .streak-head p {
+      margin: 0;
+      opacity: 0.82;
+    }
+
+    .streak-summary {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .setting-card {
+      padding: 14px;
+      border-radius: 18px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+
+    .setting-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .setting-desc {
+      opacity: 0.82;
+      line-height: 1.4;
+    }
+
+    .streak-week {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .month-panel {
+      display: grid;
+      gap: 14px;
+      margin-top: 16px;
+    }
+
+    .month-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .month-grid-head,
+    .month-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .month-grid-label {
+      text-align: center;
+      font-size: 0.82rem;
+      opacity: 0.72;
+      padding-bottom: 4px;
+    }
+
+    .month-day {
+      min-height: 98px;
+      padding: 12px 10px;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.05);
+      display: grid;
+      gap: 6px;
+      align-content: start;
+    }
+
+    .month-day.claimed {
+      background: rgba(59,130,246,0.16);
+      border-color: rgba(125,211,252,0.24);
+    }
+
+    .month-day.missed {
+      background: rgba(127,29,29,0.18);
+      border-color: rgba(248,113,113,0.24);
+    }
+
+    .month-day.today {
+      background: rgba(15,118,110,0.2);
+      border-color: rgba(45,212,191,0.24);
+    }
+
+    .month-day-muted,
+    .month-day-spacer {
+      opacity: 0.4;
+    }
+
+    .month-day-spacer {
+      background: transparent;
+      border-color: transparent;
+    }
+
+    .month-day-number {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .month-day-state {
+      font-size: 0.84rem;
+      opacity: 0.78;
+    }
+
+    .month-day-reward {
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    .streak-day {
+      padding: 10px 8px;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08);
+      text-align: center;
+      display: grid;
+      gap: 4px;
+    }
+
+    .streak-day.done {
+      background: rgba(175,200,75,0.16);
+      border-color: rgba(175,200,75,0.22);
+    }
+
+    .streak-day-label {
+      font-size: 0.8rem;
+      opacity: 0.8;
+    }
+
+    .streak-day-xp {
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+
+    .streak-countdown-value {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .streak-countdown-note {
+      font-size: 0.86rem;
+      opacity: 0.72;
+      margin-top: 4px;
+    }
+
+    @media (max-width: 900px) {
+      .streak-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .streak-week,
+      .month-grid-head,
+      .month-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="menu-container"></div>
+
+<div class="streak-wrap">
+    <div id="streak-root"></div>
+  </div>
+</body>
+</html>

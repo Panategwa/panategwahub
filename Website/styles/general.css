@@ -1,0 +1,628 @@
+/* =========================
+   GENERAL.CSS
+   =========================
+Foundation layer. Loaded first on every page.
+
+  - the five theme tokens (:root) and everything derived from them
+  - body / html / image / typography / link / form resets
+  - generic page furniture shared by more than one page
+    (.button-container, .map-button, .inline-link, .button-row,
+     .section-hidden)
+
+Anything that styles a single page belongs in that page's own file.
+   ========================= */
+
+:root {
+  /* Panategwa Preset (Default) */
+  --c-base: #121a2c;
+  --c-panel: #0b1424;
+  --c-accent: #60a5fa;
+  --c-line: #94a3b8;
+  --c-text: #e7edf7;
+
+  /* --- derived: core --- */
+  --bg-color: var(--c-base);
+  --text-color: var(--c-text);
+  --button-text: color-mix(in srgb, var(--c-text) 94%, var(--c-base));
+  --link-color: color-mix(in srgb, var(--c-accent) 82%, var(--c-text));
+  --link-hover: color-mix(in srgb, var(--c-accent) 45%, var(--c-text));
+
+  /* --- derived: sidebar --- */
+  --menu-bg: color-mix(in srgb, var(--c-panel) 84%, transparent);
+  --menu-text: var(--c-text);
+  --menu-muted: color-mix(in srgb, var(--c-text) 52%, var(--c-panel));
+  --menu-edge: color-mix(in srgb, var(--c-line) 22%, transparent);
+  --menu-shadow: 14px 0 32px color-mix(in srgb, var(--c-base) 60%, transparent);
+
+  /* --- derived: menu buttons (fill = accent, outline = line) --- */
+  --menu-button: color-mix(in srgb, var(--c-accent) 12%, transparent);
+  --menu-button-outline: color-mix(in srgb, var(--c-line) 38%, transparent);
+  --menu-button-fill-hover: color-mix(in srgb, var(--c-accent) 20%, transparent);
+  --menu-button-outline-hover: color-mix(in srgb, var(--c-line) 70%, var(--c-accent));
+  --menu-button-text: color-mix(in srgb, var(--c-accent) 55%, var(--c-text));
+  --menu-button-fill-active: color-mix(in srgb, var(--c-accent) 26%, transparent);
+  --menu-button-outline-active: color-mix(in srgb, var(--c-accent) 80%, transparent);
+  --menu-button-text-active: var(--c-text);
+
+  /* --- derived: icon buttons --- */
+  --icon-fill: color-mix(in srgb, var(--c-accent) 10%, transparent);
+  --icon-outline: color-mix(in srgb, var(--c-line) 30%, transparent);
+  --icon-text: color-mix(in srgb, var(--c-text) 80%, var(--c-accent));
+  --icon-fill-hover: color-mix(in srgb, var(--c-accent) 22%, transparent);
+  --icon-outline-hover: color-mix(in srgb, var(--c-accent) 60%, transparent);
+
+  /* --- derived: buttons ---
+     Prefixed --btn-* rather than --button-* on purpose: account.css declares
+     its own --button-bg / --button-border / --button-shadow in a second :root
+     for the account page alone. Reusing those names here would let the shared
+     `button` rule silently pick up the account-only values on that one page. */
+  --btn-bg: color-mix(in srgb, var(--c-accent) 12%, transparent);
+  --btn-border: var(--surface-border);
+  --btn-bg-hover: color-mix(in srgb, var(--c-accent) 20%, transparent);
+  --btn-border-hover: color-mix(in srgb, var(--c-line) 70%, var(--c-accent));
+  --btn-bg-active: color-mix(in srgb, var(--c-accent) 30%, transparent);
+  --btn-border-active: color-mix(in srgb, var(--c-accent) 85%, transparent);
+  --btn-text-hover: var(--c-text);
+  --btn-shadow: 0 12px 26px color-mix(in srgb, var(--c-base) 45%, transparent);
+  --btn-shadow-pressed: 0 5px 12px color-mix(in srgb, var(--c-base) 60%, transparent);
+
+  /* --- derived: range sliders --- */
+  --slider-track: color-mix(in srgb, var(--c-text) 15%, transparent);
+  --slider-fill: color-mix(in srgb, var(--c-accent) 88%, var(--c-text));
+  --slider-thumb: color-mix(in srgb, var(--c-text) 96%, var(--c-base));
+  --slider-thumb-border: color-mix(in srgb, var(--c-text) 42%, var(--c-line));
+  --slider-thumb-border-hover: var(--c-accent);
+  --slider-shadow: 0 3px 8px color-mix(in srgb, var(--c-base) 55%, transparent);
+  --slider-grip-halo: color-mix(in srgb, var(--c-accent) 22%, transparent);
+
+  /* --- derived: surfaces --- */
+  --surface-border: color-mix(in srgb, var(--c-line) 38%, transparent);
+  --surface-border-strong: color-mix(in srgb, var(--c-line) 62%, var(--c-accent));
+  --surface-soft: color-mix(in srgb, var(--c-text) 8%, transparent);
+  --surface-raised: color-mix(in srgb, var(--c-panel) 70%, transparent);
+  --surface-shadow: 0 20px 44px color-mix(in srgb, var(--c-base) 70%, black);
+  --surface-shadow-strong: 0 20px 40px color-mix(in srgb, var(--c-base) 80%, black);
+
+  /* --- derived: ambience --- */
+  --page-glow-a: color-mix(in srgb, var(--c-accent) 12%, transparent);
+  --page-glow-b: color-mix(in srgb, var(--c-line) 8%, transparent);
+  --page-glow-c: color-mix(in srgb, var(--c-accent) 7%, transparent);
+
+  /* --- derived: interaction --- */
+  --focus-ring: color-mix(in srgb, var(--c-accent) 65%, var(--c-text));
+  --scrollbar-thumb: color-mix(in srgb, var(--c-line) 55%, var(--c-base));
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--c-line) 85%, var(--c-text));
+  --scrollbar-track: color-mix(in srgb, var(--c-base) 70%, black);
+  /* --- derived: resize handle ---
+     Geometry lives on #menu-container as --handle-*-width; these are the
+     colours. The two namespaces must stay separate — a single name used for
+     both makes `background: var(--handle-bar)` resolve to a length, which is
+     invalid at computed-value time and silently paints nothing. */
+  --handle-bar-color: color-mix(in srgb, var(--c-line) 22%, transparent);
+  --handle-bar-color-hover: color-mix(in srgb, var(--c-accent) 55%, var(--c-line));
+  --handle-grip-color: color-mix(in srgb, var(--c-text) 45%, var(--c-line));
+  --handle-grip-color-hover: var(--c-text);
+
+  /* --- animation scale (see the ANIMATION TIERS block below) ---
+     1 = normal, 0.25 = reduced, 0 = none. Every animated rule multiplies its
+     own duration by this, so changing the value here retimes everything that
+     opts in. A component that wants a named duration of its own -- the music
+     player's -- declares one locally, e.g. --anim-unravel. */
+  --anim-scale: 1;
+}
+
+/* =========================
+   ANIMATION TIERS
+   =========================
+   The Animation setting (Accessibility -> Animations) writes one attribute
+   on <html>: data-anim="normal" | "reduced" | "none". Everything else is CSS,
+   so nothing in the site has to ask what the preference is.
+
+   HOW TO PUT AN ELEMENT IN A TIER
+   Add data-anim to the element that owns the animated property. The tier is
+   about *the effect*, not the element, so put the attribute on the animated
+   element itself rather than on a wrapper.
+
+     data-anim="always"     Feedback that would be wrong to remove. Hover
+                            tints, the focus ring, button presses. Untouched
+                            by the setting in every tier.
+     data-anim="optional"   Decorative movement -- panels opening, the music
+                            player rolling up, the page glow. Normal or off.
+     data-anim="full"       Movement that is the point of the feature.
+                            A slowed-down version still communicates, so
+                            these get Normal, Reduced or None.
+
+   HOW TO WRITE A DURATION THAT RESPECTS "reduced"
+   Multiply it by the scale:
+
+     transition: background-color calc(0.16s * var(--anim-scale, 1)) ease;
+     animation: spin calc(1.1s * var(--anim-scale, 1)) linear infinite;
+
+   --anim-scale is 1 by default and only 0.25 on a data-anim="full" element
+   while <html> is data-anim="reduced", so an "optional" or "always" element
+   is unaffected by Reduced and only ever changes under None.
+
+   "None" is the belt-and-braces rule at the bottom: it force-zeroes any
+   transition on the tier's elements, so a duration written without the
+   scale still gets switched off rather than silently surviving.        */
+
+/* Reduced runs full-tier elements 4x quicker: 75% less time, not 75% less
+   movement. Nothing is removed, so nothing is lost. */
+html[data-anim="reduced"] [data-anim="full"] {
+  --anim-scale: 0.25;
+}
+
+/* None removes the movement outright for the two tiers that may lose it.
+   `animation: none` matters as much as the duration: a looping keyframe
+   animation with a 0s duration is still running, just invisibly burning
+   frames. */
+html[data-anim="none"] [data-anim="optional"],
+html[data-anim="none"] [data-anim="full"] {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  animation: none !important;
+}
+
+/* The OS preference is honoured on a visitor's first visit only. Once the
+   Animation setting is chosen the attribute wins, so a deliberate pick is
+   never overridden by a system-wide toggle. */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-anim-choice]) [data-anim="optional"],
+  html:not([data-anim-choice]) [data-anim="full"] {
+    --anim-scale: 0.25;
+  }
+}
+
+body {
+  color: var(--text-color);
+  background:
+    radial-gradient(circle at 15% 20%, var(--page-glow-a), transparent 30%),
+    radial-gradient(circle at 80% 0%, var(--page-glow-b), transparent 30%),
+    linear-gradient(180deg, rgba(2, 6, 23, 0.26), rgba(2, 6, 23, 0.6)),
+    var(--bg-color);
+  padding: 0 2rem;
+  padding-top: 200px;
+  padding-left: 280px;
+  line-height: 1.6;
+  min-height: 100vh;
+  font-size: var(--global-font-size, 16px);
+  font-family: 'Rubik', 'Segoe UI', sans-serif;
+  background-attachment: fixed;
+  transition: padding-left 0.14s ease;
+}
+
+body.is-resizing {
+  transition: none;
+}
+
+html {
+  font-size: var(--global-font-size, 16px);
+  scroll-behavior: smooth;
+}
+
+img {
+  border-radius: 12px;
+  max-width: 100%;
+  height: auto;
+}
+
+h1, h2, h3 {
+  font-family: 'Rubik', 'Segoe UI', sans-serif;
+  color: var(--text-color);
+  letter-spacing: -0.02em;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+*::-webkit-scrollbar {
+  width: 13px;
+  height: 13px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+h1 {
+  font-size: clamp(2.4rem, 4vw, 3.4rem);
+  margin-bottom: 0.5rem;
+  text-align: center;
+}
+
+h2 {
+  font-size: clamp(1.65rem, 2.8vw, 2.3rem);
+  border-bottom: 1px solid var(--surface-border);
+  padding-bottom: 0.3rem;
+  margin-top: 2.5rem;
+}
+
+h3 {
+  font-size: clamp(1.2rem, 2vw, 1.55rem);
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+p, li {
+  font-size: 1rem;
+  margin-bottom: 1rem;
+  font-family: 'Rubik', sans-serif;
+}
+
+.pito-date
+  {
+    font-size: 0.8rem;
+    color: rgba(200,200,200,0.75);
+  }
+
+a, .nation-link {
+  color: var(--link-color);
+  cursor: pointer;
+  font-weight: bold;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+a:hover, .nation-link:hover,
+a:focus {
+  color: #dbeafe;
+}
+
+.nation-link:active {
+  color: #155aa8;
+}
+
+button {
+  font-size: var(--global-font-size, 16px);
+  padding: 0.74em 1.08em;
+  border-radius: 12px;
+  background: var(--btn-bg);
+  color: var(--button-text);
+  border: 1px solid var(--btn-border);
+  cursor: pointer;
+  font-weight: 600;
+  font-family: 'Rubik', sans-serif;
+  margin: 0.75rem 0;
+  display: inline-block;
+  box-shadow: var(--btn-shadow);
+  /* No backdrop-filter here, deliberately. A button is small and its fill is
+     translucent, so a backdrop blur has almost nothing to soften and instead
+     draws a visible band: the blur kernel samples across the button's own edge,
+     so the rows nearest the top and bottom pick up the darker page behind them
+     while the middle does not. Measured on a 94x90 sidebar track button, that
+     put a 132-luminance step inside the fill, which read as a hard line
+     splitting a lighter area from a darker one. Without it the same fill has a
+     worst row-to-row step of 1.4 — smooth.
+
+     The large frosted panels keep their blur; on something that large the same
+     edge falloff is a couple of pixels against the border and does not read. */
+  -webkit-tap-highlight-color: transparent;
+  /* transform is in the list so the press state can settle the button
+     instead of only recolouring it, and so it eases rather than snaps. */
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.09s ease;
+}
+
+/* background-color, never the `background` shorthand: the shorthand resets
+   background-image to none, so a button carrying its own gradient lost it the
+   instant the pointer arrived. */
+button:hover {
+  background-color: var(--btn-bg-hover);
+  border-color: var(--btn-border-hover);
+  color: var(--btn-text-hover);
+}
+
+/* The press. This used to be `filter: brightness(0.75)`, which was the reason
+   clicks felt wrong: a filter has no transition, so it snapped on; it dimmed
+   the label along with the surface; and being applied over the whole element
+   it outranked the per-component hover fills that then had to cancel it with
+   their own `filter: none`. Recolouring the surface keeps every component's
+   own hover state working. */
+button:active {
+  background-color: var(--btn-bg-active);
+  border-color: var(--btn-border-active);
+  color: var(--btn-text-hover);
+  /* A 1px settle, not a scale: several buttons are width:100%, and scaling
+     those makes them visibly narrower while held down. */
+  transform: translateY(1px);
+  box-shadow: var(--btn-shadow-pressed);
+  transition-duration: 0.04s;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+button:disabled,
+button[aria-disabled="true"] {
+  cursor: default;
+  box-shadow: none;
+  opacity: 0.62;
+  transform: none;
+}
+
+/* Above the plain :hover / :active, so a disabled button does not light up
+   when the pointer passes over it. */
+button:disabled:hover,
+button:disabled:active,
+button[aria-disabled="true"]:hover,
+button[aria-disabled="true"]:active {
+  background-color: var(--btn-bg);
+  border-color: var(--btn-border);
+  color: var(--button-text);
+  box-shadow: none;
+  transform: none;
+}
+
+/* =========================
+   RANGE SLIDER
+   =========================
+   One primitive for every range input on the site: the three volume sliders on
+   the settings page and the music player's seek and volume sliders.
+
+   It used to live in settings.css under .audio-volume-slider, so the music
+   player's two sliders in the sidebar were unstyled on every page except the
+   settings page, and fell back to the generic `input` box below — a white pill,
+   complete with text padding, around a default-blue native range.
+   ========================= */
+
+.range-slider {
+  /* Maintained from JS as the filled percentage. */
+  --range-fill: 70%;
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  /* The bar drawn below is 6px, but the input box is 22px tall. The extra
+     space is the hit target, and a range input is dragged by its box rather
+     than by the drawn track — at 5px these were almost impossible to grab. */
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.range-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      90deg,
+      var(--slider-fill) 0 var(--range-fill),
+      var(--slider-track) var(--range-fill) 100%
+    );
+}
+
+.range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  /* Centres the thumb on the 6px track: (6 - 16) / 2 = -5px. */
+  margin-top: -5px;
+  border-radius: 50%;
+  border: 1px solid var(--slider-thumb-border);
+  background: var(--slider-thumb);
+  box-shadow: var(--slider-shadow);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.range-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+  border-color: var(--slider-thumb-border-hover);
+}
+
+.range-slider:active::-webkit-slider-thumb {
+  transform: scale(1.22);
+  box-shadow: 0 0 0 6px var(--slider-grip-halo);
+}
+
+.range-slider:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+
+.range-slider:focus-visible::-webkit-slider-thumb {
+  border-color: var(--slider-thumb-border-hover);
+  box-shadow: 0 0 0 4px var(--slider-grip-halo);
+}
+
+.range-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--slider-track);
+}
+
+.range-slider::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--slider-fill);
+}
+
+.range-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--slider-thumb-border);
+  border-radius: 50%;
+  background: var(--slider-thumb);
+  box-shadow: var(--slider-shadow);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.range-slider:hover::-moz-range-thumb {
+  transform: scale(1.12);
+  border-color: var(--slider-thumb-border-hover);
+}
+
+.range-slider:active::-moz-range-thumb {
+  transform: scale(1.22);
+  box-shadow: 0 0 0 6px var(--slider-grip-halo);
+}
+
+.range-slider:focus-visible::-moz-range-thumb {
+  border-color: var(--slider-thumb-border-hover);
+  box-shadow: 0 0 0 4px var(--slider-grip-halo);
+}
+
+input:not([type="range"]),
+textarea,
+select {
+  font: inherit;
+  color: #0f172a;
+  background: rgba(255,255,255,0.74);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 14px;
+  padding: 0.78em 0.92em;
+  box-sizing: border-box;
+  max-width: 100%;
+  /* No backdrop-filter, for the same reason buttons do without one: a form
+     field is a small translucent box, and a 14px blur on it is mostly the
+     kernel falling off past its own edges. On the 13x13 per-track mute
+     checkbox in the music player that is the whole box, which left a visible
+     light/dark split inside a control too small to read as frosted glass.
+     A field this close to opaque has nothing to gain from the blur anyway. */
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.42);
+}
+
+input:not([type="range"]):focus,
+textarea:focus,
+select:focus {
+  outline: 2px solid rgba(147, 197, 253, 0.34);
+  outline-offset: 1px;
+}
+
+.yt-icon {
+  height: 3em;
+  vertical-align: middle;
+}
+
+main {
+  margin-top: 100px;
+  max-width: 900px;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 1rem 0;
+  padding-bottom: 3rem;
+}
+
+.button-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 280px;
+  margin: 2rem auto;
+}
+
+.map-button {
+  margin: 0;
+  display: inline-block;
+  padding: 0.74em 1.08em;
+  border-radius: 12px;
+  background: var(--btn-bg);
+  color: var(--button-text);
+  border: 1px solid var(--btn-border);
+  font-size: var(--global-font-size, 16px);
+  font-weight: 600;
+  font-family: 'Rubik', sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: var(--btn-shadow);
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.09s ease;
+}
+
+.map-button:hover {
+  background-color: var(--btn-bg-hover);
+  border-color: var(--btn-border-hover);
+  color: var(--btn-text-hover);
+}
+
+.map-button:active {
+  background-color: var(--btn-bg-active);
+  border-color: var(--btn-border-active);
+  transform: translateY(1px);
+  box-shadow: var(--btn-shadow-pressed);
+  transition-duration: 0.04s;
+}
+
+.inline-link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+
+.inline-link:hover {
+  background: none;
+  border-color: transparent;
+  color: var(--link-hover);
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+}
+
+.inline-link:active {
+  background: none;
+  border-color: transparent;
+  color: var(--link-hover);
+  box-shadow: none;
+  transform: none;
+  opacity: 0.72;
+}
+
+/* The one place `!important` is deliberate. This is a state utility whose whole
+   job is to win, and it cannot do that on specificity alone: a single-class
+   component rule that also sets `display` is a specificity tie, and the cascade
+   then hands the win to whichever file loads later. general.css loads first, so
+   `.menu-music-panel { display: grid }` in menu.css beat this outright and the
+   Music toggle looked dead -- the class came and went on the element while the
+   panel stayed 416px tall, because a "hidden" section was still laid out.
+   Without the important flag every such component needs a matching
+   `.foo.section-hidden` override, and the next one added is the next bug. */
+.section-hidden {
+  display: none !important;
+}

@@ -1,0 +1,849 @@
+/* =========================
+   MENU.CSS
+   =========================
+The shared sidebar rendered by js/menu.js, plus the menu slot the
+music player mounts into (#menu-music-slot). Loaded on every page,
+immediately after general.css.
+   ========================= */
+
+#menu-container {
+  --menu-pad: 14px;
+  --menu-handle-width: 24px;
+  --handle-bar-width: 12px;
+  --handle-grip-width: 4px;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 280px;
+  min-width: 220px;
+  max-width: 500px;
+  height: 100%;
+  background: var(--menu-bg);
+  overflow: hidden;
+  z-index: 1000;
+  border-right: 1px solid var(--menu-edge);
+  backdrop-filter: blur(18px);
+  box-shadow: var(--menu-shadow);
+  transition: width 0.14s ease;
+  /* No will-change here. `width` is a layout property, so the hint never
+     accelerated the resize; all it did was pin this panel to its own
+     compositor layer for the whole page. Combined with the backdrop-filter
+     above, that layer caches a blurred tile and re-blurs stale content when a
+     descendant repaints — which is what drew a straight seam across the
+     sidebar the moment a control was hovered. `body.is-resizing` already
+     cancels the transition for the duration of a drag, so the 0.14s ease is
+     cheap enough without the promotion. */
+}
+
+#menu-container.is-resizing,
+#menu-container.is-resizing .menu-scroll {
+  transition: none;
+  cursor: col-resize;
+}
+
+.menu-scroll {
+  position: relative;
+  width: calc(100% - var(--menu-handle-width));
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--menu-pad) var(--menu-pad) 18px var(--menu-pad);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--menu-handle-width, 24px);
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 4;
+  /* The handle is a <div>, so the shared `button` states cannot reach it.
+     Resetting them anyway keeps a stray press or shadow from appearing here
+     if it is ever changed to a real <button> — it is dragged, so it must not
+     move under the pointer. */
+  transform: none;
+  box-shadow: none;
+  transition: none;
+}
+
+#resize-handle::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--handle-bar-width, 12px);
+  background: var(--handle-bar-color);
+  transition: background 0.16s ease;
+}
+
+#resize-handle span {
+  position: absolute;
+  top: 50%;
+  right: calc((var(--handle-bar-width, 12px) - var(--handle-grip-width, 4px)) / 2);
+  width: var(--handle-grip-width, 4px);
+  height: 88px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--handle-grip-color);
+  transition: background 0.16s ease, height 0.16s ease;
+}
+
+#resize-handle:hover,
+#resize-handle.is-active {
+  outline: none;
+}
+
+#resize-handle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+#resize-handle:hover::before,
+#resize-handle:focus-visible::before,
+#resize-handle.is-active::before {
+  background: var(--handle-bar-color-hover);
+}
+
+#resize-handle:hover span,
+#resize-handle:focus-visible span,
+#resize-handle.is-active span {
+  background: var(--handle-grip-color-hover);
+  height: 116px;
+}
+
+/* The page links are anchors, not buttons, so the shared `button` states in
+   general.css never reach them — they need their own hover/press here. */
+.menu-button {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 2px 0;
+  padding: 0.5em 0.65em;
+  text-align: left;
+  border-radius: 10px;
+  color: var(--menu-button-text);
+  text-decoration: none;
+  background: var(--menu-button);
+  border: 1px solid var(--menu-button-outline);
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease,
+    background 0.16s ease,
+    transform 0.09s ease;
+}
+
+.menu-button:hover {
+  background: var(--menu-button-fill-hover);
+  color: var(--c-text);
+  border-color: var(--menu-button-outline-hover);
+}
+
+.menu-button:active {
+  background: var(--menu-button-fill-active);
+  color: var(--menu-button-text-active);
+  border-color: var(--menu-button-outline-active);
+  transform: translateY(1px);
+  transition-duration: 0.04s;
+}
+
+.menu-button:focus-visible,
+.menu-icon-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.menu-button[aria-disabled="true"],
+.menu-button[aria-disabled="true"]:hover,
+.menu-button[aria-disabled="true"]:active {
+  pointer-events: none;
+  background: var(--menu-button-fill-active);
+  color: var(--menu-button-text-active);
+  border-color: var(--menu-button-outline-active);
+  transform: none;
+}
+
+.menu-button.active {
+  background: var(--menu-button-fill-active);
+  color: var(--menu-button-text-active);
+  font-weight: 600;
+  border-color: var(--menu-button-outline-active);
+}
+
+.menu-section-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(226, 232, 240, 0.42);
+  margin: 16px 0 8px;
+  padding: 0 6px;
+}
+
+/* The header and the panel are two boxes that read as one player. They have
+   to be siblings rather than nested, because the panel has to sit outside the
+   element that gets re-rendered for the unravel to have something stable to
+   animate -- so the shared surface lives here instead of on .menu-music-card
+   alone. Anything that would still take up space when the panel is rolled up
+   (padding, border, margin) belongs on .menu-music-panel, not on the
+   .menu-music-unravel wrapper, or it would survive the collapse as a sliver. */
+.menu-music-card,
+.menu-music-panel {
+  border-radius: 14px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02)),
+    rgba(15, 23, 42, 0.26);
+  box-shadow: 0 8px 18px rgba(2, 6, 23, 0.12);
+  backdrop-filter: blur(16px);
+}
+
+.menu-music-card {
+  display: grid;
+  /* Without an explicit track the single implicit column is sized to its content
+     and the header was measured 157px wide inside a 142px content box, pushing
+     the Mute button out past the card's border at the narrowest sidebar width. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 1px 0 0;
+  padding: 8px 8px 9px;
+}
+
+.menu-music-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+}
+
+/* The Music header is the player's only collapse control, so it has to read as
+   a control rather than as a caption. It used to be `background: transparent;
+   border: none` with its hover forced transparent too, which left a full-width
+   click target looking exactly like two lines of static text. It now wears the
+   same surface as every other sidebar button, and the chevron on the right is
+   the standard disclosure cue: pointing down while collapsed, up once open.
+
+   flex-basis 100px is what decides whether Mute shares the row or drops below
+   it: 100 + 8 + 68 fits the header at the default sidebar width, and not at the
+   220px minimum, so the mute button wraps to its own line instead of squeezing
+   this control off the end of the card. min-width:0 on the button and on the
+   copy is what keeps the chevron inside it -- flex items refuse to shrink below
+   their content by default, and a narrow toggle used to push the chevron out
+   past its own right edge and over the Mute button. */
+.menu-music-toggle {
+  flex: 1 1 100px;
+  min-width: 0;
+  width: auto;
+  margin: 0;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 11px;
+  /* Deliberately stronger than --btn-bg (12% accent). At 12% against the frosted
+     card this was indistinguishable from the surface behind it, which is the
+     point of the control: a full-width click target has to look like a target.
+     26% fill with a 55% border reads as a button at a glance in every theme,
+     and the hover step is a matching jump rather than a 2-point drift. */
+  background: color-mix(in srgb, var(--c-accent) 26%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-accent) 55%, transparent);
+  box-shadow: none;
+}
+
+.menu-music-toggle:hover,
+.menu-music-toggle:focus-visible {
+  background: color-mix(in srgb, var(--c-accent) 42%, transparent);
+  border-color: color-mix(in srgb, var(--c-accent) 85%, transparent);
+  color: var(--btn-text-hover);
+}
+
+.menu-music-toggle:active {
+  background: color-mix(in srgb, var(--c-accent) 52%, transparent);
+  border-color: var(--c-accent);
+}
+
+/* The arrow is two borders on a rotated square, so it inherits currentColor and
+   needs no second icon set per theme. It sits on a faint disc, which is what
+   makes it read as a button rather than as a stray mark, and it is a little
+   larger than a bare chevron usually is. */
+.menu-music-chevron {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c-text) 14%, transparent);
+  color: var(--c-text);
+  opacity: 0.9;
+  transition: background-color 0.14s ease, opacity 0.14s ease;
+}
+
+.menu-music-chevron::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  /* The offsets keep the arrow optically centred: a chevron's visual mass sits
+     in the corner away from the rotation, so it needs nudging back. */
+  margin-bottom: 3px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.16s ease;
+}
+
+.menu-music-toggle[aria-expanded="true"] .menu-music-chevron::before {
+  transform: rotate(-135deg);
+  margin-top: 3px;
+}
+
+.menu-music-toggle:hover .menu-music-chevron,
+.menu-music-toggle:focus-visible .menu-music-chevron {
+  opacity: 1;
+  background: color-mix(in srgb, var(--c-text) 24%, transparent);
+}
+
+.menu-music-quick-mute {
+  min-width: 68px;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 8px 11px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.018)),
+    rgba(255, 255, 255, 0.025);
+}
+
+/* Mute stays on the header in both states. It used to be hidden while the
+   player was collapsed, which was a layout fix: with the status pill competing
+   for the same row, the disclosure control had about 108px for contents needing
+   nearer 140, and its chevron was pushed outside the button. That is no longer
+   the case -- the pill sits on the track-name line now, the track name is the
+   part that ellipsizes, and the row wraps when the sidebar is too narrow. So
+   muting is reachable without opening the player first. */
+
+/* This button paints its own vertical gradient, so it has to restate it for
+   hover and press. Inheriting the shared hover would drop the gradient and
+   swap in a flat fill, which is what made the button's background look like it
+   split in two the moment the pointer arrived. */
+.menu-music-quick-mute:hover,
+.menu-music-quick-mute:focus-visible {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.13), rgba(255,255,255,0.04)),
+    var(--btn-bg-hover);
+  color: var(--btn-text-hover);
+}
+
+.menu-music-quick-mute:active {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0.05)),
+    var(--btn-bg-active);
+  transform: translateY(1px);
+  transition-duration: 0.04s;
+}
+
+/* The pill used to sit opposite the title as its own flex item, which made the
+   header need about 140px of horizontal room before anything could shrink. The
+   sidebar resizes down to 220px, and the row that Mute shares is narrower than
+   that, so the controls were pushed out past the button's own edge. Putting the
+   pill on the track-name line instead leaves the title, the track and the
+   chevron to share one line that the track name can always ellipsize out of,
+   which is why no width-based query is needed here. */
+.menu-music-toggle-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+  text-align: left;
+}
+
+.menu-music-toggle-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.menu-music-toggle-track {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-music-toggle-copy small,
+.menu-music-now small,
+.menu-music-track-main small {
+  opacity: 0.76;
+  line-height: 1.3;
+  font-size: 0.76rem;
+}
+
+.menu-music-status {
+  opacity: 0.8;
+}
+
+.menu-music-toggle-state {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.08);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+}
+
+/* --- the unravel -------------------------------------------------------
+   Collapsing with display:none has no in-between: the player is simply
+   there or not there. This rolls the panel away over --anim-unravel
+   instead, and reverses cleanly on the way back.
+
+   The technique is grid-template-rows 0fr -> 1fr. A grid row sized in
+   fractions animates, and overflow:hidden on the single child clips the
+   content as the row shrinks, so the panel appears to be wound back into
+   the card. Animating height directly would not work: it is a layout
+   property with no transition, and the old auto-height trick needed a
+   hard-coded pixel value that broke the moment the panel's contents
+   changed height.
+
+   Durations are named rather than inline so they can be retimed in one
+   place. See the ANIMATION TIERS block in general.css for the data-anim
+   contract; the wrapper itself is data-anim="optional", so the Animations
+   setting can switch the whole effect off. */
+.menu-music-unravel {
+  --anim-unravel: calc(1s * var(--anim-scale, 1));
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--anim-unravel) cubic-bezier(0.33, 0, 0.2, 1);
+}
+
+.menu-music-unravel.is-open {
+  grid-template-rows: 1fr;
+}
+
+.menu-music-unravel-inner {
+  /* min-height:0 is required, not cosmetic: a grid item defaults to
+     min-height:auto, which refuses to shrink below its content and pins
+     the row open, which is the classic way this trick silently fails. */
+  min-height: 0;
+  overflow: hidden;
+  /* visibility rather than display, so the collapse can be animated. The
+     delay is what keeps it usable in both directions: opening reveals the
+     content immediately, closing hides it only once it has finished winding
+     away. It also takes the collapsed player out of the tab order and out
+     of the accessibility tree, which display:none used to do. */
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity calc(var(--anim-unravel) * 0.45) ease,
+    transform var(--anim-unravel) cubic-bezier(0.33, 0, 0.2, 1),
+    visibility 0s linear var(--anim-unravel);
+}
+
+.menu-music-unravel.is-open > .menu-music-unravel-inner {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.menu-music-panel {
+  display: grid;
+  gap: 8px;
+  margin: 5px 0 4px;
+  padding: 9px 8px 10px;
+}
+
+.menu-music-now {
+  display: grid;
+  gap: 3px;
+}
+
+.menu-music-now strong {
+  font-size: 0.96rem;
+}
+
+.menu-music-controls {
+  display: flex;
+  flex-wrap: nowrap;
+  /* Bigger, thumb-sized buttons than the rest of the panel. These five are the
+     only controls a listener reaches for mid-song, and they sit at the bottom
+     of a collapsed sidebar, so they are sized to be hit rather than to sit
+     quietly.
+
+     Two negative margins let the row use the panel's own side padding. Without
+     them the five buttons had to share what was left after 8px of padding on
+     each side, which at the 220px minimum sidebar left 22px per button -- too
+     narrow to hit without looking. The row is the one thing in this panel that
+     is useless when it is too small to use, so it gets the space back and the
+     panel keeps its padding for everything else.
+
+     The gap is a fixed 4px, and deliberately small. At the 220px minimum
+     sidebar the row is 158px wide, so every pixel of gap is a pixel taken
+     directly off the five buttons -- and a container query cannot help here
+     because cqi resolves against an *ancestor* container, never the element
+     declaring it, so a row sized by its own children has nothing to measure.
+     vw fails for the same reason from the other side: it does not move when
+     the visitor drags the sidebar narrower. */
+  gap: 4px;
+  align-items: center;
+  justify-content: space-between;
+  /* Matches the panel's own 8px side padding exactly, so the row spans the
+     full panel width instead of sitting inside it. */
+  margin: 2px -8px;
+}
+
+.menu-music-control-button {
+  flex: 1 1 0;
+  margin: 0;
+  min-width: 0;
+  /* A fixed height, not min-height. min-height is only a floor, so the primary
+     button -- whose icon is four pixels taller -- grew past the other four and
+     the row came out ragged at 44/44/48/44/44. height pins all five to the
+     same box and centres the icons inside it. */
+  height: 44px;
+  /* No horizontal padding worth the name. The icon is a percentage of the
+     button's *content* box, so every pixel of horizontal padding shrinks the
+     icon directly -- at the 220px sidebar these buttons are 28px wide and the
+     icon had dropped to 12px with 4px of padding either side. */
+  padding: 0 1px;
+  font-size: 0.92rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(248, 250, 252, 0.88);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  opacity: 0.86;
+  /* Round, because an icon button with no visible edge needs a shape to read
+     as pressable. */
+  border-radius: 10px;
+}
+
+.menu-music-control-button.is-primary {
+  color: rgba(186, 230, 253, 0.98);
+  opacity: 1;
+}
+
+.menu-music-control-button:hover,
+.menu-music-control-button:focus-visible {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  opacity: 1;
+  transform: translateY(-1px);
+}
+
+/* An icon button reads as pressed by shrinking, not by sinking — and it has
+   to override the shared 1px translate, which would otherwise win by being
+   declared against a class selector. */
+.menu-music-control-button:active {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  opacity: 0.78;
+  transform: scale(0.9);
+  transition-duration: 0.04s;
+}
+
+/* Icons are sized as a share of the button box rather than in fixed pixels, so
+   they scale down with the button at a narrow sidebar instead of overflowing
+   it. The primary keeps a larger share, which is what makes play/pause read as
+   the main control. */
+.menu-music-control-icon {
+  width: 62%;
+  height: 62%;
+  max-width: 28px;
+  max-height: 28px;
+  display: block;
+  overflow: visible;
+}
+
+.menu-music-control-button.is-primary .menu-music-control-icon {
+  width: 72%;
+  height: 72%;
+  max-width: 32px;
+  max-height: 32px;
+}
+
+.menu-music-volume-block {
+  display: grid;
+  gap: 6px;
+}
+
+.menu-music-progress-block {
+  display: grid;
+  gap: 6px;
+}
+
+.menu-music-progress-head,
+.menu-music-volume-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.84rem;
+}
+
+.menu-music-time-copy {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.84;
+  font-size: 0.82rem;
+}
+
+.menu-music-progress-slider,
+.menu-music-volume-slider {
+  margin-top: 10px;
+  margin-bottom: 10px;
+}
+
+.menu-music-track-list {
+  display: grid;
+  gap: 5px;
+  max-height: 150px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.menu-music-track-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px;
+  align-items: center;
+  padding: 7px 9px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.09);
+  background: rgba(255,255,255,0.04);
+  cursor: grab;
+  position: relative;
+}
+
+.menu-music-track-row.is-current {
+  border-color: rgba(200, 255, 255, 0.2);
+  background: rgba(96, 165, 250, 0.12);
+}
+
+.menu-music-track-row.is-muted {
+  opacity: 0.5;
+}
+
+.menu-music-track-row.is-broken {
+  border-color: rgba(248, 113, 113, 0.24);
+}
+
+.menu-music-track-row.is-dragging {
+  opacity: 0.45;
+}
+
+.menu-music-track-row.is-drop-before {
+  box-shadow: none;
+}
+
+.menu-music-track-row.is-drop-after {
+  box-shadow: none;
+}
+
+.menu-music-track-row.is-drop-before::before,
+.menu-music-track-row.is-drop-after::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.menu-music-track-row.is-drop-before::before {
+  top: -5px;
+}
+
+.menu-music-track-row.is-drop-after::after {
+  bottom: -5px;
+}
+
+.menu-music-track-main {
+  width: 100%;
+  margin: 0;
+  padding: 10px;
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.menu-music-track-main span {
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.menu-music-track-main small {
+  font-size: 0.76rem;
+}
+
+.menu-music-track-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* Buttons that deliberately sit on a transparent surface. Without these they
+   would pick up the shared hover fill and turn into filled boxes on hover,
+   which is not what the player is going for — they brighten instead.
+   .menu-music-toggle is no longer in either group: it is a real control now, and
+   is styled with the shared button tokens further up. */
+.menu-music-track-main:hover,
+.menu-music-track-main:focus-visible {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--btn-text-hover);
+}
+
+.menu-music-track-main:active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--btn-text-hover);
+  transform: none;
+}
+
+/* The second .menu-button.active that used to sit here has been removed. It
+   repeated the rule above with hardcoded rgba() values, so being later in the
+   file it won — which pinned the current page's highlight to one blue and kept
+   it from following the active theme. The token-based rule above is the one
+   that applies now.
+
+   Its `.menu-button.active:disabled` companion went with it: menu.js marks the
+   current page with aria-disabled, never the disabled attribute, so that rule
+   matched nothing. */
+
+.line {
+  padding: 10px 0 11px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  margin-bottom: 6px;
+}
+
+.line.icons {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  margin-bottom: 4px;
+}
+
+.menu-main-title {
+  font-size: 17px;
+  font-weight: bold;
+  color: var(--text-color);
+}
+
+.menu-sub-title {
+  font-size: 11px;
+  color: var(--menu-muted);
+  margin-top: 2px;
+}
+
+.menu-site-time {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--c-text) 74%, var(--c-panel));
+}
+
+.menu-icon-button {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  margin: 0;
+  border-radius: 14px;
+  border: 1px solid var(--icon-outline);
+  background: var(--icon-fill);
+  font-size: 20px;
+  cursor: pointer;
+  box-shadow: 0 10px 20px color-mix(in srgb, var(--c-base) 55%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--icon-text);
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.09s ease;
+}
+
+.menu-icon-button:hover {
+  background: var(--icon-fill-hover);
+  border-color: var(--icon-outline-hover);
+}
+
+.menu-icon-button:active {
+  transform: translateY(1px);
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--c-base) 55%, transparent);
+  transition-duration: 0.04s;
+}
+
+.menu-icon-button[aria-disabled="true"],
+.menu-icon-button[aria-disabled="true"]:hover,
+.menu-icon-button[aria-disabled="true"]:active {
+  pointer-events: none;
+  background: var(--icon-fill-hover);
+  border-color: var(--icon-outline-hover);
+  transform: none;
+}
+
+.menu-icon-button.active-icon {
+  background: var(--icon-fill-hover);
+  border-color: var(--icon-outline-hover);
+  cursor: default;
+}
+
+.menu-icon-button:disabled {
+  pointer-events: none;
+}
+
+.menu-icon-button svg {
+  display: block;
+}
+
+.menu-account-shell {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+}
+
+.menu-account-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #ef4444;
+  box-shadow: 0 0 0 3px rgba(9, 17, 32, 0.92);
+}

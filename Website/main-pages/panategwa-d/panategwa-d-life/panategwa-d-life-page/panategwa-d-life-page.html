@@ -1,0 +1,1716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Life</title>
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../../../styles/general.css" />
+  <link rel="stylesheet" href="../../../../styles/menu.css" />
+  <link rel="stylesheet" href="../../../../styles/secondary.css" />
+  <script type="module" src="../../../../js/page-imports.js"></script>
+</head>
+<body>
+  <div id="menu-container"></div>
+
+<h1>Panategwa d Taxonomy Explorer</h1>
+
+  <div id="current-rank"></div>
+  <div id="breadcrumbs"></div>
+
+  <div id="control-buttons">
+    <button id="back-button" type="button" disabled>&larr; Back</button>
+    <button id="reset-button" type="button">Reset All</button>
+  </div>
+
+  <input type="text" id="search-bar" placeholder="Search any rank..." aria-label="Search any rank">
+  <div id="search-results"></div>
+
+  <button id="advanced-toggle">Advanced</button>
+
+  <div id="advanced-panel" style="display:none;">
+    <h2>Exclude/Include Taxonomic Ranks from search:</h2>
+
+    <label>
+      <input type="checkbox" id="include-all" checked>
+      Include/Exclude All
+    </label>
+
+    <div id="exclude-options"></div>
+  </div>
+
+  <div id="current-title"></div>
+  <div id="info-box"></div>
+  <div id="taxonomy-container"></div>
+
+  <script>
+  // Everything below lives in this IIFE. The router re-runs a page's inline
+  // script whenever the page is reached again without a document load, and a
+  // top-level `const` would collide with the previous run's binding and take
+  // the whole explorer down with it. Only goToEthnotype is deliberately left
+  // outside, because the ethnotype buttons in the markup call it.
+  (function () {
+  // ================= TAXONOMY DATA =================
+  const taxonomy = {
+    Eukarya: { // Domain
+      info: `
+  <section>
+    <h2>Overview</h2>
+    <ul>
+      <li>Organisms with complex cells containing a nucleus, forming the foundation of advanced life on Panategwa d.</li>
+      <li>Highly diverse in structure, habitat, and behavior, including terrestrial and aquatic forms.</li>
+    </ul>
+  </section>
+  `,
+
+      // ================= ORGANIVORAE =================
+      Organivorae: { // Kingdom
+        info: `
+  <section>
+    <h2>Overview</h2>
+    <ul>
+      <li>Multicellular organisms consuming organic matter, including plants and smaller animals.</li>
+      <li>Exhibit complex behaviors, social hierarchies, and intelligence in various forms.</li>
+    </ul>
+  </section>
+  `,
+
+        Spondylota: { // Phylum
+          info: `
+  <section>
+    <h2>Overview</h2>
+    <ul>
+      <li>Organisms with a backbone and a complex nervous system.</li>
+      <li>Adapted for complex locomotion, including climbing and dexterous manipulation.</li>
+    </ul>
+  </section>
+  `,
+          Cognitiva: { // Class
+            info: `
+  <section>
+    <h2>Overview</h2>
+    <ul>
+      <li>Highly intelligent species capable of abstract thought, planning, and cultural development.</li>
+      <li>Exhibit social structures and tool usage across environments.</li>
+    </ul>
+  </section>
+  `,
+            Dorsuprata: { // Order
+              info: `
+  <section>
+    <h2>Overview</h2>
+    <ul>
+      <li>Upright-walking orders with vertical spinal alignment and dexterous limbs.</li>
+      <li>Often form cohesive social groups with hierarchical leadership.</li>
+    </ul>
+  </section>
+  `,
+              Anthropida: { // Family
+                info: `
+  <section>
+    <h2>Overview</h2>
+    <ul>
+      <li>Families of highly sapient organisms, with rich cultures and technologies.</li>
+      <li>Notable for long lifespans, communication systems, and environmental adaptations.</li>
+    </ul>
+  </section>
+  `,
+                Anthropoi: { // Genus
+                  info: `
+  <section>
+    <h2>Overview</h2>
+    <ul>
+      <li>Genus of sapient Panategwan anthropidas.</li>
+      <li>Exhibit advanced problem-solving, intergroup cooperation, and adaptive behaviors.</li>
+    </ul>
+  </section>
+  `,
+"Anthropoi civilis": { // Species
+info: `
+<section>
+<h2>General Description</h2>
+<ul>
+<li>The dominant intelligent species of Panategwa d, highly adaptable and social, they are also known as Thrinsacheloms.</li>
+<li>Live in almost every environment and organize around long-lived leaders.</li>
+</ul>
+</section>
+
+<section>
+<h2>Lifestyle</h2>
+<ul>
+<li><strong>Population:</strong> ~11 billion</li>
+<li><strong>Diet:</strong> Omnivorous; elites consume rare Leviathan nutrients to extend lifespan</li>
+<li><strong>Reproduction:</strong> Viviparous, ~6-month gestation, usually twins or triplets</li>
+<li><strong>Lifespan:</strong> Average is 250 years, upper class can live 1,000+ years, and the leaders can live tens of thousands</li>
+<li><strong>Behavior:</strong> Social, hierarchical; community-enforced rules; elder sacrifices culturally expected</li>
+</ul>
+</section>
+
+<section>
+<h2>Skin Color</h2>
+<ul>
+<li>Piton: Desert-tan</li>
+<li>Rashton: Olive-brown</li>
+<li>Arifaton: Light-bear-brown (lighter than Rashton)</li>
+</ul>
+</section>
+
+<section>
+<h2>Extras</h2>
+<ul>
+<li>Six fingers, ambidextrous; body traits vary by environment</li>
+<li>Aging slows after ~100 years; enhanced endurance and intelligence</li>
+<li>Soldiers form a large part of society; Leviathan hunts supply nutrients for leaders</li>
+<li>Highly cooperative; capable of massive-scale projects</li>
+<li>Culture emphasizes loyalty, survival, and respect for elders and leaders</li>
+</ul>
+</section>
+
+<section>
+<h2>Illustration</h2>
+<img src="../../../../images/anthropoi-civilis.png" width="600" alt="Anthropoi Civilis illustration">
+<p><a class="civilisation-button" href="../anthropoi-civilis-civilization/civilization-page/civilization.html">Civilization</a></p>
+</section>
+`,
+
+/* -------------------- PITOSIANUS -------------------- */
+
+"Anthropoi civilis pitosianus": { // Subspecies
+info: `
+<section>
+<h2>General Description</h2>
+<ul>
+<li>The largest and most socially active race of Anthropoi civilis.</li>
+<li>Strong seafaring cultures and fishing economies.</li>
+<li>Six fingers, desert-tan skin.</li>
+</ul>
+</section>
+`,
+
+"Pitosialis": { // Clade
+info:`<section><h2>Pitosialis Clade</h2></section>`,
+
+"Pitosians": {
+  info: `
+<section>
+  <ul>
+    <li><strong>Leader:</strong> Pitos</li>
+    <li><strong>Ideology:</strong>
+<li><!-- Pitosians ideology button on your funcion page -->
+<a class="ideology-button pitosians" data-ideology="Pitosialism" href="../anthropoi-civilis-civilization/ideologies-page/panategwa-d-ideologies-page.html?ideology=Pitosialism">
+  Pitosialism
+</a></li>
+    </li>
+    <li><strong>Population:</strong> ~5.9 billion</li>
+    <li><strong>Territory:</strong> ~70 million km²</li>
+    <li><strong>Regions:</strong> Coastal warm areas and cold mountainous zones</li>
+    <li><strong>Culture:</strong> Seafaring and trade-focused</li>
+    <li><strong>History:</strong> Seafaring and trade-focused</li>
+    <li><strong>Origins:</strong> Coastal roots, expanded via maritime trade and colonization</li>
+    <li><strong>Relations:</strong>
+      <ul>
+        <li><strong>Allies:</strong>
+          <ul>
+            <li><button type="button" class="inline-link" onclick="goToEthnotype('Rashooties')">Rashooties</button></li>
+            <li><button type="button" class="inline-link" onclick="goToEthnotype('Jamuhairies')">Jamuhairies</button></li>
+            <li><button type="button" class="inline-link" onclick="goToEthnotype('Prokheevanians')">Prokheevanians</button></li>
+            <li><button type="button" class="inline-link" onclick="goToEthnotype('Mazunians')">Mazunians</button></li>
+          </ul>
+        </li>
+        <li><strong>Enemies:</strong>
+          <ul>
+            <li>None</li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</section>
+`
+},
+
+"Prokheevanians": { info:`<section><h2>Prokheevanians</h2></section>` }
+
+},
+
+"Archalis": { // Clade
+info:`<section><h2>Archalis Clade</h2></section>`,
+
+"Archiburgs": { info:`<section><h2>Archiburgs</h2></section>` },
+"Camebaptrons": { info:`<section><h2>Camebaptrons</h2></section>` }
+
+}
+
+},
+
+/* -------------------- RASHTONUS -------------------- */
+
+"Anthropoi civilis rashtonus": { // Subspecies
+info:`
+<section>
+<h2>General Description</h2>
+<ul>
+<li>Adapted to deserts and hot climates.</li>
+<li>Known for wealth, trade, and disciplined societies.</li>
+<li>Olive-brown skin.</li>
+</ul>
+</section>
+`,
+
+"Rashalis": { // Clade
+info:`<section><h2>Rashalis Clade</h2></section>`,
+
+"Rashooties": { info:`<section><h2>Rashooties</h2></section>` },
+"Dawooshamoods": { info:`<section><h2>Dawooshamoods</h2></section>` },
+"Foozeens": { info:`<section><h2>Foozeens</h2></section>` },
+"Omahassas": { info:`<section><h2>Omahassas</h2></section>` }
+
+},
+
+"Jamulis": { // Clade
+info:`<section><h2>Jamulis Clade</h2></section>`,
+
+"Jamuhairies": { info:`<section><h2>Jamuhairies</h2></section>` },
+"Jamuhalies": { info:`<section><h2>Jamuhalies</h2></section>` },
+"Mohambus": { info:`<section><h2>Mohambus</h2></section>` },
+"Amronians": { info:`<section><h2>Amronians</h2></section>` },
+"Mohambuas": { info:`<section><h2>Mohambuas</h2></section>` },
+"Mocassias": { info:`<section><h2>Mocassias</h2></section>` },
+"Mazunians": { info:`<section><h2>Mazunians</h2></section>` },
+"Mazukhalians": { info:`<section><h2>Mazukhalians</h2></section>` }
+}
+
+},
+
+/* -------------------- ARIFATONUS -------------------- */
+
+"Anthropoi civilis arifatonus": { // Subspecies
+info:`
+<section>
+<h2>General Description</h2>
+<ul>
+<li>Most populous Anthropoi civilis race.</li>
+<li>Highly cooperative cultures with strong traditions.</li>
+<li>Light-brown skin tone.</li>
+</ul>
+</section>
+`,
+
+"Arifalis": { // Clade
+info:`<section><h2>Arifalis Clade</h2></section>`,
+
+"Arifalums": { info:`<section><h2>Arifalums</h2></section>` },
+"Hamdungs": { info:`<section><h2>Hamdungs</h2></section>` },
+"Rayajamadars": { info:`<section><h2>Rayajamadars</h2></section>` },
+"Rehalians": { info:`<section><h2>Rehalians</h2></section>` }
+},
+
+"Neevalis": { // Clade
+info:`<section><h2>Neevalis Clade</h2></section>`,
+
+"Neevekians": { info:`<section><h2>Neevekians</h2></section>` },
+"Krishlavanians": { info:`<section><h2>Krishlavanians</h2></section>` }
+
+}
+
+}
+
+} // End of Anthropoi civilis
+
+                } // End of Anthropoi
+              } // End of Anthropida
+            } // End of Dorsuprata
+          } // End of Cognitiva
+        }, // End of Spondylota
+
+  Exosclerata: { // Phylum
+    info: `
+  <section>
+
+    <h2>Overview</h2>
+    <ul>
+      <li>Organisms with external skeletons, primarily terrestrial walkers.</li>
+      <li>Exhibit social coordination and tool usage in some species.</li>
+    </ul>
+  </section>
+  `,
+    Arthropoda: { // Class
+      info: "Exoskeleton-bearing species with diverse adaptations.",
+      Insecta: { // Order
+        info: "Small, winged or wingless species with segmented bodies and exoskeletons.",
+        Coleoptera: { // Family
+          info: "Beetle-like species with hardened forewings for protection.",
+          Scarabaeidae: { // Genus
+            info: "Dung beetles and large ground beetles with strong mandibles.",
+            Scarabaeus: { // Species
+              info: "Ground-dwelling dung beetles known for rolling and burying organic matter.",
+              "Scarabaeus sacer": { // Subspecies
+                info: "Sacred beetle, culturally important in some civilizations.",
+                "Scarabaeus sacer aurum": { // Subspecies
+                  info: "Golden-hued variant of beetles found in desert ecosystems."
+                }
+              }
+            }
+          }
+        },
+        Lepidoptera: { // Order
+          info: "Butterfly- and moth-like species with scaled wings.",
+          Nymphalidae: { // Family
+            info: "Colorful butterflies with diverse patterns.",
+            Danaus: { // Genus
+              info: "Milkweed butterflies, migratory and highly social.",
+              "Danaus plexippus": { // Species
+                info: "Monarch butterfly analog, known for long migrations."
+              }
+            }
+          }
+        }
+      },
+      Arachnida: { // Class
+        info: "Spider-like and scorpion-like species, usually terrestrial predators.",
+        Araneae: {
+          info: "True spiders with silk-producing abilities.",
+          Theridiidae: {
+            info: "Cobweb and tangle-web spiders.",
+            Latrodectus: {
+              info: "Widow spiders, highly venomous with distinct markings.",
+              "Latrodectus nigricauda": {
+                info: "Black widow analog, prefers warm regions."
+              }
+            }
+          }
+        }
+      },
+      Formicidae: { // Class
+        info: "Ant-like organisms with complex social structures.",
+        Atta: { // Genus
+          info: "Leafcutter ants, known for farming fungus.",
+          "Atta cephalotes": { // Species
+            info: "Common leafcutter ant species in tropical forests."
+          }
+        }
+      }
+    },
+
+    Crustacea: { // Class
+      info: "Aquatic and semi-aquatic exoskeleton species.",
+      Malacostraca: { // Order
+        info: "Large crustaceans like crabs, lobsters, and shrimp.",
+        Decapoda: { // Family
+          info: "Ten-legged crustaceans, many with advanced social behavior.",
+          Portunidae: { // Genus
+            info: "Swimming crabs with flattened hind legs.",
+            Callinectes: { // Species
+              info: "Blue crab analog, agile swimmers.",
+            }
+          }
+        },
+        Xenoptera: { // Order
+          info: "Alien arthropods with transparent exoskeletons and bioluminescent organs. Capable of gliding between forest canopies using wing-like extensions.",
+          Luminaridae: { // Family
+            info: "Families of gliding xenopterans, highly social and communicate via light signals.",
+            Luminara: { // Genus
+              info: "Large, colony-forming xenopterans.",
+              "Luminara spectra": { // Species
+                info: "Gliding arthropod, up to 30 cm long, emits colored light pulses to coordinate group movement and deter predators."
+              }
+            }
+          }
+        },
+      }
+    }
+  },
+
+  Leviathanata: { // Phylum
+    info: `
+  <section>
+    <h2>Overview</h2>
+    <ul>
+      <li>Extremely large aquatic and aerial organisms occupying top ecological niches.</li>
+      <li>Characterized by slow metabolisms, reinforced skeletal structures, and long lifespans.</li>
+      <li>Display varying degrees of intelligence, social coordination, and environmental adaptation.</li>
+    </ul>
+  </section>
+  `,
+    Pelagotheria: { // Class
+      info: "Large-bodied pelagic leviathans adapted for open-ocean life.",
+      Luminocetiformes: { // Order
+        info: "Slow-moving filter-feeding leviathans utilizing bioluminescence.",
+        Luminocetidae: { // Family
+          info: "Massive bioluminescent oceanic organisms forming loose social groups.",
+          Luminocetus: { // Genus
+            info: "Extremely large pelagic filter-feeders with patterned light organs.",
+            "Luminocetus magnus": { // Species
+              info: `
+  <section>
+    <h2>General Description</h2>
+    <ul>
+      <li>Reaches lengths of up to 4 km.</li>
+      <li>Feeds primarily on planktonic megafauna.</li>
+      <li>Uses rhythmic bioluminescent pulses for intraspecies communication.</li>
+    </ul>
+  </section>
+  `
+            },
+            "Luminocetus borealis": { // Species
+              info: `
+  <section>
+    <h2>General Description</h2>
+    <ul>
+      <li>Slightly smaller relative, averaging 2.8 km in length.</li>
+      <li>Inhabits colder, deeper waters.</li>
+      <li>Displays slower movement and dimmer light emission.</li>
+    </ul>
+  </section>
+  `
+            }
+          }
+        }
+      }
+    },
+
+    Aerotheria: { // Class
+      info: "Gigantic aerial leviathans capable of sustained flight.",
+      Gravivoluciformes: { // Order
+        info: "Flying leviathans using gas-filled skeletal cavities for lift.",
+        Caelavidae: { // Family
+          info: "Highly intelligent airborne predators with vast territories.",
+          Caelavus: { // Genus
+            info: "Large sky-dominating leviathans with elongated wings.",
+            "Caelavus imperator": { // Species
+              info: `
+  <section>
+    <h2>General Description</h2>
+    <ul>
+      <li>Wingspan exceeding 1.9 km.</li>
+      <li>Capable of remaining airborne for several days.</li>
+      <li>Preys on smaller aerial and surface-dwelling organisms.</li>
+    </ul>
+  </section>
+  `
+            },
+            "Caelavus minor": { // Species
+              info: `
+  <section>
+    <h2>General Description</h2>
+    <ul>
+      <li>Smaller species with a wingspan around 1.2 km.</li>
+      <li>More agile and faster than larger relatives.</li>
+      <li>Often observed in loose migratory formations.</li>
+    </ul>
+  </section>
+  `
+            }
+          }
+        }
+      }
+    },
+
+    Bathytheria: { // Class
+      info: "Deep-sea leviathans adapted to extreme pressure and darkness.",
+      Abyssotheriiformes: { // Order
+        info: "Gigantic trench-dwelling organisms with low metabolic rates.",
+        Abyssotheriidae: { // Family
+          info: "Slow-moving deep-ocean leviathans with internal light organs.",
+          Abyssotherium: { // Genus
+            info: "Massive abyssal leviathans rarely observed alive.",
+            "Abyssotherium longum": { // Species
+              info: `
+  <section>
+    <h2>General Description</h2>
+    <ul>
+      <li>Measured lengths exceeding 25 km.</li>
+      <li>Transparent outer tissues reduce structural stress.</li>
+      <li>Feeds on deep-sea megafauna and organic falls.</li>
+    </ul>
+  </section>
+  `
+            },
+            "Abyssotherium lentum": { // Species
+              info: `
+  <section>
+    <h2>General Description</h2>
+    <ul>
+      <li>Shorter species averaging 18 km in length.</li>
+      <li>Extremely slow movement conserves energy.</li>
+      <li>Emits faint constant bioluminescence.</li>
+    </ul>
+  </section>
+  `
+            }
+          }
+        }
+      }
+    }
+  },
+
+  Veriforma: { // Phylum
+    info: `
+  <section>
+    <h2>Overview</h2>
+    <ul>
+      <li>Worm-like or elongated organisms, mostly underground or in water.</li>
+      <li>Some are predatory, hunting small animals or aquatic life.</li>
+      <li>Adapted to digging, swimming, or slithering through tight spaces.</li>
+    </ul>
+  </section>
+  `,
+    Serpentica: { // Class
+      info: "Slender, intelligent worm-like predators.",
+      "Earthwormia": { // Genus
+        info: `
+  <section>
+    <h2>General Description</h2>
+    <ul>
+      <li>Medium-sized predatory worm, ~1-2 meters long.</li>
+      <li>Burrows through soil to ambush insects and small animals.</li>
+      <li>Some have small sensory eyes and tiny fang-like structures to grasp prey.</li>
+    </ul>
+  </section>
+  `
+      },
+      Aqualis: { // Genus
+        info: `
+  <section>
+    <h2>General Description</h2>
+    <ul>
+      <li>Water-dwelling worm, ~1-3 meters long, swims using muscular waves.</li>
+      <li>Feeds on small fish, plankton, and other aquatic creatures.</li>
+      <li>Often forms small packs to herd prey into shallow areas.</li>
+    </ul>
+  </section>
+  `
+      }
+    },
+    Tubularis: { // Class
+      info: "Flexible, burrowing worms that adapt to many environments.",
+      "Sandlurker": { // Genus
+        info: `
+  <section>
+    <h2>General Description</h2>
+    <ul>
+      <li>Lives in sandy deserts or riverbanks, ~0.5-1 meter long.</li>
+      <li>Ambushes small rodents and insects, moving just below the surface.</li>
+      <li>Skin can change slightly in color to blend with the environment.</li>
+    </ul>
+  </section>
+  `
+      },
+      Mudcrawler: { // Genus
+        info: `
+  <section>
+    <h2>General Description</h2>
+    <ul>
+      <li>Thick-bodied worm, ~2 meters long, lives in muddy swamps or wetlands.</li>
+      <li>Swims slowly, grabs small aquatic prey with sucker-like mouth.</li>
+      <li>Often found alone, but sometimes in small groups hunting cooperatively.</li>
+    </ul>
+  </section>
+  `
+        }
+      }
+    }
+  },
+
+  Plantae: { // Kingdom
+    info: `
+  <section>
+    <h2>Overview</h2>
+    <ul>
+      <li>Photosynthetic organisms forming the base of ecosystems.</li>
+      <li>Range from microscopic plankton to massive trees and flowering plants.</li>
+      <li>Provide food, oxygen, shelter, and habitats for countless species.</li>
+      <li>Some are edible, medicinal, ornamental, or even used as building materials.</li>
+    </ul>
+  </section>
+  `,
+
+    Chlorophyta: { // Phylum
+      info: "Green algae and simple aquatic plants.",
+      Ulva: { // Genus
+        info: "Sea lettuce; edible, grows in shallow waters."
+      },
+      Chlorella: { // Genus
+        info: "Microscopic green algae; used as supplement."
+      },
+      Spirogyra: { // Genus
+        info: "Filamentous freshwater algae forming green mats."
+      },
+      Codium: { // Genus
+        info: "Soft, branching seaweed; forms underwater forests."
+      },
+      Cladophora: { // Genus
+        info: "Thread-like algae, often in nutrient-rich waters."
+      },
+      Planktonica: { // Genus
+        info: "Tiny floating plankton, base of aquatic food chains."
+      }
+    },
+
+    Bryophyta: { // Phylum
+      info: "Mosses and liverworts; non-vascular plants that thrive in damp environments.",
+      Sphagnum: { // Genus
+        info: "Peat moss, forms bogs and wetlands."
+      },
+      Polytrichum: { // Genus
+        info: "Haircap moss, common in forests."
+      }
+    },
+
+    Pteridophyta: { // Phylum
+      info: "Ferns and horsetails; vascular plants reproducing via spores.",
+      Pteris: { // Genus
+        info: "Brake ferns, decorative and common in shaded areas."
+      },
+      Equisetum: { // Genus
+        info: "Horsetails, ancient vascular plants with silica-rich stems."
+      }
+    },
+
+    Magnoliophyta: { // Phylum
+      info: "Flowering plants with vascular systems.",
+      Rosopsida: { // Class
+        info: "Most flowering plants: trees, shrubs, herbs, crops, and flowers.",
+        Solanales: { // Order
+          info: "Nightshade family plants.",
+          Solanaceae: { // Family
+            info: "Tomatoes, potatoes, peppers, eggplants.",
+            Solanum: { // Genus
+              info: "Potatoes and eggplants.",
+              "Solanum tuberosum": { info: "Potato, starchy tuber." },
+              "Solanum melongena": { info: "Eggplant, edible fruit." }
+            },
+            Capsicum: { // Genus
+              info: "Peppers.",
+              "Capsicum annuum": { info: "Bell peppers, chili peppers." },
+              "Capsicum frutescens": { info: "Hot chili peppers." }
+            },
+            Lycopersicon: { // Genus
+              info: "Tomatoes.",
+              "Lycopersicon esculentum": { info: "Common tomato crop." }
+            }
+          }
+        },
+
+        Cucurbitales: { // Order
+          info: "Gourds, squashes, melons, and cucumbers.",
+          Cucurbitaceae: { // Family
+            info: "Squashes, pumpkins, melons, cucumbers.",
+            Cucumis: { // Genus
+              info: "Melons and cucumbers.",
+              "Cucumis sativus": { info: "Cucumber, edible fresh or pickled." },
+              "Cucumis melo": { info: "Melons like cantaloupe and honeydew." }
+            },
+            Cucurbita: { // Genus
+              info: "Squash and pumpkins.",
+              "Cucurbita pepo": { info: "Pumpkins and zucchini." },
+              "Cucurbita maxima": { info: "Giant squash and pumpkin varieties." },
+              "Cucurbita moschata": { info: "Butternut and hubbard squash." }
+            }
+          }
+        },
+
+        Fabales: { // Order
+          info: "Legume-bearing plants.",
+          Fabaceae: { // Family
+            info: "Beans, peas, soybeans.",
+            Pisum: { // Genus
+              info: "Peas.",
+              "Pisum sativum": { info: "Garden pea, edible pods and seeds." }
+            },
+            Phaseolus: { // Genus
+              info: "Common beans.",
+              "Phaseolus vulgaris": { info: "Kidney, black, and pinto beans." },
+              "Phaseolus coccineus": { info: "Runner bean, edible and ornamental." }
+            },
+            Glycine: { // Genus
+              info: "Soybeans.",
+              "Glycine max": { info: "Domesticated soybean crop, protein-rich legume." }
+            }
+          }
+        },
+
+        Fagales: { // Order
+          info: "Oak, beech, and chestnut trees.",
+          Fagaceae: { // Family
+            info: "Oak, beech, chestnut.",
+            Quercus: { // Genus
+              info: "Oaks.",
+              "Quercus robur": { info: "English oak." },
+              "Quercus alba": { info: "White oak, North America." }
+            },
+            Castanea: { // Genus
+              info: "Chestnuts.",
+              "Castanea sativa": { info: "Sweet chestnut tree, edible nuts." }
+            },
+            Fagus: { // Genus
+              info: "Beech trees.",
+              "Fagus sylvatica": { info: "European beech." }
+            }
+          }
+        },
+
+        Rosales: { // Order
+          info: "Roses, apples, cherries, pears, strawberries.",
+          Rosaceae: { // Family
+            info: "Fruit trees and ornamental plants.",
+            Malus: { // Genus
+              info: "Apples.",
+              "Malus domestica": { info: "Cultivated apple varieties." }
+            },
+            Prunus: { // Genus
+              info: "Stone fruits.",
+              "Prunus persica": { info: "Peach tree." },
+              "Prunus avium": { info: "Sweet cherry." },
+              "Prunus domestica": { info: "Plum tree." }
+            },
+            Rosa: { // Genus
+              info: "Roses.",
+              "Rosa chinensis": { info: "China rose, ornamental." },
+              "Rosa gallica": { info: "Gallic rose, deep red flowers." }
+            },
+            Fragaria: { // Genus
+              info: "Strawberries.",
+              "Fragaria × ananassa": { info: "Garden strawberry." }
+            }
+          }
+        },
+
+        Asterales: { // Order
+          info: "Daisy and sunflower family.",
+          Asteraceae: { // Family
+            info: "Sunflowers, daisies, lettuce, chamomile.",
+            Helianthus: { // Genus
+              info: "Sunflowers.",
+              "Helianthus annuus": { info: "Common sunflower." }
+            },
+            Lactuca: { // Genus
+              info: "Lettuce.",
+              "Lactuca sativa": { info: "Garden lettuce." }
+            },
+            Taraxacum: { // Genus
+              info: "Dandelions.",
+              "Taraxacum officinale": { info: "Edible leaves and flowers." }
+            },
+            Chrysanthemum: { // Genus
+              info: "Ornamental flowers.",
+              "Chrysanthemum morifolium": { info: "Garden chrysanthemum." }
+            }
+          }
+        },
+
+        Liliales: { // Order
+          info: "Lilies and other monocots.",
+          Liliaceae: { // Family
+            info: "True lilies and flowering bulbs.",
+            Lilium: { // Genus
+              info: "Lilies.",
+              "Lilium candidum": { info: "Madonna lily, white fragrant flowers." },
+              "Lilium lancifolium": { info: "Tiger lily, orange with spots." }
+            }
+          }
+        },
+
+        Lamiales: { // Order
+          info: "Mint, basil, lavender family.",
+          Lamiaceae: { // Family
+            info: "Aromatic herbs.",
+            Mentha: { // Genus
+              info: "Mint genus.",
+              "Mentha spicata": { info: "Spearmint." },
+              "Mentha piperita": { info: "Peppermint." }
+            },
+            Ocimum: { // Genus
+              info: "Basil genus.",
+              "Ocimum basilicum": { info: "Sweet basil." }
+            },
+            Lavandula: { // Genus
+              info: "Lavender genus.",
+              "Lavandula angustifolia": { info: "English lavender." }
+            },
+            Rosmarinus: { // Genus
+              info: "Rosemary.",
+              "Rosmarinus officinalis": { info: "Culinary herb." }
+            }
+          }
+        },
+
+        Cactales: { // Order
+          info: "Cactus plants adapted to deserts.",
+          Cactaceae: { // Family
+            info: "Succulent, spiny desert plants.",
+            Carnegiea: { // Genus
+              info: "Giant saguaro cactus.",
+              "Carnegiea gigantea": { info: "Saguaro, huge desert cactus." }
+            },
+            Opuntia: { // Genus
+              info: "Prickly pear cacti.",
+              "Opuntia ficus-indica": { info: "Edible cactus pads and fruits." }
+            },
+            Echinocactus: { // Genus
+              info: "Barrel cacti.",
+              "Echinocactus grusonii": { info: "Golden barrel cactus." }
+            }
+          }
+        },
+
+        Ericaceae: { // Order
+          info: "Heath plants, berries.",
+          Vaccinium: { // Genus
+            info: "Blueberries and cranberries.",
+            "Vaccinium corymbosum": { info: "Highbush blueberry." },
+            "Vaccinium macrocarpon": { info: "Cranberry." }
+          },
+          Rhododendron: { // Genus
+            info: "Ornamental shrubs.",
+            "Rhododendron ponticum": { info: "Common rhododendron." }
+          }
+        },
+
+        // Alien plant
+        Balloonia: { // Genus
+          info: "Giant floating plant with air sacs, drifts above water, eaten by flying leviathans.",
+          "Balloonia gigantea": { // Species
+            info: "Hundreds of meters in size, filled with light gas, nutrient-rich food source."
+          }
+        }
+      }
+    }
+  },
+
+  Fungi: { // Kingdom
+    info: `
+  <section>
+    <h2>Overview</h2>
+    <ul>
+      <li>Decomposers that recycle organic matter and nutrients.</li>
+      <li>Include microscopic yeasts, molds, and giant mushrooms.</li>
+      <li>Some are edible, medicinal, or used in fermentation.</li>
+      <li>Others form symbiotic relationships with plants or animals.</li>
+    </ul>
+  </section>
+  `,
+
+    Basidiomycota: { // Phylum
+      info: "Mushroom-forming fungi with complex spore systems.",
+      Agaricales: { // Order
+        info: "Typical gilled mushrooms.",
+        Agaricaceae: { // Family
+          info: "Edible and common forest mushrooms.",
+          Agaricus: { // Genus
+            info: "Classic mushrooms.",
+            "Agaricus bisporus": { info: "Button, cremini, portobello mushrooms." }
+          },
+          Lepiota: { // Genus
+            info: "Parasol mushrooms.",
+            "Lepiota procera": { info: "Edible, tall with umbrella cap." }
+          }
+        },
+        Amanitaceae: { // Family
+          info: "Deadly and colorful mushrooms.",
+          Amanita: { // Genus
+            info: "Poisonous and iconic mushrooms.",
+            "Amanita muscaria": { info: "Fly agaric, red cap with white spots." },
+            "Amanita phalloides": { info: "Death cap, extremely toxic." }
+          }
+        }
+      },
+
+      Polyporales: { // Order
+        info: "Shelf or bracket fungi on trees.",
+        Polyporaceae: { // Family
+          info: "Wood-decaying fungi.",
+          Ganoderma: { // Genus
+            info: "Medicinal reishi mushrooms.",
+            "Ganoderma lucidum": { info: "Reishi, shiny red-brown shelf mushroom." }
+          },
+          Fomitopsis: { // Genus
+            info: "Tinder fungi for fire starting.",
+            "Fomitopsis pinicola": { info: "Red-belted conk, grows on dead trees." }
+          }
+        }
+      },
+
+      Boletales: { // Order
+        info: "Pored mushrooms, often edible.",
+        Boletaceae: { // Family
+          info: "Boletes with sponge-like pores.",
+          Boletus: { // Genus
+            info: "Edible forest mushrooms.",
+            "Boletus edulis": { info: "Porcini, prized edible mushroom." }
+          }
+        }
+      }
+    },
+
+    Ascomycota: { // Phylum
+      info: "Sac fungi producing spores in specialized structures.",
+      Saccharomycetales: { // Order
+        info: "Yeasts used in baking and brewing.",
+        Saccharomycetaceae: { // Family
+          info: "Baker's and brewer's yeasts.",
+          Saccharomyces: { // Genus
+            info: "Single-celled fermentation fungi.",
+            "Saccharomyces cerevisiae": { info: "Baker's yeast." },
+            "Saccharomyces pastorianus": { info: "Brewer's yeast for lagers." }
+          }
+        }
+      },
+
+      Pezizales: { // Order
+        info: "Cup fungi, often brightly colored.",
+        Pezizaceae: { // Family
+          info: "Edible or decorative cup fungi.",
+          Peziza: { // Genus
+            info: "Cup-shaped fungi.",
+            "Peziza vesiculosa": { info: "Common cup fungus on soil or dung." }
+          }
+        }
+      },
+
+      Tuberales: { // Order
+        info: "Truffles, underground edible fungi.",
+        Tuberaceae: { // Family
+          info: "Highly prized truffles.",
+          Tuber: { // Genus
+            info: "Edible subterranean fungi.",
+            "Tuber melanosporum": { info: "Black truffle." },
+            "Tuber magnatum": { info: "White truffle, extremely valuable." }
+          }
+        }
+      }
+    },
+
+    Mucoromycota: { // Phylum
+      info: "Fast-growing molds often on food or soil.",
+      Mucorales: { // Order
+        info: "Common bread and soil molds.",
+        Mucoraceae: { // Family
+          info: "Mold colonies with sporangia.",
+          Mucor: { // Genus
+            info: "Common mold genus.",
+            "Mucor racemosus": { info: "Soil and bread mold." }
+          },
+          Rhizopus: { // Genus
+            info: "Bread molds.",
+            "Rhizopus stolonifer": { info: "Black bread mold." }
+          }
+        }
+      }
+    },
+
+    Chytridiomycota: { // Phylum
+      info: "Aquatic fungi with motile spores.",
+      Chytridiales: { // Order
+        info: "Simple aquatic fungi.",
+        Chytridiaceae: { // Family
+          info: "Parasitic or saprophytic chytrids.",
+          Batrachochytrium: { // Genus
+            info: "Amphibian skin parasite.",
+            "Batrachochytrium dendrobatidis": { info: "Causes chytridiomycosis in frogs." }
+          }
+        }
+      }
+    },
+
+    Glomeromycota: { // Phylum
+      info: "Symbiotic fungi forming arbuscular mycorrhizae with plants.",
+      Glomerales: { // Order
+        info: "Root-associated fungi.",
+        Glomeraceae: { // Family
+          info: "Helps plants absorb nutrients.",
+          Glomus: { // Genus
+            info: "Symbiotic root fungi.",
+            "Glomus intraradices": { info: "Common arbuscular mycorrhizal species." }
+          }
+        }
+      },
+    }
+  }
+  },
+
+  Prokarya: { // Domain
+    info: `
+  <section>
+    <h2>Overview</h2>
+    <ul>
+      <li>Single-celled organisms without nuclei, extremely diverse in metabolism and habitat.</li>
+      <li>Include bacteria, cyanobacteria, archaea, and other microscopic life forms.</li>
+      <li>Crucial for nutrient cycling, symbiosis, and forming the base of many ecosystems.</li>
+    </ul>
+  </section>
+  `,
+
+    Bacteria: { // Kingdom
+      info: "Prokaryotic cells with diverse metabolic capabilities.",
+
+      Eubacteria: { // Phylum
+        info: "Common prokaryotic cells, some pathogenic, some beneficial.",
+
+        Bacillales: { // Order
+          info: "Rod-shaped bacteria, some produce antibiotics.",
+          Bacillaceae: { // Family
+            info: "Rod-shaped, spore-forming bacteria.",
+            Bacillus: { // Genus
+              info: "Common soil and lab bacteria.",
+              "Bacillus subtilis": { info: "Soil bacteria used in research and fermentation." },
+              "Bacillus anthracis": { info: "Anthrax-causing bacterium." }
+            }
+          }
+        },
+
+        Lactobacillales: { // Order
+          info: "Lactic acid bacteria used in food fermentation.",
+          Lactobacillaceae: { // Family
+            info: "Probiotics and yogurt bacteria.",
+            Lactobacillus: { // Genus
+              info: "Ferment sugars into lactic acid.",
+              "Lactobacillus acidophilus": { info: "Common in dairy fermentation and gut flora." }
+            }
+          }
+        },
+
+        Enterobacteriales: { // Order
+          info: "Gut bacteria, some pathogenic.",
+          Enterobacteriaceae: { // Family
+            info: "Rod-shaped, facultative anaerobes.",
+            Escherichia: { // Genus
+              info: "Common intestinal bacteria.",
+              "Escherichia coli": { info: "Some strains harmless, others pathogenic." }
+            },
+            Salmonella: { // Genus
+              info: "Pathogenic bacteria causing food poisoning.",
+              "Salmonella enterica": { info: "Common cause of salmonellosis." }
+            }
+          }
+        }
+      },
+
+      Cyanobacteria: { // Phylum
+        info: "Photosynthetic bacteria producing oxygen and nutrients.",
+
+        Chroococcales: { // Order
+          info: "Single-celled and colonial cyanobacteria.",
+          Chroococcaceae: { // Family
+            info: "Coccoid cyanobacteria forming colonies.",
+            Microcystis: { // Genus
+              info: "Forms toxic blooms in freshwater.",
+              "Microcystis aeruginosa": { info: "Produces harmful cyanotoxins in lakes and rivers." }
+            }
+          }
+        },
+
+        Nostocales: { // Order
+          info: "Filamentous cyanobacteria, often nitrogen-fixing.",
+          Nostocaceae: { // Family
+            info: "Nitrogen-fixing cyanobacteria.",
+            Nostoc: { // Genus
+              info: "Forms colonies in soil or water.",
+              "Nostoc commune": { info: "Edible and forms gelatinous colonies." }
+            },
+            Anabaena: { // Genus
+              info: "Filamentous cyanobacteria.",
+              "Anabaena sp.": { info: "Nitrogen-fixing, sometimes toxic." }
+            }
+          }
+        }
+      },
+
+      // Alien bacteria
+      Aerovivax: { // Genus
+        info: "Floating atmospheric bacteria, unique to Panategwa d.",
+        "Aerovivax zephyri": { // Species
+          info: "Microscopic gas-filled cells drifting in the upper atmosphere, occasionally forming nutrient clouds for flying leviathans."
+        }
+      }
+    }
+  },
+  Archaea: { // Domain
+      info: `
+  <section>
+    <h2>Overview</h2>
+    <ul>
+      <li>Extremophiles with unique biochemistry, surviving in harsh and extreme environments.</li>
+      <li>Include heat-, salt-, and acid-loving microorganisms.</li>
+      <li>Often form symbiotic relationships and contribute to geochemical cycles.</li>
+    </ul>
+  </section>
+  `,
+
+      Thermophila: { // Phylum
+        info: "Heat-loving microorganisms thriving in extreme temperatures.",
+
+        Thermococcales: { // Order
+          info: "Hyperthermophiles in hot springs and hydrothermal vents.",
+          Thermococcaceae: { // Family
+            info: "Rod-shaped, anaerobic archaea.",
+            Thermococcus: { // Genus
+              info: "Deep-sea vent archaeon.",
+              "Thermococcus litoralis": { info: "Used in high-temperature DNA polymerase research." }
+            }
+          }
+        }
+      },
+
+      Halophila: { // Phylum
+        info: "Salt-adapted microorganisms inhabiting hypersaline environments.",
+
+        Halobacteriales: { // Order
+          info: "Extreme salt-loving archaea.",
+          Halobacteriaceae: { // Family
+            info: "Found in salt flats and brines.",
+            Halobacterium: { // Genus
+              info: "Rod-shaped halophilic archaea.",
+              "Halobacterium salinarum": { info: "Bright red, survives saturated salt solutions." }
+            }
+          }
+        }
+      },
+
+      Acidophila: { // Phylum
+        info: "Acid-loving archaea thriving in low pH environments.",
+
+        Sulfolobales: { // Order
+          info: "Sulfur-oxidizing archaea in hot acidic springs.",
+          Sulfolobaceae: { // Family
+            info: "Rod-shaped or irregular cells.",
+            Sulfolobus: { // Genus
+              info: "Archaea surviving in extreme acid and heat.",
+              "Sulfolobus acidocaldarius": { info: "Model organism for acidophilic studies." }
+            }
+          }
+        }
+      }
+    }
+  };
+
+  // ================= RANKS (PLURAL) =================
+  const rankNames = [
+    "Domains",
+    "Kingdoms",
+    "Phyla",
+    "Classes",
+    "Orders",
+    "Families",
+    "Genera",
+    "Species",
+    "Subspecies",
+    "Clades",
+    "Ethnotypes"
+  ];
+
+  // ================= RANKS (SINGULAR) =================
+  const rankSingle = [
+    "Domain",
+    "Kingdom",
+    "Phylum",
+    "Class",
+    "Order",
+    "Family",
+    "Genus",
+    "Species",
+    "Subspecies",
+    "Clade",
+    "Ethnotype"
+  ];
+
+  // ================= SEARCH FILTER STATE =================
+  let excludedRanks = new Set();
+
+  // ================= STATE =================
+  let currentPath = [];
+  let currentNode = taxonomy;
+  let searchResults = [];
+  let expanded = true;
+  const defaultShowCount = 4;
+
+  // ================= URL STATE =================
+  // Where you are in the taxonomy is kept in ?path=, so a rank can be linked to,
+  // reloaded, and reached with the browser's own Back and Forward. The theme
+  // and text size that color-theme.js also keeps in the query string are left
+  // alone: every write rebuilds the URL from the current one and only touches
+  // its own parameters.
+  const PATH_PARAM = "path";
+
+  function pathToParam(path) {
+    return path.map(encodeURIComponent).join("/");
+  }
+
+  // Resolves a list of names to the node and the canonical (correctly cased)
+  // path they name, or null if any step is not in the taxonomy.
+  function resolvePath(segments) {
+    // Callers pass whatever a URL parameter held, which is null when the
+    // parameter is absent, so an empty or missing path resolves to nothing
+    // rather than throwing.
+    if (!Array.isArray(segments) || !segments.length) return null;
+
+    let node = taxonomy;
+    const path = [];
+
+    for (const segment of segments) {
+      if (!node || typeof node !== "object") return null;
+
+      let match = null;
+      for (const key of Object.keys(node)) {
+        if (key === "info") continue;
+        if (key.toLowerCase() === String(segment).toLowerCase()) {
+          match = key;
+          break;
+        }
+      }
+
+      if (!match) return null;
+      path.push(match);
+      node = node[match];
+    }
+
+    return { path, node };
+  }
+
+  // Finds a rank by name anywhere in the tree, which is how the map page's
+  // ?ethnotype= deep links and the ethnotype buttons in the markup work.
+  function findPathByName(name, node, path) {
+    node = node || taxonomy;
+    path = path || [];
+    if (typeof node !== "object" || node === null) return null;
+
+    for (const key of Object.keys(node)) {
+      if (key === "info") continue;
+      const newPath = path.concat(key);
+
+      if (key.toLowerCase() === String(name).toLowerCase()) return newPath;
+
+      const deeper = findPathByName(name, node[key], newPath);
+      if (deeper) return deeper;
+    }
+
+    return null;
+  }
+
+  function writeUrl(options) {
+    if (options && options.silentUrl) return;
+
+    const url = new URL(window.location.href);
+    if (currentPath.length) {
+      url.searchParams.set(PATH_PARAM, pathToParam(currentPath));
+    } else {
+      url.searchParams.delete(PATH_PARAM);
+    }
+    // ?ethnotype= is only how this page gets *reached*; once resolved, the
+    // path is the better description of where we are.
+    url.searchParams.delete("ethnotype");
+
+    // ptg marks the entry as router-owned. Without it the router's popstate
+    // handler would treat a Back through these entries as a pre-router entry
+    // and reload the whole document.
+    const method = options && options.replace ? "replaceState" : "pushState";
+    window.history[method]({ ptg: true, y: window.scrollY || 0 }, "", url.href);
+  }
+
+  // The one way to move. Everything that changes where we are -- the tree, the
+  // breadcrumbs, Back, Reset, a search hit, a deep link -- goes through here,
+  // so the tree, the crumbs, the Back button and the URL can never disagree.
+  function navigateTo(path, node, options) {
+    currentPath = path.slice();
+    currentNode = node;
+    renderLevel(currentNode);
+    updateUI();
+    writeUrl(options);
+  }
+
+  // Resolves a list of names and moves there. An empty list means the root,
+  // which resolvePath reports as null because there is nothing to resolve --
+  // so Back off the first rank has to go through here rather than through
+  // resolvePath directly.
+  function navigateToSegments(segments, options) {
+    if (!segments.length) {
+      navigateTo([], taxonomy, options);
+      return;
+    }
+    const target = resolvePath(segments);
+    if (target) navigateTo(target.path, target.node, options);
+  }
+
+  // ================= ADVANCED SEARCH SETUP =================
+  function setupExcludeOptions() {
+    const container = document.getElementById("exclude-options");
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    rankSingle.forEach((rank, index) => {
+      const label = document.createElement("label");
+      label.style.display = "block";
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = true;
+      checkbox.dataset.rankIndex = index;
+
+      checkbox.onchange = () => {
+        const includeAll = document.getElementById("include-all");
+
+        if (!checkbox.checked) {
+          excludedRanks.add(index);
+        } else {
+          excludedRanks.delete(index);
+        }
+
+        // Sync Include All box
+        includeAll.checked = excludedRanks.size === 0;
+
+        // Optional: force re-search if there's a query
+        const searchInput = document.getElementById("search-bar");
+        if (searchInput.value.trim()) {
+          searchResults = findMatches(searchInput.value.toLowerCase());
+          renderSearchResults();
+        }
+      };
+
+      label.appendChild(checkbox);
+      label.append(" " + rank);
+      container.appendChild(label);
+    });
+
+    // Initialize Include All box
+    const includeAllBox = document.getElementById("include-all");
+    includeAllBox.addEventListener("change", () => {
+      const checkboxes = document.querySelectorAll("#exclude-options input");
+      if (includeAllBox.checked) {
+        excludedRanks.clear();
+        checkboxes.forEach(cb => cb.checked = true);
+      } else {
+        excludedRanks.clear();
+        rankSingle.forEach((_, i) => excludedRanks.add(i));
+        checkboxes.forEach(cb => cb.checked = false);
+      }
+
+      // Optional: force re-search if there's a query
+      const searchInput = document.getElementById("search-bar");
+      if (searchInput.value.trim()) {
+        searchResults = findMatches(searchInput.value.toLowerCase());
+        renderSearchResults();
+      }
+    });
+  }
+
+  // ================= ADVANCED TOGGLE =================
+  const advancedToggle = document.getElementById("advanced-toggle");
+  if (advancedToggle) {
+    advancedToggle.onclick = () => {
+      const panel = document.getElementById("advanced-panel");
+      panel.style.display = panel.style.display === "none" ? "block" : "none";
+    };
+  }
+
+  // ================= RENDER =================
+  function renderLevel(node) {
+    const container = document.getElementById("taxonomy-container");
+    container.innerHTML = "";
+
+    const level = currentPath.length;
+    const labelName = rankNames[level] || "";
+
+    if (labelName) {
+      const label = document.createElement("div");
+      label.className = "taxonomy-label";
+      label.textContent = labelName + ":";
+      container.appendChild(label);
+    }
+
+    const childKeys = Object.keys(node).filter((key) => key !== "info");
+
+    // A leaf used to render as an empty list under its rank heading, which read
+    // as a broken page rather than as the end of a branch.
+    if (!childKeys.length) {
+      const empty = document.createElement("p");
+      empty.className = "taxonomy-empty";
+      empty.textContent = "Nothing is filed below this rank.";
+      container.appendChild(empty);
+      return;
+    }
+
+    childKeys.forEach((key) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = key;
+
+      btn.onclick = () => {
+        const target = resolvePath(currentPath.concat(key));
+        if (target) navigateTo(target.path, target.node);
+      };
+
+      container.appendChild(btn);
+    });
+  }
+
+// ================= ETHNOTYPE NAVIGATION =================
+function goToEthnotype(ethnotypeName) {
+  const path = findPathByName(ethnotypeName);
+  const target = path ? resolvePath(path) : null;
+
+  if (!target) {
+    alert(`"${ethnotypeName}" is not in the taxonomy.`);
+    return;
+  }
+
+  navigateTo(target.path, target.node);
+}
+
+// The ethnotype buttons in the markup below call this from an onclick
+// attribute, which can only see globals.
+window.goToEthnotype = goToEthnotype;
+
+// ---------------------- Ideologies ----------------------
+
+document.querySelectorAll(".ideology-button").forEach(el => {
+  el.addEventListener("click", e => {
+    e.preventDefault();
+    const ideology = el.dataset.ideology;
+    if (ideology) {
+      window.location.href = `../anthropoi-civilis-civilization/ideologies-page/panategwa-d-ideologies-page.html?ideology=${encodeURIComponent(ideology)}`;
+    }
+  });
+});
+
+// ================= BROWSER BACK / FORWARD =================
+// The router sees a query-only history change on the page it is already showing
+// and deliberately leaves it alone, so the state is rebuilt here instead of
+// refetching the page. silentUrl stops this from pushing a new entry, which
+// would trap the user in a loop they could never back out of.
+window.addEventListener("popstate", function () {
+  const params = new URLSearchParams(window.location.search);
+  const fromUrl = resolvePath(decodePathParam(params.get(PATH_PARAM)));
+
+  if (fromUrl) {
+    navigateTo(fromUrl.path, fromUrl.node, { silentUrl: true });
+  } else {
+    navigateTo([], taxonomy, { silentUrl: true });
+  }
+});
+
+function decodePathParam(value) {
+  if (!value) return null;
+  const segments = value.split("/").filter(Boolean);
+  if (!segments.length) return null;
+  return segments.map(decodeURIComponent);
+}
+
+  // ================= UI =================
+  // Each crumb is a button that jumps to that ancestor, so from Anthropoi
+  // civilis you can click Spondylota to go straight there. The last crumb is
+  // the rank you are already on, so it is inert and marked aria-current.
+  function renderBreadcrumbs(container) {
+    container.textContent = "";
+
+    // At the top of the tree there are no ancestors, so the bar would come out
+    // as a blank strip. Show the root as a single inert crumb instead, reusing
+    // the same label the title uses, rather than leaving reserved space empty.
+    if (currentPath.length === 0) {
+      const rootCrumb = document.createElement("button");
+      rootCrumb.type = "button";
+      rootCrumb.className = "crumb crumb-current";
+      rootCrumb.textContent = "Domains";
+      rootCrumb.setAttribute("aria-current", "true");
+      rootCrumb.title = "Domains (you are here)";
+      container.appendChild(rootCrumb);
+      return;
+    }
+
+    currentPath.forEach((name, index) => {
+      if (index > 0) {
+        const separator = document.createElement("span");
+        separator.className = "crumb-separator";
+        separator.textContent = ">";
+        container.appendChild(separator);
+      }
+
+      const crumb = document.createElement("button");
+      crumb.type = "button";
+      crumb.className = "crumb";
+      crumb.textContent = name;
+
+      if (index === currentPath.length - 1) {
+        crumb.classList.add("crumb-current");
+        crumb.setAttribute("aria-current", "true");
+        crumb.title = name + " (you are here)";
+      } else {
+        crumb.title = "Go to " + name;
+        crumb.onclick = () => {
+          navigateToSegments(currentPath.slice(0, index + 1));
+        };
+      }
+
+      container.appendChild(crumb);
+    });
+  }
+
+  // Back moves up one rank, so it is greyed out at the top of the tree.
+  function renderBackButton() {
+    const back = document.getElementById("back-button");
+    if (!back) return;
+
+    back.disabled = currentPath.length === 0;
+    back.title = currentPath.length
+      ? "Back to " + currentPath[currentPath.length - 2]
+      : "Already at the top of the taxonomy";
+  }
+
+  function updateUI() {
+    const title = document.getElementById("current-title");
+    const info = document.getElementById("info-box");
+    const breadcrumbs = document.getElementById("breadcrumbs");
+    const currentRank = document.getElementById("current-rank");
+
+    if (!title || !info || !breadcrumbs || !currentRank) return;
+
+    renderBreadcrumbs(breadcrumbs);
+    renderBackButton();
+
+    if (currentPath.length === 0) {
+      title.innerHTML = `<h2>Domains</h2>`;
+      currentRank.textContent = "";
+      info.textContent = "Select a taxonomy rank to begin.";
+      return;
+    }
+
+    const level = currentPath.length - 1;
+    const name = currentPath[level];
+    const rank = rankSingle[level] || "Unknown Rank";
+
+    currentRank.textContent = rankNames.slice(0, level + 1).join(" > ");
+    title.innerHTML = `<h2>${name} <span class="taxonomy-type">(${rank})</span></h2>`;
+    info.innerHTML = (currentNode && currentNode.info) || "No info available.";
+
+document.querySelectorAll(".ethnotype").forEach(el => {
+  el.onclick = (e) => {
+    e.preventDefault(); // prevent any default link behavior
+    const ethnotype = el.dataset.ethnotype;
+    if (ethnotype) goToEthnotype(ethnotype);
+  };
+});
+  }
+
+  // ================= SEARCH =================
+  function findMatches(query, node = taxonomy, path = []) {
+    if (!query.trim()) return [];
+
+    let matches = [];
+
+    for (let key in node) {
+      if (key === "info") continue;
+
+      const newPath = [...path, key];
+      const level = newPath.length - 1;
+
+      if (key.toLowerCase().includes(query) && !excludedRanks.has(level)) {
+        matches.push({ path: newPath, node: node[key] });
+      }
+
+      if (typeof node[key] === "object") {
+        matches = matches.concat(findMatches(query, node[key], newPath));
+      }
+    }
+
+    return matches;
+  }
+
+  function renderSearchResults() {
+    const container = document.getElementById("search-results");
+    container.innerHTML = "";
+
+    const shown = expanded
+      ? searchResults
+      : searchResults.slice(0, defaultShowCount);
+
+    shown.forEach(item => {
+      const level = item.path.length - 1;
+      const name = item.path[level];
+      const rank = rankSingle[level] || "Unknown Rank";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "search-button";
+      btn.innerHTML = `
+        <span class="search-main">${name} (${rank})</span>
+        <span class="search-path">(${item.path.join(" > ")})</span>
+      `;
+
+      btn.onclick = () => {
+        container.innerHTML = "";
+        document.getElementById("search-bar").value = "";
+        expanded = true;
+        navigateTo(item.path, item.node);
+      };
+
+      container.appendChild(btn);
+    });
+
+    if (searchResults.length > defaultShowCount) {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "search-button more-less-button";
+      toggle.textContent = expanded ? "Show Less" : `Show all ${searchResults.length}`;
+      toggle.onclick = () => {
+        expanded = !expanded;
+        renderSearchResults();
+      };
+      container.appendChild(toggle);
+    }
+  }
+
+  // ================= EVENTS =================
+  document.getElementById("search-bar").addEventListener("input", e => {
+    searchResults = findMatches(e.target.value.toLowerCase());
+    expanded = false;
+    renderSearchResults();
+  });
+
+  document.getElementById("back-button").addEventListener("click", () => {
+    if (!currentPath.length) return;
+    navigateToSegments(currentPath.slice(0, -1));
+  });
+
+  document.getElementById("reset-button").addEventListener("click", () => {
+    document.getElementById("search-results").innerHTML = "";
+    document.getElementById("search-bar").value = "";
+    searchResults = [];
+    navigateTo([], taxonomy);
+  });
+
+  // ================= INIT =================
+  // A ?path= wins, so a shared link is restored exactly. Failing that, the
+  // ?ethnotype= the map page links with is resolved and the URL rewritten to
+  // the path, using replaceState so Back from there still returns to the map
+  // rather than to the same page twice.
+  (function init() {
+    setupExcludeOptions();
+
+    const params = new URLSearchParams(window.location.search);
+    const fromPath = resolvePath(decodePathParam(params.get(PATH_PARAM)));
+
+    if (fromPath) {
+      navigateTo(fromPath.path, fromPath.node, { silentUrl: true });
+      return;
+    }
+
+    const ethnotype = params.get("ethnotype");
+    if (ethnotype) {
+      const path = findPathByName(ethnotype);
+      const target = path ? resolvePath(path) : null;
+
+      if (target) {
+        navigateTo(target.path, target.node, { replace: true });
+      } else {
+        navigateTo([], taxonomy, { silentUrl: true });
+      }
+      return;
+    }
+
+    navigateTo([], taxonomy, { silentUrl: true });
+  })();
+
+  })();
+  </script>
+  </body>
+  </html>

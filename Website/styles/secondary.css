@@ -1,0 +1,488 @@
+/* =========================
+   SECONDARY.CSS
+   =========================
+Catch-all for components that are not the menu, the account page or
+the settings page: map and lore page furniture, the search bar, and
+the .streak-* rules kept for the streak page.
+
+NOTE: the .streak-* block currently matches nothing - the streak page
+carries its own inline <style> - and is retained verbatim so this
+split stays a pure move.
+   ========================= */
+
+.container {
+  position: relative;
+  width: 900px;
+  height: 675px;
+  margin: 80px auto;
+  margin-left: 0;
+  display: flex;
+  justify-content: center;
+}
+
+#map-image {
+  width: 900px;
+  height: 675px;
+  display: block;
+  border-radius: 10px;
+  box-shadow: 0 0 10px rgba(255,255,255,0.2);
+  user-select: none;
+  max-width: 100%; /* keeps it responsive */
+}
+
+.ethnotype {
+  position: absolute;
+  padding: 10px 16px;
+  background-color: rgba(0, 0, 0, 0);
+  color: rgb(0, 0, 0);
+  text-decoration: none;
+  font-weight: bolder;
+  border-radius: 6px;
+  font-family: 'Rubik', sans-serif;
+  cursor: pointer;
+}
+
+.ethnotype:hover {
+  background-color: rgba(225, 225, 255, 0.5);
+  color: rgb(0,0,0);
+}
+
+#search-bar {
+  width: 100%;
+  max-width: 420px;
+  padding: 12px 14px;
+  font-size: 1rem;
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,0.12);
+  background-color: rgba(255, 255, 255, 0.94);
+  color: #0f172a;
+  outline: none;
+  margin: 15px 0;
+  font-family: 'Rubik', sans-serif;
+  font-weight: 500;
+  box-shadow: 0 14px 28px rgba(0,0,0,0.14);
+  transition: box-shadow 0.18s ease, transform 0.18s ease, border-color 0.18s ease;
+}
+
+#search-bar:focus {
+  transform: translateY(-1px);
+  border-color: rgba(147, 197, 253, 0.4);
+  box-shadow: 0 18px 34px rgba(0,0,0,0.18);
+}
+
+#search-results button {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.1), rgba(255,255,255,0.04)),
+    rgba(15, 23, 42, 0.72);
+  color: #fff;
+  border: 1px solid rgba(255,255,255,0.12);
+  padding: 0.6rem 1.2rem;
+  border-radius: 16px;
+  margin: 10px 0;
+  width: 100%;
+}
+
+/* =========================
+   TAXONOMY EXPLORER
+   =========================
+   The D life page. Its controls are plain buttons with no shared class, so
+   each element is styled by id here. Colours are all derived from the five
+   base theme tokens, so the explorer follows the active theme.
+   ========================= */
+
+#current-title,
+#current-rank,
+#breadcrumbs,
+#info-box,
+#taxonomy-container {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+#current-rank {
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--menu-muted);
+  margin-top: 0.5rem;
+}
+
+#breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.4rem;
+  padding: 0.5rem 0;
+  font-size: 0.95rem;
+}
+
+.crumb {
+  background: var(--surface-soft);
+  color: var(--link-color);
+  border: 1px solid var(--surface-border);
+  border-radius: 999px;
+  padding: 0.3rem 0.85rem;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.09s ease;
+}
+
+.crumb:hover {
+  background: var(--menu-button-fill-hover);
+  border-color: var(--surface-border-strong);
+}
+
+.crumb:active {
+  background: var(--menu-button-fill-active);
+  transform: translateY(1px);
+  transition-duration: 0.04s;
+}
+
+.crumb:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* The rank you are already on: shown for context, not a link. */
+.crumb-current,
+.crumb-current:hover,
+.crumb-current:active {
+  background: transparent;
+  border-color: transparent;
+  color: var(--menu-muted);
+  cursor: default;
+  transform: none;
+}
+
+.crumb-separator {
+  color: var(--menu-muted);
+  opacity: 0.6;
+}
+
+#control-buttons {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+  flex-wrap: wrap;
+}
+
+#control-buttons button,
+#advanced-toggle {
+  font: inherit;
+  font-weight: 500;
+  color: var(--link-color);
+  background: var(--menu-button);
+  border: 1px solid var(--menu-button-outline);
+  border-radius: 999px;
+  padding: 0.45rem 1.1rem;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.09s ease;
+}
+
+#control-buttons button:hover:not(:disabled),
+#advanced-toggle:hover {
+  background: var(--menu-button-fill-hover);
+  border-color: var(--menu-button-outline-hover);
+}
+
+#control-buttons button:active:not(:disabled),
+#advanced-toggle:active {
+  background: var(--menu-button-fill-active);
+  border-color: var(--menu-button-outline-active);
+  transform: translateY(1px);
+  transition-duration: 0.04s;
+}
+
+#control-buttons button:focus-visible,
+#advanced-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Back is inert at the top of the tree, so it reads as unavailable rather
+   than as a button that happens to do nothing. */
+#back-button:disabled,
+#back-button:disabled:hover,
+#back-button:disabled:active {
+  background: transparent;
+  border-color: var(--surface-border);
+  color: var(--menu-muted);
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+#advanced-toggle {
+  margin-bottom: 0.5rem;
+}
+
+#advanced-panel {
+  max-width: 900px;
+  margin: 0 auto 1rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--surface-border);
+  border-radius: 14px;
+  background: var(--surface-raised);
+}
+
+#advanced-panel h2 {
+  margin-top: 0;
+  font-size: 1rem;
+}
+
+#advanced-panel label {
+  cursor: pointer;
+  margin-bottom: 0.3rem;
+}
+
+#current-title {
+  margin-top: 1.2rem;
+}
+
+.taxonomy-type {
+  color: var(--menu-muted);
+  font-size: 0.8em;
+  font-weight: 500;
+}
+
+#info-box {
+  margin: 0.6rem 0 1.2rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--surface-border);
+  border-left: 3px solid var(--c-accent);
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+
+#info-box h2 {
+  margin-top: 0;
+}
+
+.taxonomy-label {
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--menu-muted);
+  margin-bottom: 0.5rem;
+}
+
+#taxonomy-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding-bottom: 2rem;
+}
+
+#taxonomy-container button {
+  font: inherit;
+  font-weight: 500;
+  color: var(--button-text);
+  background: var(--menu-button);
+  border: 1px solid var(--menu-button-outline);
+  border-radius: 12px;
+  padding: 0.55rem 1.1rem;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.09s ease;
+}
+
+#taxonomy-container button:hover {
+  background: var(--menu-button-fill-hover);
+  border-color: var(--menu-button-outline-hover);
+}
+
+#taxonomy-container button:active {
+  background: var(--menu-button-fill-active);
+  transform: translateY(1px);
+  transition-duration: 0.04s;
+}
+
+#taxonomy-container button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.taxonomy-empty {
+  width: 100%;
+  margin: 0;
+  color: var(--menu-muted);
+  font-style: italic;
+}
+
+#search-results {
+  max-width: 900px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+#search-results .search-button {
+  display: grid;
+  gap: 0.15rem;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.1), rgba(255,255,255,0.04)),
+    rgba(15, 23, 42, 0.72);
+  color: #fff;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 14px;
+  padding: 0.6rem 1.2rem;
+  width: 100%;
+  margin: 0;
+}
+
+#search-results .search-button:hover {
+  border-color: var(--surface-border-strong);
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0.07)),
+    rgba(30, 41, 59, 0.8);
+  transform: translateY(1px);
+}
+
+#search-results .search-button:active {
+  transform: translateY(1px);
+  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.35);
+  transition-duration: 0.04s;
+}
+
+#search-results .search-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.search-main {
+  font-weight: 700;
+}
+
+.search-path {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+#search-results .more-less-button {
+  text-align: center;
+  font-weight: 500;
+}
+
+.streak-panel {
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.05);
+  box-shadow: var(--surface-shadow);
+}
+
+.streak-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: start;
+}
+
+.streak-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.streak-stat {
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255,255,255,0.05);
+  display: grid;
+  gap: 4px;
+}
+
+.streak-stat span {
+  font-size: 0.88rem;
+  opacity: 0.78;
+}
+
+.streak-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.streak-day {
+  padding: 10px 8px;
+  border-radius: 14px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+  text-align: center;
+  display: grid;
+  gap: 4px;
+}
+
+.streak-day.done {
+  background: rgba(59,130,246,0.16);
+  border-color: rgba(125,211,252,0.24);
+}
+
+.streak-day-label {
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.streak-day-xp {
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+/* =========================
+   CIVILISATION BUTTON
+   The Anthropoi civilis "Civilization" link on the D life page is a
+   destination, not an aside, so it gets a real, noticeable button rather
+   than a plain inline link. Theme tokens keep it in step with the rest of
+   the site. ========================= */
+
+.civilisation-button {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  margin: 1.25rem auto 0;
+  padding: 1rem 1.5rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 16px;
+  background: var(--btn-bg);
+  color: var(--button-text);
+  border: 1px solid var(--btn-border);
+  box-shadow: var(--btn-shadow);
+  font-family: 'Rubik', sans-serif;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.09s ease;
+}
+
+.civilisation-button:hover {
+  background-color: var(--btn-bg-hover);
+  border-color: var(--btn-border-hover);
+  color: var(--btn-text-hover);
+}
+
+.civilisation-button:active {
+  background-color: var(--btn-bg-active);
+  border-color: var(--btn-border-active);
+  transform: translateY(1px);
+  box-shadow: var(--btn-shadow-pressed);
+  transition-duration: 0.04s;
+}
