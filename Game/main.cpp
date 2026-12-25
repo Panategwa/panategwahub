@@ -3,6 +3,16 @@
 #include "src/ui/inventory.h"
 #include "src/ui/styles.h"
 
+#include <cmath>
+
+// The whole interface is laid out on a fixed 1920x1080 canvas. Every frame is
+// drawn into a render texture of that size and then scaled (with letterboxing)
+// to the real window, and the mouse is mapped onto the same canvas. This keeps
+// buttons and the cursor in step on any screen size, aspect ratio, or fullscreen
+// resolution, instead of assuming the window is 1920x1080.
+static const int DESIGN_WIDTH = 1920;
+static const int DESIGN_HEIGHT = 1080;
+
 static bool EscapePressedOnce()
 {
     static bool wasDown = false;
@@ -16,14 +26,59 @@ extern int selectedWorldIndex;
 extern char worldNameInput[];
 extern char renameInput[];
 extern bool friendsToggle;
-extern bool showError;
-extern float errorTimer;
 Game* currentGame = nullptr;
+
+struct Viewport
+{
+    int realWidth;
+    int realHeight;
+    float scale;
+    float offsetX;
+    float offsetY;
+};
+
+static Viewport ComputeViewport()
+{
+    Viewport v;
+    v.realWidth = GetScreenWidth();
+    v.realHeight = GetScreenHeight();
+    if (v.realWidth <= 0) v.realWidth = DESIGN_WIDTH;
+    if (v.realHeight <= 0) v.realHeight = DESIGN_HEIGHT;
+
+    float sx = (float)v.realWidth / (float)DESIGN_WIDTH;
+    float sy = (float)v.realHeight / (float)DESIGN_HEIGHT;
+    v.scale = (sx < sy) ? sx : sy;
+
+    float destW = DESIGN_WIDTH * v.scale;
+    float destH = DESIGN_HEIGHT * v.scale;
+    v.offsetX = ((float)v.realWidth - destW) / 2.0f;
+    v.offsetY = ((float)v.realHeight - destH) / 2.0f;
+    return v;
+}
+
+static void ApplyMouseTransform(const Viewport& v)
+{
+    // raylib computes GetMousePosition() as (real + offset) * scale.
+    // The result must be: (real - offset) / scale.
+    float inverseScale = 1.0f / v.scale;
+    SetMouseScale(inverseScale, inverseScale);
+    SetMouseOffset((int)(-v.offsetX), (int)(-v.offsetY));
+}
+
+static void SaveCurrentWorld(Game& game)
+{
+    if (game.currentWorldName.empty())
+        return;
+    if (SaveWorld(game, game.currentWorldName))
+    {
+        game.saveToastTimer = 2.5f;
+    }
+}
 
 int main()
 {
-    const int screenWidth = 1920;
-    const int screenHeight = 1080;
+    const int screenWidth = DESIGN_WIDTH;
+    const int screenHeight = DESIGN_HEIGHT;
 
     std::string windowTitle = std::string("Xenoterra v") + Styles::GameVersion;
     InitWindow(screenWidth, screenHeight, windowTitle.c_str());
@@ -33,10 +88,26 @@ int main()
 
     Game game;
     currentGame = &game;
+    game.target = LoadRenderTexture(DESIGN_WIDTH, DESIGN_HEIGHT);
+    SetTextureFilter(game.target.texture, TEXTURE_FILTER_BILINEAR);
     InitGame(game);
 
     while (game.running && !WindowShouldClose())
     {
+        if (IsKeyPressed(KEY_F11))
+        {
+            ToggleFullscreen();
+        }
+
+        Viewport viewport = ComputeViewport();
+        ApplyMouseTransform(viewport);
+
+        if (game.saveToastTimer > 0.0f)
+        {
+            game.saveToastTimer -= GetFrameTime();
+            if (game.saveToastTimer < 0.0f) game.saveToastTimer = 0.0f;
+        }
+
         if (game.state == GameState::Playing)
         {
             if (EscapePressedOnce())
@@ -45,6 +116,10 @@ int main()
             }
             else
             {
+                if (IsKeyPressed(KEY_F5))
+                {
+                    SaveCurrentWorld(game);
+                }
                 UpdateGameplay(game, screenWidth, screenHeight);
             }
         }
@@ -70,7 +145,7 @@ int main()
             game.cursorHidden = true;
         }
 
-        BeginDrawing();
+        BeginTextureMode(game.target);
         ClearBackground(SKYBLUE);
 
         if (game.state == GameState::MainMenu)
@@ -109,12 +184,13 @@ int main()
                 {
                     // Don't create world with empty name
                 }
-                else if (!IsValidWorldName(worldName) || WorldExists(worldName))
+                else if (!IsValidWorldName(worldName))
                 {
-                    // World already exists, show error
-                    showError = true;
-                    extern float errorTimer;
-                    errorTimer = 5.0f;
+                    ShowMenuError("Invalid name. Use 1-16 characters. Do not use \\ / : * ? \" < > |");
+                }
+                else if (WorldExists(worldName))
+                {
+                    ShowMenuError("2 worlds cannot have the same name");
                 }
                 else
                 {
@@ -124,6 +200,10 @@ int main()
                     if (SaveWorld(game, worldName))
                     {
                         game.state = GameState::Playing;
+                    }
+                    else
+                    {
+                        ShowMenuError("Could not save the new world. Check the Game folder is writable.");
                     }
                 }
             }
@@ -146,7 +226,10 @@ int main()
                     std::string newName(renameInput);
                     if (!newName.empty())
                     {
-                        RenameWorld(worlds[selectedWorldIndex].name, newName);
+                        if (!RenameWorld(worlds[selectedWorldIndex].name, newName))
+                        {
+                            ShowMenuError("Rename failed. That name already exists or is not valid.");
+                        }
                         selectedWorldIndex = -1;
                     }
                 }
@@ -185,14 +268,45 @@ int main()
                 }
                 else if (action == PauseMenuAction::Quit)
                 {
+                    // Save before quitting so progress is not lost.
+                    SaveCurrentWorld(game);
                     game.running = false;
                 }
             }
         }
 
+        if (game.saveToastTimer > 0.0f)
+        {
+            const char* toast = "World saved";
+            int toastWidth = MeasureText(toast, 24);
+            DrawRectangle(screenWidth / 2 - toastWidth / 2 - 16, 24, toastWidth + 32, 44, Color{ 20, 26, 44, 220 });
+            DrawRectangleLines(screenWidth / 2 - toastWidth / 2 - 16, 24, toastWidth + 32, 44, Color{ 120, 150, 210, 255 });
+            DrawText(toast, screenWidth / 2 - toastWidth / 2, 34, 24, RAYWHITE);
+        }
+
+        EndTextureMode();
+
+        BeginDrawing();
+        ClearBackground(BLACK);
+        Rectangle source = { 0.0f, 0.0f, (float)game.target.texture.width, -(float)game.target.texture.height };
+        Rectangle dest = {
+            viewport.offsetX,
+            viewport.offsetY,
+            DESIGN_WIDTH * viewport.scale,
+            DESIGN_HEIGHT * viewport.scale
+        };
+        DrawTexturePro(game.target.texture, source, dest, Vector2{ 0.0f, 0.0f }, 0.0f, WHITE);
         EndDrawing();
     }
 
+    // Closing the window (or any quit path) while in a world must save it.
+    if (!game.currentWorldName.empty() &&
+        (game.state == GameState::Playing || game.state == GameState::Paused))
+    {
+        SaveWorld(game, game.currentWorldName);
+    }
+
+    UnloadRenderTexture(game.target);
     CloseWindow();
     return 0;
 }

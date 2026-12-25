@@ -9,7 +9,7 @@ PauseMenuAction DrawPauseMenu(int screenWidth, int screenHeight)
 
     // Centered menu panel
     const int panelW = 440;
-    const int panelH = 400;
+    const int panelH = 440; // tall enough to enclose the Quit button (ends at y = 610)
     Rectangle panel = {
         screenWidth / 2.0f - panelW / 2.0f,
         200.0f,

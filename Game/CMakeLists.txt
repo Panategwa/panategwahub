@@ -25,4 +25,12 @@ add_executable(XenoterraEngine
 
 target_link_libraries(XenoterraEngine PRIVATE raylib)
 
+# Copy the textures folder next to the executable so the game finds its
+# grass texture at runtime without needing the working directory to be set.
+add_custom_command(TARGET XenoterraEngine POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/textures"
+        "$<TARGET_FILE_DIR:XenoterraEngine>/textures"
+)
+
 

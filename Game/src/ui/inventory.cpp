@@ -220,6 +220,14 @@ static void DrawItemIcon(float centerX, float centerY, const ItemStack& slot)
         {
             DrawText("P", (int)rect.x + 18, (int)rect.y + 12, 24, BLACK);
         }
+
+        if (slot.count > 1)
+        {
+            const char* countText = TextFormat("%d", slot.count);
+            DrawText(countText,
+                (int)(rect.x + rect.width - 8 - MeasureText(countText, 14)),
+                (int)(rect.y + rect.height - 20), 14, BLACK);
+        }
     }
 }
 
@@ -271,6 +279,14 @@ static void DrawSlot(Rectangle rect, const ItemStack& slot, bool selected, bool 
         else if (slot.type == ItemType::Plant)
         {
             DrawText("P", (int)rect.x + 18, (int)rect.y + 12, 24, BLACK);
+        }
+
+        if (slot.count > 1)
+        {
+            const char* countText = TextFormat("%d", slot.count);
+            DrawText(countText,
+                (int)(rect.x + rect.width - 8 - MeasureText(countText, 14)),
+                (int)(rect.y + rect.height - 20), 14, BLACK);
         }
     }
 }

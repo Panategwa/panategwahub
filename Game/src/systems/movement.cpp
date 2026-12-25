@@ -19,6 +19,9 @@ static const float GRAVITY = 15.0f;
 static const float STAMINA_DEPLETION_RATE = 25.0f;
 static const float STAMINA_REGEN_RATE = 12.5f;
 static const float SPRINT_END_DELAY = 0.5f;
+// The drawn terrain is 100 x 100 units (from -50 to +50). Keep the player
+// inside it so you cannot walk off the edge of the world.
+static const float TERRAIN_LIMIT = 49.5f;
 
 static bool CollidesWithAnySide(const Vector3& position, const std::vector<BoxCollider>& boxes)
 {
@@ -39,7 +42,6 @@ static bool CollidesWithRocks(const Vector3& position, const std::vector<Item>& 
     for (const auto& rock : rocks)
     {
         float rockTop = rock.position.y + rockHalf.y;
-        float rockBottom = rock.position.y - rockHalf.y;
 
         // Allow horizontal movement if player is standing ON TOP of the rock
         // (feet are close to the rock's top surface)
@@ -69,7 +71,6 @@ static bool CollidesWithSticks(const Vector3& position, const std::vector<Item>&
     for (const auto& stick : sticks)
     {
         float stickTop = stick.position.y + stickHalf.y;
-        float stickBottom = stick.position.y - stickHalf.y;
 
         // Allow horizontal movement if player is standing ON TOP of the stick
         if (playerFeetY >= stickTop - 0.1f && playerFeetY <= stickTop + 0.8f)
@@ -121,6 +122,12 @@ static void TryMoveX(Player& player, float deltaX, const std::vector<BoxCollider
     float oldX = player.position.x;
     player.position.x += deltaX;
 
+    if (player.position.x > TERRAIN_LIMIT || player.position.x < -TERRAIN_LIMIT)
+    {
+        player.position.x = oldX;
+        return;
+    }
+
     float playerFeetY = player.position.y - PLAYER_HALF_SIZE.y;
     if (CollidesWithAnySide(player.position, boxes) || CollidesWithRocks(player.position, rocks, playerFeetY) || CollidesWithSticks(player.position, sticks, playerFeetY) || CollidesWithPlants(player.position, plants, playerFeetY))
     {
@@ -134,6 +141,12 @@ static void TryMoveZ(Player& player, float deltaZ, const std::vector<BoxCollider
 
     float oldZ = player.position.z;
     player.position.z += deltaZ;
+
+    if (player.position.z > TERRAIN_LIMIT || player.position.z < -TERRAIN_LIMIT)
+    {
+        player.position.z = oldZ;
+        return;
+    }
 
     float playerFeetY = player.position.y - PLAYER_HALF_SIZE.y;
     if (CollidesWithAnySide(player.position, boxes) || CollidesWithRocks(player.position, rocks, playerFeetY) || CollidesWithSticks(player.position, sticks, playerFeetY) || CollidesWithPlants(player.position, plants, playerFeetY))

@@ -12,11 +12,16 @@
 #include "raymath.h"
 #include "rlgl.h"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <filesystem>
 #include <sstream>
 #include <cstdlib>
+
+// Upper limit for item counts read from a save file, so a damaged file cannot
+// create an endless number of items.
+static const int MAX_SAVED_ITEMS = 20000;
 
 static const float PICKUP_RANGE = 3.0f;
 static const float GRID_SIZE = 100.0f;
@@ -201,6 +206,9 @@ void ResetWorld(Game& game)
 {
     ResetPlayer(game.player);
     InitInventory(game.inventory);
+    game.currentWorldName.clear();
+    game.friendsAllowed = false;
+    game.saveToastTimer = 0.0f;
 
     const float bh = BOULDER_HALF;
     game.boulders =
@@ -521,8 +529,11 @@ static void UpdateItemPhysics(Item& item, const std::vector<BoxCollider>& boxes,
     // Horizontal integration + friction
     item.position.x += item.velocity.x * dt;
     item.position.z += item.velocity.z * dt;
-    item.velocity.x *= 0.95f;
-    item.velocity.z *= 0.95f;
+    // Friction is applied per second (0.95 per 60 Hz frame), not once per
+    // rendered frame, so sliding distance does not depend on the frame rate.
+    float friction = powf(0.95f, dt * 60.0f);
+    item.velocity.x *= friction;
+    item.velocity.z *= friction;
     if (fabs(item.velocity.x) < 0.001f) item.velocity.x = 0.0f;
     if (fabs(item.velocity.z) < 0.001f) item.velocity.z = 0.0f;
 
@@ -756,7 +767,11 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
         else if (hit.type == ItemTypeKind::Boulder) itemName = "Boulder";
 
         int textWidth = MeasureText(itemName, 20);
-        DrawText(itemName, screenWidth / 2 - textWidth / 2, screenHeight / 2 - 60, 20, BLACK);
+        int nameX = screenWidth / 2 - textWidth / 2;
+        int nameY = screenHeight / 2 - 60;
+        // Dark shadow under white text so the name stays readable on any background.
+        DrawText(itemName, nameX + 1, nameY + 1, 20, BLACK);
+        DrawText(itemName, nameX, nameY, 20, RAYWHITE);
     }
 
     DrawInventoryUI(game.inventory, screenWidth, screenHeight);
@@ -869,6 +884,11 @@ std::vector<WorldData> GetWorldList()
             worlds.push_back(world);
         }
     }
+
+    std::sort(worlds.begin(), worlds.end(), [](const WorldData& a, const WorldData& b)
+    {
+        return a.name < b.name;
+    });
 
     return worlds;
 }
@@ -989,15 +1009,18 @@ bool LoadWorld(Game& game, const std::string& worldName)
         }
         else if (type == "rocks")
         {
-            int count;
-            iss >> count;
+            int count = 0;
+            if (!(iss >> count) || count < 0) count = 0;
+            if (count > MAX_SAVED_ITEMS) count = MAX_SAVED_ITEMS;
             for (int i = 0; i < count; i++)
             {
-                std::getline(file, line);
+                if (!std::getline(file, line)) break;
                 std::istringstream rockIss(line);
                 std::string rockType;
                 float x, y, z;
-                rockIss >> rockType >> x >> y >> z;
+                if (!(rockIss >> rockType >> x >> y >> z)) continue;
+                if (rockType != "rock") continue;
+                if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
                 Item rock;
                 rock.type = ItemType::Rock;
                 rock.position = { x, y, z };
@@ -1009,15 +1032,18 @@ bool LoadWorld(Game& game, const std::string& worldName)
         }
         else if (type == "sticks")
         {
-            int count;
-            iss >> count;
+            int count = 0;
+            if (!(iss >> count) || count < 0) count = 0;
+            if (count > MAX_SAVED_ITEMS) count = MAX_SAVED_ITEMS;
             for (int i = 0; i < count; i++)
             {
-                std::getline(file, line);
+                if (!std::getline(file, line)) break;
                 std::istringstream stickIss(line);
                 std::string stickType;
                 float x, y, z;
-                stickIss >> stickType >> x >> y >> z;
+                if (!(stickIss >> stickType >> x >> y >> z)) continue;
+                if (stickType != "stick") continue;
+                if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
                 Item stick;
                 stick.type = ItemType::Stick;
                 stick.position = { x, y, z };
@@ -1029,15 +1055,18 @@ bool LoadWorld(Game& game, const std::string& worldName)
         }
         else if (type == "plants")
         {
-            int count;
-            iss >> count;
+            int count = 0;
+            if (!(iss >> count) || count < 0) count = 0;
+            if (count > MAX_SAVED_ITEMS) count = MAX_SAVED_ITEMS;
             for (int i = 0; i < count; i++)
             {
-                std::getline(file, line);
+                if (!std::getline(file, line)) break;
                 std::istringstream plantIss(line);
                 std::string plantType;
                 float x, y, z;
-                plantIss >> plantType >> x >> y >> z;
+                if (!(plantIss >> plantType >> x >> y >> z)) continue;
+                if (plantType != "plant") continue;
+                if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
                 Item plant;
                 plant.type = ItemType::Plant;
                 plant.position = { x, y, z };

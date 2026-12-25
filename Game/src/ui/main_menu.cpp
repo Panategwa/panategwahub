@@ -2,6 +2,7 @@
 #include "ui.h"
 #include "styles.h"
 #include <string>
+#include <cstring>
 
 int selectedWorldIndex = -1;
 static int optionsWorldIndex = -1;
@@ -16,8 +17,38 @@ static int keyRepeatTimer = 0;
 static int lastKeyPressed = 0;
 float errorTimer = 0.0f;
 bool showError = false;
+static char errorMessage[160] = "";
 static int renamingWorldIndex = -1;
 static bool renameInputActive = false;
+// Index of the world whose Delete button is waiting for a second click.
+static int deleteConfirmIndex = -1;
+
+void ShowMenuError(const char* message)
+{
+    strncpy(errorMessage, message ? message : "", sizeof(errorMessage) - 1);
+    errorMessage[sizeof(errorMessage) - 1] = '\0';
+    showError = true;
+    errorTimer = 5.0f;
+}
+
+// Draws and ticks the error toast. Called once per frame by the active menu.
+static void DrawMenuErrorToast(int screenWidth)
+{
+    if (!showError) return;
+
+    errorTimer -= GetFrameTime();
+    if (errorTimer <= 0.0f)
+    {
+        showError = false;
+        errorMessage[0] = '\0';
+        return;
+    }
+
+    const char* text = errorMessage[0] ? errorMessage : "Something went wrong";
+    int textWidth = MeasureText(text, Styles::ErrorToastFont);
+    DrawRectangle(screenWidth / 2 - textWidth / 2 - 20, 50, textWidth + 40, 50, Styles::ErrorToastBg);
+    DrawText(text, screenWidth / 2 - textWidth / 2, 65, Styles::ErrorToastFont, Styles::ErrorToastText);
+}
 
 MainMenuAction DrawMainMenu(int screenWidth, int screenHeight)
 {
@@ -39,23 +70,7 @@ MainMenuAction DrawMainMenu(int screenWidth, int screenHeight)
         screenWidth / 2 - MeasureText(subtitle.c_str(), Styles::MainMenuSubtitleSize) / 2,
         Styles::MainMenuSubtitleY, Styles::MainMenuSubtitleSize, Styles::SubtitleColor);
 
-    if (showError)
-    {
-        errorTimer -= GetFrameTime();
-        if (errorTimer <= 0.0f) showError = false;
-        else
-        {
-            int textWidth = MeasureText("2 worlds cannot have the same name", Styles::ErrorToastFont);
-            DrawRectangle(
-                screenWidth / 2 - textWidth / 2 - 20, 50,
-                textWidth + 40, 50,
-                Styles::ErrorToastBg
-            );
-            DrawText("2 worlds cannot have the same name",
-                screenWidth / 2 - textWidth / 2, 65,
-                Styles::ErrorToastFont, Styles::ErrorToastText);
-        }
-    }
+    DrawMenuErrorToast(screenWidth);
 
     Rectangle playBtn = {
         screenWidth / 2.0f - Styles::MainMenuBtnWidth / 2.0f,
@@ -92,23 +107,7 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
     int selTitleX = screenWidth / 2 - MeasureText("Select World", Styles::MainMenuTitleSize) / 2;
     DrawTextShadowed("Select World", selTitleX, Styles::MainMenuTitleY, Styles::MainMenuTitleSize, Styles::TitleColor);
 
-    if (showError)
-    {
-        errorTimer -= GetFrameTime();
-        if (errorTimer <= 0.0f) showError = false;
-        else
-        {
-            int textWidth = MeasureText("2 worlds cannot have the same name", Styles::ErrorToastFont);
-            DrawRectangle(
-                screenWidth / 2 - textWidth / 2 - 20, 50,
-                textWidth + 40, 50,
-                Styles::ErrorToastBg
-            );
-            DrawText("2 worlds cannot have the same name",
-                screenWidth / 2 - textWidth / 2, 65,
-                Styles::ErrorToastFont, Styles::ErrorToastText);
-        }
-    }
+    DrawMenuErrorToast(screenWidth);
 
     std::vector<WorldData> worlds = GetWorldList();
 
@@ -314,8 +313,8 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
                         std::string newName(renameInput);
                         if (!newName.empty() && newName != worlds[i].name)
                         {
-                            RenameWorld(worlds[i].name, newName);
-                            worlds = GetWorldList();
+                            if (RenameWorld(worlds[i].name, newName)) worlds = GetWorldList();
+                            else ShowMenuError("Rename failed. That name already exists or is not valid.");
                         }
                         renamingWorldIndex = -1;
                         renameInputActive = false;
@@ -368,8 +367,8 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
                         std::string newName(renameInput);
                         if (!newName.empty() && newName != worlds[renamingWorldIndex].name)
                         {
-                            RenameWorld(worlds[renamingWorldIndex].name, newName);
-                            worlds = GetWorldList();
+                            if (RenameWorld(worlds[renamingWorldIndex].name, newName)) worlds = GetWorldList();
+                            else ShowMenuError("Rename failed. That name already exists or is not valid.");
                         }
                     }
                     renamingWorldIndex = -1;
@@ -390,6 +389,7 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
         if (!isEditing && DrawUiButton(optBtn, "..."))
         {
             optionsWorldIndex = (int)i;
+            deleteConfirmIndex = -1;
             lastClickedOptionsBtn = optBtn;
             optionsMenuY = (int)worldBtn.y;
         }
@@ -443,11 +443,19 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
         }
 
         Rectangle deleteBtn = { (float)(optX + 12 + halfW + Styles::OptionsBtnGap), (float)btnY, halfW, (float)Styles::OptionsBtnHeight };
-        if (DrawUiButton(deleteBtn, "Delete"))
+        bool confirmingDelete = (deleteConfirmIndex == optionsWorldIndex);
+        if (DrawUiButton(deleteBtn, confirmingDelete ? "Confirm" : "Delete",
+            confirmingDelete ? Color{ 240, 170, 170, 255 } : Styles::ButtonDefaultBg))
         {
-            selectedWorldIndex = optionsWorldIndex;
-            optionsWorldIndex = -1;
-            return MainMenuAction::DeleteWorld;
+            if (confirmingDelete)
+            {
+                selectedWorldIndex = optionsWorldIndex;
+                optionsWorldIndex = -1;
+                deleteConfirmIndex = -1;
+                return MainMenuAction::DeleteWorld;
+            }
+            // First click only arms the button, so a world is never deleted by one click.
+            deleteConfirmIndex = optionsWorldIndex;
         }
 
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
@@ -460,6 +468,7 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
                 !CheckCollisionPointRec(mp, lastClickedOptionsBtn))
             {
                 optionsWorldIndex = -1;
+                deleteConfirmIndex = -1;
                 renamingWorldIndex = -1;
                 renameInputActive = false;
                 renameInput[0] = '\0';

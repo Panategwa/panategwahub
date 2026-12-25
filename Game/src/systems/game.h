@@ -124,6 +124,7 @@ struct Game
     RenderTexture2D target;
     std::string currentWorldName = "";
     bool friendsAllowed = false;
+    float saveToastTimer = 0.0f; // > 0 while the "World saved" notice is shown
 };
 
 void InitGame(Game& game);
@@ -138,6 +139,9 @@ float GetTerrainHeight(float x, float z);
 
 // Unified drop/place: spawns the selected item where the player is looking.
 void TryDropSelectedItem(Game& game);
+
+// Shows the error toast in the main menu / world selection screens.
+void ShowMenuError(const char* message);
 
 MainMenuAction DrawMainMenu(int screenWidth, int screenHeight);
 MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight);

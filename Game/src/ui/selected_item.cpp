@@ -2,9 +2,75 @@
 #include "../systems/game.h"
 #include "ui.h"
 
+#include <cstdio>
+#include <cstring>
+
 void UpdateSelectedItemInput(Inventory& inventory)
 {
     // Selected item panel is always open when inventory is open, no toggle needed
+}
+
+static const char* GetItemDescription(ItemType type)
+{
+    switch (type)
+    {
+        case ItemType::Rock:
+            return "A sturdy stone. Handy for building and crafting.";
+        case ItemType::Stick:
+            return "A wooden stick. Light and easy to carry.";
+        case ItemType::Plant:
+            return "A leafy plant. Keep it for food or crafting.";
+        case ItemType::Empty:
+        default:
+            return "This slot is empty.";
+    }
+}
+
+// Draws text wrapped to maxWidth and returns the next free Y position.
+static int DrawWrappedText(const char* text, int x, int y, int fontSize, int maxWidth, Color color, int lineHeight)
+{
+    const char* words[64];
+    int wordCount = 0;
+    char buffer[256];
+    strncpy(buffer, text ? text : "", sizeof(buffer) - 1);
+    buffer[sizeof(buffer) - 1] = '\0';
+
+    char* cursor = buffer;
+    while (*cursor && wordCount < 64)
+    {
+        while (*cursor == ' ') cursor++;
+        if (!*cursor) break;
+        words[wordCount++] = cursor;
+        while (*cursor && *cursor != ' ') cursor++;
+        if (*cursor) *cursor++ = '\0';
+    }
+
+    char line[256] = "";
+    for (int i = 0; i < wordCount; i++)
+    {
+        char candidate[256];
+        if (line[0] == '\0') snprintf(candidate, sizeof(candidate), "%s", words[i]);
+        else snprintf(candidate, sizeof(candidate), "%s %s", line, words[i]);
+
+        if (MeasureText(candidate, fontSize) > maxWidth && line[0] != '\0')
+        {
+            DrawText(line, x, y, fontSize, color);
+            y += lineHeight;
+            snprintf(line, sizeof(line), "%s", words[i]);
+        }
+        else
+        {
+            snprintf(line, sizeof(line), "%s", candidate);
+        }
+    }
+
+    if (line[0] != '\0')
+    {
+        DrawText(line, x, y, fontSize, color);
+        y += lineHeight;
+    }
+
+    return y;
 }
 
 void DrawSelectedItemPanel(const Inventory& inventory, int screenWidth, int screenHeight)
@@ -24,24 +90,34 @@ void DrawSelectedItemPanel(const Inventory& inventory, int screenWidth, int scre
     int displaySlotIdx = inventory.selectedSlot >= 0 ? inventory.selectedSlot : inventory.selectedHotbar;
     if (displaySlotIdx < 0 || displaySlotIdx >= Inventory::SLOT_COUNT)
         displaySlotIdx = 0;
-    ItemType selectedItemType = inventory.slots[displaySlotIdx].type;
+    ItemStack selectedSlot = inventory.slots[displaySlotIdx];
+    ItemType selectedItemType = selectedSlot.type;
     const char* itemName = GetItemTypeName(selectedItemType);
 
     // Position to the right of the hotbar, larger panel, slightly higher than hotbar
+    const float panelW = 250.0f;
+    const float panelH = 150.0f;
     Rectangle panel = {
         (float)(hotbarX + hotbarWidth + 20),
-        (float)(hotbarY - 80),
-        250.0f,
-        120.0f
+        (float)(hotbarY - 110),
+        panelW,
+        panelH
     };
 
     DrawRectangleRec(panel, Color{ 240, 240, 255, 220 });
     DrawRectangleLinesEx(panel, 2.0f, BLUE);
 
-    DrawText("Selected Item:", (int)panel.x + 15, (int)panel.y + 12, 20, DARKGRAY);
-    DrawText(itemName, (int)panel.x + 20, (int)panel.y + 40, 24, BLACK);
-    DrawText("Placeholder: Item description goes here", (int)panel.x + 20, (int)panel.y + 70, 16, GRAY);
-    DrawText("with additional lore and details", (int)panel.x + 20, (int)panel.y + 90, 14, LIGHTGRAY);
+    DrawText("Selected Item:", (int)panel.x + 15, (int)panel.y + 10, 18, DARKGRAY);
+
+    char nameLine[64];
+    if (selectedItemType != ItemType::Empty && selectedSlot.count > 1)
+        snprintf(nameLine, sizeof(nameLine), "%s x%d", itemName, selectedSlot.count);
+    else
+        snprintf(nameLine, sizeof(nameLine), "%s", itemName);
+    DrawText(nameLine, (int)panel.x + 15, (int)panel.y + 34, 22, BLACK);
+
+    DrawWrappedText(GetItemDescription(selectedItemType),
+        (int)panel.x + 15, (int)panel.y + 68, 16, (int)panelW - 30, DARKGRAY, 20);
 }
 
 void DrawHeldItemText(const Inventory& inventory, int screenWidth, int screenHeight)
@@ -60,8 +136,18 @@ void DrawHeldItemText(const Inventory& inventory, int screenWidth, int screenHei
         int displaySlotIdx = inventory.selectedSlot >= 0 ? inventory.selectedSlot : inventory.selectedHotbar;
         if (displaySlotIdx >= 0 && displaySlotIdx < Inventory::HOTBAR_COUNT && inventory.slots[displaySlotIdx].type != ItemType::Empty)
         {
-            const char* itemName = GetItemTypeName(inventory.slots[displaySlotIdx].type);
-            DrawText(itemName, hotbarX - MeasureText(itemName, 24) - 15, hotbarY + 15, 24, BLACK);
+            const ItemStack& slot = inventory.slots[displaySlotIdx];
+            const char* itemName = GetItemTypeName(slot.type);
+            char label[64];
+            if (slot.count > 1)
+                snprintf(label, sizeof(label), "%s x%d", itemName, slot.count);
+            else
+                snprintf(label, sizeof(label), "%s", itemName);
+
+            int labelX = hotbarX - MeasureText(label, 24) - 15;
+            int labelY = hotbarY + 15;
+            DrawText(label, labelX + 1, labelY + 1, 24, BLACK);
+            DrawText(label, labelX, labelY, 24, RAYWHITE);
         }
     }
 }

@@ -532,13 +532,24 @@ select:focus {
   vertical-align: middle;
 }
 
-main {
-  margin-top: 100px;
+/* One content width for every page: <main> pages, .content pages, and the
+   home page all start at the same height and share the same centered column. */
+main,
+.content,
+#page-content {
+  margin-top: 0;
   max-width: 900px;
   margin-left: auto;
   margin-right: auto;
   padding: 1rem 0;
   padding-bottom: 3rem;
+}
+
+main img,
+.content img,
+#page-content img {
+  max-width: 100%;
+  height: auto;
 }
 
 .button-container {

@@ -155,7 +155,7 @@
 
 <div class="container">
 
-<img id="map-image" src="../../../images/panategwa-d-map.jpg" alt="Map of Panategwa d">
+<img id="map-image" src="../../../images/panategwa-d-map.jpg" alt="Map of Panategwa d" onerror="useFallbackMap()">
 
 <!-- Ethnotype buttons -->
 <a class="ethnotype pitosians" data-ethnotype="Pitosians" href="../panategwa-d-life/panategwa-d-life-page/panategwa-d-life-page.html?ethnotype=Pitosians">Pitosians</a>
@@ -181,14 +181,29 @@
 </div>
 
 <script defer>
+// The plain world map image (panategwa-d-map.jpg) is not in the repository yet.
+// If it is missing or fails to load, fall back to the tectonic plates map so the
+// page never shows a broken image.
+var FALLBACK_MAP = "../../../images/panategwa-d-tectonic-plates-map.jpg";
+var usingFallbackMap = false;
+
+function useFallbackMap(){
+  var img = document.getElementById("map-image");
+  if (!img || usingFallbackMap) return;
+  usingFallbackMap = true;
+  img.src = FALLBACK_MAP;
+}
+
 function showMap(filename){
+  usingFallbackMap = false;
   document.getElementById("map-image").src = filename;
 }
 
 // The router re-runs this page's inline script inside a block, so a top-level
-// function is no longer a global and the onclick attributes above could not
-// find it. Publishing it here is what keeps those buttons working.
+// function is no longer a global and the onclick/onerror attributes above could
+// not find it. Publishing them here is what keeps them working.
 window.showMap = showMap;
+window.useFallbackMap = useFallbackMap;
 
     // Optional: intercept clicks and send to JS function if you want dynamic behavior
     document.querySelectorAll(".ethnotype").forEach(el => {
