@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Download packages and icons are binary
+*.exe binary
+*.zip binary
+*.ico binary

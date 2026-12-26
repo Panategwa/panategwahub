@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>XenoTerra Launcher 10.2</title>
+    <title>XenoTerra Launcher 10.3</title>
     <hta:application
         id="xenoTerraLauncher"
         applicationname="XenoTerra Launcher"
@@ -1891,6 +1891,14 @@
         /* Set this to your real GitHub clone URL before distributing the launcher. */
         var REPO_URL = "https://github.com/Panategwa/PanategwaHub.git";
 
+        /* Installed-client settings. The setup file installs Launcher\ and a Game\ folder next to it. */
+        var LAUNCHER_VERSION = "10.3";
+        var SITE_BASE = "https://panategwa.github.io/panategwahub/website/";
+        var GAME_MANIFEST_URL = SITE_BASE + "downloads/game-version.json";
+        var gameDownloadRunning = false;
+        var downloadPollTimer = null;
+        var installedVersion = "";
+
         function byId(id) { return document.getElementById(id); }
 
 
@@ -2164,7 +2172,7 @@
                     byId("playButton").disabled = false;
                 } else {
                     setStatus("gamePill", "BUILD NOT FOUND", "warn");
-                    byId("gameStatus").innerText = gameFolderExists ? (buildFolderExists ? "Build folder exists, but XenoterraEngine.exe is missing." : "Game files exist, but the x64-Debug build folder is missing.") : "The Game folder was not found in the repository.";
+                    byId("gameStatus").innerText = gameFolderExists ? "The Game folder exists, but XenoterraEngine.exe is missing. Click Download Game to install it." : "The Game folder was not found. Click Download Game to install it.";
                     byId("dockState").innerText = "BUILD MISSING";
                     byId("playButton").disabled = true;
                 }
@@ -2264,11 +2272,11 @@
                         repoRoot = fso.GetAbsolutePathName(parentDir);
                     }
                     gameDir = fso.GetAbsolutePathName(fso.BuildPath(repoRoot, "Game"));
-                    gameExe = fso.BuildPath(gameDir, "out\\build\\x64-Debug\\XenoterraEngine.exe");
+                    gameExe = getInstalledGameExe(gameDir);
 
                     setLoading(66, "Checking game installation...");
                     refreshGameStatus();
-                    byId("repoPath").innerText = repoRoot;
+                    byId("repoPath").innerText = gameDir;
                     byId("activityStatus").innerText = "READY";
                     setLoading(86, "Finishing startup...");
                     window.setTimeout(function () {
@@ -2331,7 +2339,42 @@
 
         function setUpdateButtonsEnabled(enabled) {
             byId("updateLauncherBtn").disabled = !enabled || !isGitCheckout() || !launcherIsInsideRepo();
-            byId("updateGameBtn").disabled = !enabled || !isGitCheckout();
+            byId("updateGameBtn").disabled = !enabled || (!isGitCheckout() && !updateAvailable);
+        }
+
+        function getInstalledGameExe(dir) {
+            if (!fso || !dir) return "";
+            var packaged = fso.BuildPath(dir, "XenoterraEngine.exe");
+            if (fso.FileExists(packaged)) return packaged;
+            var devBuild = fso.BuildPath(dir, "out\\build\\x64-Debug\\XenoterraEngine.exe");
+            if (fso.FileExists(devBuild)) return devBuild;
+            return packaged;
+        }
+
+        function readInstalledVersion() {
+            installedVersion = "";
+            try {
+                if (!fso || !gameDir) return "";
+                var file = fso.BuildPath(gameDir, "installed-version.txt");
+                if (!fso.FileExists(file)) return "";
+                var stream = fso.OpenTextFile(file, 1, false);
+                var text = stream.AtEndOfStream ? "" : stream.ReadLine();
+                stream.Close();
+                installedVersion = trimText(text);
+            } catch (versionError) {
+                installedVersion = "";
+            }
+            return installedVersion;
+        }
+
+        function updateBuildLabels() {
+            var configValue = byId("buildConfig");
+            if (!configValue) return;
+            var packaged = false;
+            try { packaged = !!(fso && gameDir && fso.FileExists(fso.BuildPath(gameDir, "XenoterraEngine.exe"))); } catch (configError) { }
+            configValue.innerText = packaged ? "Packaged build" : "x64-Debug";
+            var sourceValue = byId("sourceControl");
+            if (sourceValue) sourceValue.innerText = packaged ? "Release package" : "Git";
         }
 
         function refreshGameStatus() {
@@ -2346,32 +2389,40 @@
             }
 
             try {
+                gameExe = getInstalledGameExe(gameDir);
+                readInstalledVersion();
+                var sourcePresent = false;
+                try { sourcePresent = fso.FolderExists(fso.BuildPath(repoRoot, ".git")); } catch (gitFolderError) { }
                 var outputFolderExists = false;
                 try { outputFolderExists = fso.FolderExists(fso.BuildPath(gameDir, "out")); } catch (outputFolderCheckError) { }
-                byId("deleteBtn").disabled = !outputFolderExists;
+                var packagedExists = false;
+                try { packagedExists = fso.FileExists(fso.BuildPath(gameDir, "XenoterraEngine.exe")); } catch (packagedCheckError) { }
+                byId("deleteBtn").disabled = !(outputFolderExists || packagedExists);
                 if (byId("verifyBtn")) byId("verifyBtn").disabled = false;
                 if (byId("openFolderBtn")) byId("openFolderBtn").disabled = !fso.FolderExists(gameDir) && !fso.FolderExists(repoRoot);
                 if (fso.FileExists(gameExe)) {
-                    byId("gameStatus").innerText = "Your local build is installed and ready to launch.";
+                    var versionText = installedVersion ? (" v" + installedVersion) : "";
+                    byId("gameStatus").innerText = "XenoTerra" + versionText + " is installed and ready to launch.";
                     setStatus("gamePill", "READY TO PLAY", "ok");
                     byId("playButton").disabled = false;
                     byId("dockState").innerText = "READY TO LAUNCH";
                     byId("installBtn").style.display = "none";
                 } else {
-                    var sourcePresent = false;
-                    try { sourcePresent = fso.FolderExists(fso.BuildPath(repoRoot, ".git")); } catch (gitFolderError) { }
                     if (sourcePresent) {
                         byId("gameStatus").innerText = "Source files are present, but the compiled game was not found. Build the x64-Debug configuration in Visual Studio.";
                         byId("installBtn").innerText = "OPEN SOURCE FOLDER";
+                        byId("dockState").innerText = "BUILD MISSING";
                     } else {
-                        byId("gameStatus").innerText = "No playable build was found. Install the source or build the game to continue.";
-                        byId("installBtn").innerText = "DOWNLOAD SOURCE";
+                        byId("gameStatus").innerText = gameDownloadRunning ? "Downloading XenoTerra..." : "The game is not installed yet. Click Download Game to get the latest version.";
+                        byId("installBtn").innerText = gameDownloadRunning ? "DOWNLOADING..." : "DOWNLOAD GAME";
+                        byId("dockState").innerText = gameDownloadRunning ? "DOWNLOADING GAME" : "GAME NOT INSTALLED";
                     }
-                    setStatus("gamePill", "BUILD NOT FOUND", "warn");
+                    setStatus("gamePill", gameDownloadRunning ? "DOWNLOADING" : "GAME NOT INSTALLED", "warn");
                     byId("playButton").disabled = true;
-                    byId("dockState").innerText = "BUILD MISSING";
                     byId("installBtn").style.display = "inline-block";
+                    byId("installBtn").disabled = gameDownloadRunning;
                 }
+                updateBuildLabels();
             } catch (e) {
                 byId("gameStatus").innerText = "The game installation could not be checked.";
                 setStatus("gamePill", "CHECK FAILED", "err");
@@ -2388,7 +2439,7 @@
             try {
                 if (!fso || !fso.FileExists(gameExe)) {
                     refreshGameStatus();
-                    showError("The game executable was not found. Check the Game\\out\\build\\x64-Debug folder.");
+                    showError("The game executable was not found. Click Download Game to install it.");
                     return;
                 }
             } catch (checkError) {
@@ -2673,16 +2724,16 @@
         }
 
         function checkUpdates() {
-            if (checkingUpdates || commandRunning || !wsh || !repoRoot) return;
+            if (checkingUpdates || commandRunning || gameDownloadRunning || !wsh || !repoRoot) return;
             checkingUpdates = true;
             updateAvailable = false;
             setUpdateButtonsEnabled(false);
             clearError();
             setStatus("updateStatus", "CHECKING", "");
-            byId("updateDescription").innerText = "Checking GitHub for updates...";
+            byId("updateDescription").innerText = "Checking for updates...";
 
             if (!isGitCheckout()) {
-                checkGitHubWithoutCheckout();
+                checkPackagedUpdates();
                 return;
             }
 
@@ -2783,7 +2834,7 @@
             byId("playButton").disabled = disabled || !fso || !gameExe || !fso.FileExists(gameExe);
             byId("installBtn").disabled = disabled;
             byId("updateLauncherBtn").disabled = disabled || !updateAvailable || !isGitCheckout() || !launcherIsInsideRepo();
-            byId("updateGameBtn").disabled = disabled || !updateAvailable || !isGitCheckout();
+            byId("updateGameBtn").disabled = disabled || !updateAvailable || (!isGitCheckout() && (!fso || !fso.FolderExists(gameDir)));
             byId("checkUpdatesBtn").disabled = disabled || checkingUpdates;
             byId("deleteBtn").disabled = disabled || !fso || !gameDir || !fso.FolderExists(fso.BuildPath(gameDir, "out"));
             if (byId("verifyBtn")) byId("verifyBtn").disabled = disabled;
@@ -2801,6 +2852,10 @@
         }
 
         function updateGame() {
+            if (!isGitCheckout()) {
+                downloadGame();
+                return;
+            }
             startGitAction("Updating game source files...", "git pull --ff-only origin " + remoteBranch, function () {
                 updateAvailable = false;
                 setUpdateButtonsEnabled(false);
@@ -2812,20 +2867,32 @@
 
         function deleteGame() {
             if (!fso || !gameDir) return;
-            if (!confirm("Delete the local Game\\out build folder? This removes compiled build files, not your source code.")) return;
+            var packaged = false;
+            try { packaged = fso.FileExists(fso.BuildPath(gameDir, "XenoterraEngine.exe")); } catch (packagedError) { }
+            var question = packaged ? "Remove the installed game files? Your saved worlds stay in the Game folder." : "Delete the local Game\\out build folder? This removes compiled build files, not your source code.";
+            if (!confirm(question)) return;
             clearError();
             try {
-                var buildDir = fso.BuildPath(gameDir, "out");
-                if (fso.FolderExists(buildDir)) {
-                    fso.DeleteFolder(buildDir, true);
+                if (packaged) {
+                    var installedExe = fso.BuildPath(gameDir, "XenoterraEngine.exe");
+                    if (fso.FileExists(installedExe)) fso.DeleteFile(installedExe, true);
+                    var installedTextures = fso.BuildPath(gameDir, "textures");
+                    if (fso.FolderExists(installedTextures)) fso.DeleteFolder(installedTextures, true);
+                    var installedVersionFile = fso.BuildPath(gameDir, "installed-version.txt");
+                    if (fso.FileExists(installedVersionFile)) fso.DeleteFile(installedVersionFile, true);
                 } else {
-                    showError("There is no Game\\out folder to remove.");
+                    var buildDir = fso.BuildPath(gameDir, "out");
+                    if (fso.FolderExists(buildDir)) {
+                        fso.DeleteFolder(buildDir, true);
+                    } else {
+                        showError("There is no Game\\out folder to remove.");
+                    }
                 }
                 refreshGameStatus();
-                setStatus("updateStatus", "BUILD REMOVED", "ok");
-                byId("updateDescription").innerText = "The compiled build folder was removed. Your source files are untouched.";
+                setStatus("updateStatus", "GAME REMOVED", "ok");
+                byId("updateDescription").innerText = packaged ? "The installed game files were removed. Click Download Game to install them again." : "The compiled build folder was removed. Your source files are untouched.";
             } catch (e) {
-                showError("Could not remove the build folder: " + e.message);
+                showError("Could not remove the game files: " + e.message);
                 setStatus("updateStatus", "REMOVE FAILED", "err");
             }
         }
@@ -2835,6 +2902,10 @@
             clearError();
             if (!fso || !wsh) {
                 showError("The launcher is not fully initialized yet.");
+                return;
+            }
+            if (!isGitCheckout()) {
+                downloadGame();
                 return;
             }
             var sourcePresent = false;
@@ -2854,8 +2925,8 @@
                 if (fso.FolderExists(fso.BuildPath(installTarget, ".git"))) {
                     repoRoot = fso.GetAbsolutePathName(installTarget);
                     gameDir = fso.GetAbsolutePathName(fso.BuildPath(repoRoot, "Game"));
-                    gameExe = fso.BuildPath(gameDir, "out\\build\\x64-Debug\\XenoterraEngine.exe");
-                    byId("repoPath").innerText = repoRoot;
+                    gameExe = getInstalledGameExe(gameDir);
+                    byId("repoPath").innerText = gameDir;
                     refreshGameStatus();
                     setStatus("updateStatus", "SOURCE FOUND", "ok");
                     byId("updateDescription").innerText = "Source is already downloaded. Build x64-Debug in Visual Studio to create the game executable.";
@@ -2893,8 +2964,8 @@
                 if (result.code === 0) {
                     repoRoot = fso.GetAbsolutePathName(installTarget);
                     gameDir = fso.GetAbsolutePathName(fso.BuildPath(repoRoot, "Game"));
-                    gameExe = fso.BuildPath(gameDir, "out\\build\\x64-Debug\\XenoterraEngine.exe");
-                    byId("repoPath").innerText = repoRoot;
+                    gameExe = getInstalledGameExe(gameDir);
+                    byId("repoPath").innerText = gameDir;
                     setStatus("updateStatus", "SOURCE INSTALLED", "ok");
                     byId("updateDescription").innerText = "Source downloaded. Build x64-Debug in Visual Studio before launching.";
                     refreshGameStatus();
@@ -2904,6 +2975,156 @@
                     showError("Install failed: " + details);
                     setStatus("updateStatus", "INSTALL FAILED", "err");
                     byId("updateDescription").innerText = "The repository could not be cloned.";
+                }
+            });
+        }
+
+        function checkPackagedUpdates() {
+            byId("updateDescription").innerText = "Checking the latest game version...";
+            if (byId("remoteBranchLabel")) byId("remoteBranchLabel").innerText = "Release channel";
+            try {
+                var request = new ActiveXObject("MSXML2.XMLHTTP.6.0");
+                request.onreadystatechange = function () {
+                    if (request.readyState !== 4) return;
+                    checkingUpdates = false;
+                    if (request.status >= 200 && request.status < 300) {
+                        try {
+                            var manifest = JSON.parse(request.responseText);
+                            var latest = trimText(manifest && manifest.version);
+                            var local = readInstalledVersion();
+                            if (!local) {
+                                setStatus("updateStatus", "GAME NOT INSTALLED", "warn");
+                                byId("updateDescription").innerText = latest ? ("The latest game version is v" + latest + ". Click Download Game to install it.") : "The game is not installed yet.";
+                                setUpdateButtonsEnabled(false);
+                            } else if (latest && latest !== local) {
+                                updateAvailable = true;
+                                setStatus("updateStatus", "UPDATE AVAILABLE", "warn");
+                                byId("updateDescription").innerText = "Game update available: v" + latest + " (installed: v" + local + "). Click Update Game to install it.";
+                                byId("updateGameBtn").disabled = false;
+                                byId("updateLauncherBtn").disabled = true;
+                                byId("checkUpdatesBtn").disabled = false;
+                            } else {
+                                setStatus("updateStatus", "UP TO DATE", "ok");
+                                byId("updateDescription").innerText = "XenoTerra v" + (local || latest) + " is the latest version.";
+                            }
+                        } catch (parseError) {
+                            finishUpdateCheckError("The game version file could not be read.");
+                        }
+                    } else {
+                        finishUpdateCheckError("Could not check the game version (HTTP " + request.status + "). Check your connection.");
+                    }
+                };
+                request.open("GET", GAME_MANIFEST_URL + "?t=" + (new Date().getTime()), true);
+                request.send(null);
+            } catch (e) {
+                finishUpdateCheckError("Could not contact the update server from this launcher. " + e.message);
+            }
+        }
+
+        function readDownloadStatus(statusFile) {
+            try {
+                if (!fso || !fso.FileExists(statusFile)) return null;
+                var stream = fso.OpenTextFile(statusFile, 1, false);
+                var text = stream.AtEndOfStream ? "" : stream.ReadAll();
+                stream.Close();
+                var lines = text.split(/\r?\n/);
+                var line = "";
+                for (var i = lines.length - 1; i >= 0; i--) {
+                    if (trimText(lines[i]) !== "") { line = trimText(lines[i]); break; }
+                }
+                if (!line) return null;
+                var parts = line.split("|");
+                if (parts.length < 3) return null;
+                return { phase: parts[0], percent: parseInt(parts[1], 10) || 0, message: parts.slice(2).join("|") };
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function stopDownloadPolling() {
+            if (downloadPollTimer) {
+                window.clearInterval(downloadPollTimer);
+                downloadPollTimer = null;
+            }
+        }
+
+        function startDownloadPolling(statusFile) {
+            stopDownloadPolling();
+            downloadPollTimer = window.setInterval(function () {
+                var status = readDownloadStatus(statusFile);
+                if (!status || status.phase === "done" || status.phase === "error") return;
+                var extracting = status.phase === "extract";
+                setStatus("gamePill", extracting ? "INSTALLING" : "DOWNLOADING", "warn");
+                if (status.message) {
+                    byId("gameStatus").innerText = status.message;
+                    byId("updateDescription").innerText = status.message;
+                    byId("activityStatus").innerText = extracting ? "INSTALLING" : "DOWNLOADING";
+                }
+            }, 250);
+        }
+
+        function finishGameDownload(ok, message) {
+            gameDownloadRunning = false;
+            stopDownloadPolling();
+            byId("installBtn").disabled = false;
+            byId("activityStatus").innerText = "LOCAL CLIENT";
+            byId("activityDot").className = "channel-dot";
+            if (ok) {
+                clearError();
+                refreshGameStatus();
+                setStatus("updateStatus", "GAME INSTALLED", "ok");
+                byId("updateDescription").innerText = installedVersion ? ("XenoTerra v" + installedVersion + " is installed.") : "The game is installed.";
+                checkUpdates();
+            } else {
+                refreshGameStatus();
+                showError("Game download failed: " + message);
+                setStatus("gamePill", "DOWNLOAD FAILED", "err");
+                byId("gameStatus").innerText = "The game could not be downloaded. Check your connection and try again.";
+                byId("dockState").innerText = "DOWNLOAD FAILED";
+                byId("updateDescription").innerText = "The game download did not finish.";
+            }
+        }
+
+        function downloadGame() {
+            if (gameDownloadRunning || commandRunning || !fso || !wsh || !gameDir) return;
+            clearError();
+            gameDownloadRunning = true;
+            setStatus("gamePill", "DOWNLOADING", "warn");
+            byId("gameStatus").innerText = "Preparing to download the game...";
+            byId("dockState").innerText = "DOWNLOADING GAME";
+            byId("activityStatus").innerText = "DOWNLOADING";
+            byId("activityDot").className = "channel-dot activity-dot working";
+            byId("installBtn").disabled = true;
+            byId("playButton").disabled = true;
+            byId("updateDescription").innerText = "Downloading XenoTerra...";
+
+            var launcherDir = fso.GetParentFolderName(launcherFile);
+            var scriptPath = fso.BuildPath(launcherDir, "DownloadGame.ps1");
+            if (!fso.FileExists(scriptPath)) {
+                finishGameDownload(false, "The game download script was not found next to the launcher. Run the setup file again.");
+                return;
+            }
+            var statusFile = "";
+            try {
+                statusFile = fso.BuildPath(fso.GetSpecialFolder(2), "XenoTerra-download-status.txt");
+                if (fso.FileExists(statusFile)) fso.DeleteFile(statusFile, true);
+                if (!fso.FolderExists(gameDir)) fso.CreateFolder(gameDir);
+            } catch (prepareError) {
+                finishGameDownload(false, "Could not prepare the game folder: " + prepareError.message);
+                return;
+            }
+
+            var psCommand = "& '" + scriptPath + "' -ManifestUrl '" + GAME_MANIFEST_URL + "' -GameDir '" + gameDir + "' -StatusFile '" + statusFile + "'";
+            var command = 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + psCommand + '"';
+            startDownloadPolling(statusFile);
+            runCmd(command, launcherDir, function (result) {
+                var status = readDownloadStatus(statusFile);
+                if (result.code === 0) {
+                    finishGameDownload(true, "");
+                } else {
+                    var details = (status && status.phase === "error" && status.message) ? status.message : "";
+                    if (!details) details = trimText(result.err) || trimText(result.out) || ("The downloader returned exit code " + result.code + ".");
+                    finishGameDownload(false, details);
                 }
             });
         }
@@ -3072,7 +3293,7 @@
             <div class="loading-status" id="loadingStatus">Checking game files...</div>
             <div class="loading-track"><div class="loading-progress" id="loadingProgress"></div></div>
         </div>
-        <div class="loading-bottomline"><span>STARTING</span><span>VERSION 10.2</span></div>
+        <div class="loading-bottomline"><span>STARTING</span><span>VERSION 10.3</span></div>
     </div>
 
     <div class="app" id="appRoot">
@@ -3088,7 +3309,7 @@
             </nav>
             <div class="topbar-right">
                 <div class="activity"><span class="channel-dot" id="activityDot"></span><span id="activityStatus">LOCAL SYSTEMS</span></div>
-                <div class="version">CLIENT &nbsp; 10.2</div>
+                <div class="version">CLIENT &nbsp; 10.3</div>
             </div>
         </header>
 
@@ -3259,10 +3480,10 @@
                     <div class="detail-list">
                         <div class="detail-row"><span class="detail-label">INSTALL LOCATION</span><span class="detail-value" id="repoPath" title="Repository location">Locating game files...</span></div>
                         <div class="detail-row"><span class="detail-label">EXECUTABLE</span><span class="detail-value">XenoterraEngine.exe</span></div>
-                        <div class="detail-row"><span class="detail-label">CONFIGURATION</span><span class="detail-value">x64-Debug</span></div>
+                        <div class="detail-row"><span class="detail-label">CONFIGURATION</span><span class="detail-value" id="buildConfig">x64-Debug</span></div>
                     </div>
                     <div class="panel-actions game-tools">
-                        <button class="btn" id="installBtn" onclick="installGame()" style="display:none;">DOWNLOAD SOURCE</button>
+                        <button class="btn" id="installBtn" onclick="installGame()" style="display:none;">DOWNLOAD GAME</button>
                         <button class="btn" id="verifyBtn" onclick="verifyBuild()">VERIFY BUILD</button>
                         <button class="btn" id="openFolderBtn" onclick="openGameFolderFromPanel()">OPEN FOLDER</button>
                     </div>
@@ -3270,11 +3491,11 @@
 
                 <section class="panel">
                     <div class="panel-head"><div class="panel-kicker">UPDATES</div><span id="updateStatus" class="status-pill">NOT CHECKED</span></div>
-                    <h2 class="panel-title">GitHub updates</h2>
-                    <p class="panel-copy" id="updateDescription">Check GitHub for new commits.</p>
+                    <h2 class="panel-title">Game updates</h2>
+                    <p class="panel-copy" id="updateDescription">Check for game updates.</p>
                     <div class="detail-list">
                         <div class="detail-row"><span class="detail-label">UPDATE CHANNEL</span><span class="detail-value" id="remoteBranchLabel">GitHub</span></div>
-                        <div class="detail-row"><span class="detail-label">SOURCE CONTROL</span><span class="detail-value">Git</span></div>
+                        <div class="detail-row"><span class="detail-label">SOURCE CONTROL</span><span class="detail-value" id="sourceControl">Git</span></div>
                     </div>
                     <div class="panel-actions">
                         <button class="btn" id="updateLauncherBtn" onclick="updateLauncher()" disabled>UPDATE LAUNCHER</button>
@@ -3295,7 +3516,7 @@
             </div>
             <button class="btn primary play-button" id="playButton" onclick="launchGame()" disabled><span class="play-arrow">&#9654;</span> LAUNCH GAME</button>
         </section>
-        <footer class="footer"><div><strong>XENOTERRA</strong> &nbsp; / &nbsp; GAME LAUNCHER</div><div>VERSION 10.1</div></footer>
+        <footer class="footer"><div><strong>XENOTERRA</strong> &nbsp; / &nbsp; GAME LAUNCHER</div><div>VERSION 10.3</div></footer>
         <div class="settings-overlay" id="settingsOverlay" tabindex="-1">
             <section class="settings-modal" role="dialog" aria-label="Launcher settings">
                 <div class="settings-modal-head">
@@ -3322,7 +3543,7 @@
                 </div>
                 <div class="settings-foot">
                     <button class="btn" onclick="openGameFolder()">OPEN GAME FOLDER</button>
-                    <button class="btn danger" id="deleteBtn" onclick="deleteGame()" disabled>REMOVE BUILD</button>
+                    <button class="btn danger" id="deleteBtn" onclick="deleteGame()" disabled>REMOVE GAME</button>
                     <button class="btn primary settings-done" onclick="closeSettings()">DONE</button>
                 </div>
             </section>
