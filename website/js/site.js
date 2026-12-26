@@ -50,13 +50,17 @@
     }
   }
 
+  function sidebarAvatarKey(uid) {
+    return "panategwa_sidebar_avatar_url_" + String(uid || "").trim();
+  }
+
   function renderSidebarAvatar() {
     var btn = document.getElementById("menu-account-button");
     if (!btn) return;
 
     var loggedIn = localStorage.getItem("ptg_logged_in") === "1";
-    var url = localStorage.getItem("panategwa_sidebar_avatar_url") || "";
     var uid = currentUid();
+    var url = (uid && localStorage.getItem(sidebarAvatarKey(uid))) || "";
     var unread = loggedIn ? (socialUnreadCount(uid) + localUnreadCount(uid)) : 0;
     var content = loggedIn && url
       ? '<img src="' + url + '" alt="Account" style="width:22px;height:22px;border-radius:50%;object-fit:cover;display:block;" />'
@@ -381,6 +385,7 @@
       if (!event.key) return;
       if (event.key === "ptg_logged_in"
         || event.key === "ptg_current_uid"
+        || event.key.indexOf("panategwa_sidebar_avatar_url_") === 0
         || event.key === "panategwa_sidebar_avatar_url"
         || event.key.startsWith("ptg_social_unread_count_")
         || event.key.startsWith("ptg_notifications_")) {
@@ -415,9 +420,14 @@
     window.addEventListener("panategwa:unread-update", renderSidebarAvatar);
   }
 
-  window.PanategwaUpdateSidebarAvatar = function (avatarUrl) {
+  window.PanategwaUpdateSidebarAvatar = function (avatarUrl, uid) {
+    var targetUid = String(uid || currentUid() || "").trim();
+    if (!targetUid) {
+      renderSidebarAvatar();
+      return;
+    }
     try {
-      localStorage.setItem("panategwa_sidebar_avatar_url", avatarUrl || "");
+      localStorage.setItem(sidebarAvatarKey(targetUid), avatarUrl || "");
     } catch (e) {}
     renderSidebarAvatar();
   };

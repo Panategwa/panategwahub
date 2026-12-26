@@ -154,6 +154,13 @@ function syncForm(profile, user) {
     changeEmailPassword.closest(".input-group").classList.toggle("section-hidden", !hasPasswordProvider);
   }
   if (changeEmailButton) changeEmailButton.disabled = !hasPasswordProvider && !hasGoogleProvider;
+  const deletePasswordInput = $("delete-password");
+  if (deletePasswordInput) {
+    // Google and phone accounts confirm deletion without a Panategwa password.
+    deletePasswordInput.disabled = !hasPasswordProvider;
+    deletePasswordInput.closest(".field-row")?.classList.toggle("section-hidden", !hasPasswordProvider);
+    if (!hasPasswordProvider) deletePasswordInput.value = "";
+  }
   if (phoneCurrent) phoneCurrent.textContent = user.phoneNumber
     ? `Verified phone: ${user.phoneNumber}. This number can sign in to this account.`
     : "No verified phone number is linked. Add one to sign in with SMS and use online features without email verification.";

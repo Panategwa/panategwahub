@@ -117,21 +117,26 @@ function normalizeHistory(history = {}) {
 }
 
 function normalizedState(profile, uid) {
-  const backup = loadBackup(uid) || {};
-  const history = {
-    ...normalizeHistory(backup.history),
-    ...normalizeHistory(profile?.streakHistory)
-  };
+  // The server document is the only source of truth when it is available.
+  // The localStorage copy is a display fallback for a missing profile only:
+  // merging it with server data let a stale or edited local copy bring back
+  // old history or claim days. The claim transaction also reads only from
+  // the server document.
+  const hasProfile = !!profile && typeof profile === "object";
+  const backup = hasProfile ? {} : (loadBackup(uid) || {});
+  const history = hasProfile ? normalizeHistory(profile?.streakHistory) : normalizeHistory(backup.history);
 
   const lastClaimAt = toMs(profile?.streak?.lastClaimAt) || Number(backup.lastClaimAt || 0);
-  const current = Number(profile?.streak?.current || backup.streak || 0);
-  const longest = Number(profile?.longestStreak || profile?.streak?.longest || backup.longestStreak || current || 0);
+  const current = hasProfile ? Number(profile?.streak?.current || 0) : Number(backup.streak || 0);
+  const longest = hasProfile
+    ? Number(profile?.longestStreak || profile?.streak?.longest || current || 0)
+    : Number(backup.longestStreak || current || 0);
 
   return {
     current,
     longest,
     lastClaimAt,
-    lastClaimDay: String(profile?.streak?.lastClaimDay || backup.lastClaimDay || ""),
+    lastClaimDay: String((hasProfile ? profile?.streak?.lastClaimDay : backup.lastClaimDay) || ""),
     history
   };
 }
@@ -313,51 +318,56 @@ async function claimStreak() {
 
   const today = localDateKey();
   const state = normalizedState(currentProfile, currentUser.uid);
+  const toastWith = (config) => {
+    if (typeof window.PanategwaToast === "function") window.PanategwaToast(config);
+  };
   if (state.lastClaimDay === today) {
-    if (typeof window.PanategwaToast === "function") {
-      window.PanategwaToast({
-        title: "Streak",
-        body: "You already claimed today.",
-        href: `${window.PanategwaRoot || ""}main-pages/streak/streak-page.html`,
-        duration: 5000,
-        persist: false,
-        kind: "streak"
-      });
-    }
+    toastWith({
+      title: "Streak",
+      body: "You already claimed today.",
+      href: `${window.PanategwaRoot || ""}main-pages/streak/streak-page.html`,
+      duration: 5000,
+      persist: false,
+      kind: "streak"
+    });
     return;
   }
-
-  const nextDay = effectiveCurrentStreak(state, today) + 1;
-  const reward = rewardForDay(nextDay);
-  const nextHistory = {
-    ...state.history,
-    [today]: {
-      reward,
-      streakDay: nextDay,
-      claimedAt: Date.now()
-    }
-  };
 
   claimingStreak = true;
   setClaimButtonDisabled(true);
 
   try {
     // A transaction, so the read and the write cannot be interleaved with a
-    // second claim from another tab or device. The claim is re-checked against
-    // the freshly read document rather than the possibly stale currentProfile.
-    // The reward is also recorded in streakHistory, which is what
-    // syncAchievementProgress later derives xp from, so a duplicated award
-    // would be permanent rather than self-correcting.
+    // second claim from another tab or device. The next day, reward and
+    // history are built from the freshly read server document only. The
+    // local profile and the localStorage copy can be older than a claim made
+    // on another device.
     const outcome = await runTransaction(db, async (tx) => {
       const snap = await tx.get(userRef(currentUser.uid));
-      const liveProfile = snap.exists() ? snap.data() : (currentProfile || {});
+      if (!snap.exists()) return { missing: true };
+      const liveProfile = snap.data() || {};
 
       if (String(liveProfile?.streak?.lastClaimDay || "") === today) {
         return { alreadyClaimed: true };
       }
 
+      const liveState = normalizedState({ ...liveProfile, uid: currentUser.uid }, currentUser.uid);
+      const nextDay = effectiveCurrentStreak(liveState, today) + 1;
+      const reward = rewardForDay(nextDay);
+      const nextHistory = {
+        ...liveState.history,
+        [today]: {
+          reward,
+          streakDay: nextDay,
+          claimedAt: Date.now()
+        }
+      };
       const currentXp = Number(liveProfile?.xp || 0);
-      const longest = Math.max(Number(liveProfile?.longestStreak || 0), Number(state.longest || 0), nextDay);
+      const longest = Math.max(
+        Number(liveProfile?.longestStreak || 0),
+        Number(liveProfile?.streak?.longest || 0),
+        nextDay
+      );
 
       tx.set(userRef(currentUser.uid), {
         xp: currentXp + reward,
@@ -372,56 +382,54 @@ async function claimStreak() {
         updatedAt: serverTimestamp()
       }, { merge: true });
 
-      return { alreadyClaimed: false, longest };
+      return { alreadyClaimed: false, longest, nextDay, reward, history: nextHistory };
     });
 
+    if (outcome.missing) {
+      throw new Error("Your profile is not ready yet. Try again in a moment.");
+    }
+
     if (outcome.alreadyClaimed) {
-      if (typeof window.PanategwaToast === "function") {
-        window.PanategwaToast({
-          title: "Streak",
-          body: "You already claimed today.",
-          href: `${window.PanategwaRoot || ""}main-pages/streak/streak-page.html`,
-          duration: 5000,
-          persist: false,
-          kind: "streak"
-        });
-      }
+      toastWith({
+        title: "Streak",
+        body: "You already claimed today.",
+        href: `${window.PanategwaRoot || ""}main-pages/streak/streak-page.html`,
+        duration: 5000,
+        persist: false,
+        kind: "streak"
+      });
       return;
     }
 
     saveBackup(currentUser.uid, {
-      streak: nextDay,
+      streak: outcome.nextDay,
       longestStreak: outcome.longest,
       lastClaimAt: Date.now(),
       lastClaimDay: today,
-      history: nextHistory
+      history: outcome.history
     });
 
     currentProfile = await getProfile(currentUser.uid);
     renderPage();
 
-    if (typeof window.PanategwaToast === "function") {
-      window.PanategwaToast({
-        title: "Streak claimed",
-        body: `You claimed ${reward} XP from your day ${nextDay} streak.`,
-        href: `${window.PanategwaRoot || ""}main-pages/streak/streak-page.html`,
-        duration: 5000,
-        persist: true,
-        kind: "streak",
-        notificationId: `streak:${today}`
-      });
-    }
+    toastWith({
+      title: "Streak claimed",
+      body: `You claimed ${outcome.reward} XP from your day ${outcome.nextDay} streak.`,
+      href: `${window.PanategwaRoot || ""}main-pages/streak/streak-page.html`,
+      duration: 5000,
+      persist: true,
+      kind: "streak",
+      notificationId: `streak:${today}`
+    });
   } catch (error) {
     console.error("Could not claim the streak:", error);
-    if (typeof window.PanategwaToast === "function") {
-      window.PanategwaToast({
-        title: "Streak",
-        body: "Could not claim today's streak. Please try again.",
-        duration: 6000,
-        persist: false,
-        kind: "streak"
-      });
-    }
+    toastWith({
+      title: "Streak",
+      body: "Could not claim today's streak. Please try again.",
+      duration: 6000,
+      persist: false,
+      kind: "streak"
+    });
   } finally {
     claimingStreak = false;
     setClaimButtonDisabled(false);
@@ -548,6 +556,11 @@ function renderPage() {
 }
 
 function disposeStreakModule() {
+  clearCountdownTimer();
+  if (midnightTimer) {
+    window.clearTimeout(midnightTimer);
+    midnightTimer = null;
+  }
   for (let i = 0; i < streakUnsubs.length; i++) {
     try { streakUnsubs[i](); } catch (e) { console.error("Streak disposal error:", e); }
   }
@@ -582,10 +595,6 @@ function start() {
       siteTimeMs: getResolvedProfileSiteTime(profile || {}, user.uid)
     } : null;
     viewingMonthKey = localMonthKey(new Date());
-
-    if (user && !currentProfile) {
-      currentProfile = await getProfile(user.uid);
-    }
 
     renderPage();
     scheduleMidnightRefresh();

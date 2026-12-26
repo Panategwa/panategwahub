@@ -367,7 +367,7 @@ export const ACHIEVEMENTS = Object.freeze([
     requirement: achievementRequirement({
       type: "verified_email",
       note: "Verify your email address.",
-      baselineAware: false,
+      baselineAware: true,
       page: "",
       pages: [],
       theme: "",
@@ -599,11 +599,6 @@ function currentSiteTimeUid() {
   return String(trackedUser?.uid || auth.currentUser?.uid || "").trim();
 }
 
-function reconcileSiteTimePending(uid, baseValue = trackedProfile?.siteTimeMs || 0) {
-  siteTimePendingMs = 0;
-  savePendingSiteTime(uid, 0);
-}
-
 function currentDisplayedSiteTimeMs() {
   const base = normalizeSiteTimeMs(trackedProfile?.siteTimeMs || 0);
   const live = siteTimeStartedAt && !document.hidden ? Math.max(0, Date.now() - siteTimeStartedAt) : 0;
@@ -731,6 +726,31 @@ function hourBucket(hour) {
   return "day";
 }
 
+function localDayKey(date = new Date()) {
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function dayKeyToUtcMs(key) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || "").trim());
+  if (!match) return NaN;
+  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
+// A streak is missed when more than one calendar day sits between the last
+// claim day and today. UTC midnights avoid daylight-saving rounding errors.
+function isStreakMissed(lastClaimDay) {
+  const from = dayKeyToUtcMs(lastClaimDay);
+  const to = dayKeyToUtcMs(localDayKey());
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return false;
+  return Math.round((to - from) / 86400000) > 1;
+}
+
+function streakIsStaleMissed(profile) {
+  const current = Number(profile?.streak?.current || 0);
+  return current !== 0 && isStreakMissed(profile?.streak?.lastClaimDay);
+}
+
 function buildAchievementContext(user, profile, pages) {
   const unlocked = unlockedSet(profile);
   const page = pageId();
@@ -832,6 +852,48 @@ function computeUnlocks(user, profile, pages) {
   return [...pending];
 }
 
+// Cheap check before a transaction. Most interaction triggers (clicks,
+// keyups, the 8-second tick) change nothing that affects achievements, so the
+// full read-and-write transaction can be skipped.
+function needsAchievementWrite(user, profile) {
+  if (!profile || profile.uid !== user.uid) return true;
+  if (!profile.createdAt) return true;
+
+  const currentAchievements = uniqueKnown(profile.achievements || []);
+  const currentVisited = visitedPages(profile);
+  const nextVisited = [...new Set([...currentVisited, pageId()])];
+  const nextUsername = profile.username || user.displayName || "";
+  const verified = isOnlineAccountVerified(user);
+
+  if (String(profile.username || "") !== nextUsername) return true;
+  if (!!profile.verified !== verified) return true;
+  if (currentVisited.length !== nextVisited.length) return true;
+  if (Number(profile?.stats?.pagesVisited || 0) !== nextVisited.length) return true;
+  if (streakIsStaleMissed(profile)) return true;
+
+  const storedSnapshot = normalizeAchievementRewardSnapshot(profile.achievementRewardSnapshot);
+  const expectedSnapshot = rewardSnapshotFor(currentAchievements);
+  if (!sameRewardSnapshot(storedSnapshot, expectedSnapshot)) return true;
+
+  const hasStored = Object.keys(storedSnapshot).length > 0;
+  const baseXp = typeof profile.xp === "number" ? profile.xp : currentAchievements.length;
+  const nonAchievementXp = hasStored
+    ? Math.max(0, baseXp - totalSnapshotReward(storedSnapshot))
+    : Math.max(0, totalStreakReward(profile.streakHistory));
+  if (baseXp !== Math.max(0, nonAchievementXp + totalRewardFor(currentAchievements))) return true;
+
+  const candidateProfile = {
+    ...profile,
+    uid: user.uid,
+    username: nextUsername,
+    verified,
+    achievements: currentAchievements,
+    visitedPages: nextVisited,
+    xp: baseXp
+  };
+  return computeUnlocks(user, candidateProfile, nextVisited).length > 0;
+}
+
 export async function syncAchievementProgress(user, profile) {
   const ref = doc(db, "privateUsers", user.uid);
   let result = { profile: profile || null, newlyUnlocked: [] };
@@ -854,6 +916,9 @@ export async function syncAchievementProgress(user, profile) {
       ? storedRewardSnapshot
       : fallbackRewardSnapshot;
     const baseXp = typeof data.xp === "number" ? data.xp : currentAchievements.length;
+    const liveStreak = (data.streak && typeof data.streak === "object") ? data.streak : {};
+    const storedStreakCurrent = Number(liveStreak.current || 0);
+    const streakWentStale = storedStreakCurrent !== 0 && isStreakMissed(liveStreak.lastClaimDay);
     const nonAchievementXp = hasStoredRewardSnapshot
       ? Math.max(0, baseXp - totalSnapshotReward(rewardSnapshotBaseline))
       : Math.max(0, totalStreakReward(data.streakHistory || profile?.streakHistory));
@@ -864,6 +929,8 @@ export async function syncAchievementProgress(user, profile) {
       uid: user.uid,
       username: data.username || user.displayName || "",
       verified: isOnlineAccountVerified(user),
+      streak: streakWentStale ? { ...liveStreak, current: 0 } : liveStreak,
+      longestStreak: Math.max(Number(data.longestStreak || 0), Number(liveStreak.longest || 0)),
       achievements: currentAchievements,
       visitedPages: nextVisited,
       achievementRewardSnapshot: rewardSnapshotBaseline,
@@ -887,6 +954,7 @@ export async function syncAchievementProgress(user, profile) {
       currentAchievements.length !== mergedAchievements.length ||
       !sameRewardSnapshot(storedRewardSnapshot, nextRewardSnapshot) ||
       baseXp !== xp ||
+      streakWentStale ||
       Number(data?.stats?.pagesVisited || 0) !== pagesVisited;
 
     const nextDoc = {
@@ -907,6 +975,13 @@ export async function syncAchievementProgress(user, profile) {
     };
 
     const committedSiteTimeMs = Math.max(normalizeSiteTimeMs(data?.siteTimeMs), normalizeSiteTimeMs(profile?.siteTimeMs));
+
+    // Keep the stored streak in step with the streak page: once a day is
+    // missed, the current streak is 0 on every page, not only on the
+    // streak page that computes it on the fly.
+    if (streakWentStale) {
+      nextDoc.streak = { ...liveStreak, current: 0 };
+    }
 
     if (shouldWrite) {
       tx.set(ref, nextDoc, { merge: true });
@@ -1017,6 +1092,11 @@ async function runAchievementSync(force = false) {
     try {
       trackedUser = user;
       trackedProfile = trackedProfile || await ensureUserProfile(user);
+      if (!needsAchievementWrite(user, trackedProfile)) {
+        lastSyncAt = Date.now();
+        renderAchievements(trackedProfile);
+        return;
+      }
       const result = await syncAchievementProgress(user, trackedProfile);
       trackedProfile = result.profile || trackedProfile;
       lastSyncAt = Date.now();

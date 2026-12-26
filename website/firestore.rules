@@ -78,19 +78,106 @@ service cloud.firestore {
         ));
     }
 
+    function hasAchievement(d, id) {
+      return ("achievements" in d)
+        && d.achievements is list
+        && id in d.achievements;
+    }
+
+    // Avatar presets are unlocked by rank (XP) and by some achievements.
+    // Keep the same requirements as AVATAR_PRESETS in auth.js.
+    function avatarPresetUnlocked(d, preset) {
+      let xp = d.get("xp", 0);
+      return xp is number && (
+        preset in ["1", "2"]
+        || (preset in ["3", "4"] && xp >= 10)
+        || (preset == "5" && xp >= 10 && hasAchievement(d, "week_streak"))
+        || (preset == "6" && xp >= 20 && hasAchievement(d, "site_20_minutes"))
+        || (preset == "7" && xp >= 20 && hasAchievement(d, "three_friends"))
+        || (preset == "8" && xp >= 30 && hasAchievement(d, "achievement_collector"))
+        || (preset == "9" && xp >= 30 && hasAchievement(d, "year_streak"))
+        || (preset == "10" && xp >= 30 && hasAchievement(d, "nocturnal"))
+      );
+    }
+
+    function avatarIsValid(d) {
+      let type = d.get("avatarType", "default");
+      let preset = d.get("avatarPreset", "default");
+      let photoOk = !("photoURL" in d) || (
+        d.photoURL is string
+        && d.photoURL.size() <= 300000
+        && (type == "custom"
+          ? (d.photoURL.matches("data:image/.*") || d.photoURL.matches("https://.*"))
+          : d.photoURL.matches("data:image/svg\\+xml;charset=UTF-8,.*"))
+      );
+      return type in ["default", "preset", "letter", "custom"]
+        && photoOk
+        && (type != "preset" || (
+          preset is string
+          && preset in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+          && avatarPresetUnlocked(d, preset)
+        ));
+    }
+
+    function progressBaselineIsValid(b) {
+      return b is map
+        && b.keys().hasOnly(["resetAt", "username", "verified", "theme", "textSize", "hourBucket", "friends", "siteTimeMs"])
+        && (!("resetAt" in b) || b.resetAt is number)
+        && (!("username" in b) || b.username is string)
+        && (!("verified" in b) || b.verified is bool)
+        && (!("theme" in b) || b.theme is string)
+        && (!("textSize" in b) || b.textSize is string)
+        && (!("hourBucket" in b) || b.hourBucket is string)
+        && (!("friends" in b) || (b.friends is list && b.friends.size() <= 5000))
+        && (!("siteTimeMs" in b) || (b.siteTimeMs is number && b.siteTimeMs >= 0));
+    }
+
+    function socialBackupIsValid(b) {
+      return b is map
+        && b.keys().hasOnly(["friends", "blocked"])
+        && (!("friends" in b) || (b.friends is list && b.friends.size() <= 5000))
+        && (!("blocked" in b) || (b.blocked is list && b.blocked.size() <= 5000));
+    }
+
+    function statsAreValid(s) {
+      return s is map
+        && s.keys().hasOnly(["pagesVisited", "planetsFound", "secretsFound"])
+        && (!("pagesVisited" in s) || (s.pagesVisited is number && s.pagesVisited >= 0))
+        && (!("planetsFound" in s) || (s.planetsFound is number && s.planetsFound >= 0))
+        && (!("secretsFound" in s) || (s.secretsFound is number && s.secretsFound >= 0));
+    }
+
+    function streakIsValid(s) {
+      return s is map
+        && s.keys().hasOnly(["current", "longest", "lastClaimAt", "lastClaimDay"])
+        && (!("current" in s) || (s.current is number && s.current >= 0 && s.current <= 100000))
+        && (!("longest" in s) || (s.longest is number && s.longest >= 0 && s.longest <= 100000))
+        && (!("lastClaimAt" in s) || s.lastClaimAt == null || s.lastClaimAt is number || s.lastClaimAt is timestamp)
+        && (!("lastClaimDay" in s) || (s.lastClaimDay is string && s.lastClaimDay.size() <= 10));
+    }
+
     function boundedPrivateProfile(d, uid) {
-      return (!("uid" in d) || d.uid == uid)
+      return d.keys().hasOnly([
+          "uid", "username", "photoURL", "avatarType", "avatarPreset", "avatarLetter",
+          "verified", "xp", "achievements", "achievementRewardSnapshot", "siteTimeMs",
+          "visitedPages", "friends", "blocked", "socialSettings", "socialBackup",
+          "privacySettings", "progressBaseline", "streak", "longestStreak",
+          "streakHistory", "stats", "createdAt", "updatedAt", "lastLoginAt",
+          "usernameUpdatedAt"
+        ])
+        && (!("uid" in d) || d.uid == uid)
         && (!("username" in d) || (d.username is string && d.username.size() <= 32))
         && (!("photoURL" in d) || (d.photoURL is string && d.photoURL.size() <= 300000))
         && (!("avatarType" in d) || (d.avatarType is string && d.avatarType.size() <= 32))
         && (!("avatarPreset" in d) || (d.avatarPreset is string && d.avatarPreset.size() <= 64))
         && (!("avatarLetter" in d) || (d.avatarLetter is string && d.avatarLetter.size() <= 8))
+        && avatarIsValid(d)
         && (!("xp" in d) || (d.xp is number && d.xp >= 0 && d.xp <= 1000000))
         && (!("siteTimeMs" in d) || (d.siteTimeMs is number && d.siteTimeMs >= 0))
         && (!("longestStreak" in d) || (d.longestStreak is number && d.longestStreak >= 0))
         && (!("verified" in d) || d.verified == contactIsVerified())
         && (!("achievements" in d) || (d.achievements is list && d.achievements.size() <= 500))
-        && (!("achievementRewardSnapshot" in d) || d.achievementRewardSnapshot is map)
+        && (!("achievementRewardSnapshot" in d) || (d.achievementRewardSnapshot is map && d.achievementRewardSnapshot.size() <= 500))
         && (!("visitedPages" in d) || (d.visitedPages is list && d.visitedPages.size() <= 500))
         && (!("streakHistory" in d) || (d.streakHistory is map && d.streakHistory.size() <= 4000))
         && (!("friends" in d) || (d.friends is list && d.friends.size() <= 5000))
@@ -99,11 +186,15 @@ service cloud.firestore {
             && d.socialSettings.keys().hasOnly(["systemEnabled", "requestsEnabled"])
             && d.socialSettings.systemEnabled is bool
             && d.socialSettings.requestsEnabled is bool))
-        && (!("socialBackup" in d) || d.socialBackup is map)
+        && (!("socialBackup" in d) || socialBackupIsValid(d.socialBackup))
         && (!("privacySettings" in d) || privacySettingsAreValid(d.privacySettings))
-        && (!("progressBaseline" in d) || d.progressBaseline is map)
-        && (!("stats" in d) || d.stats is map)
-        && (!("streak" in d) || d.streak is map);
+        && (!("progressBaseline" in d) || progressBaselineIsValid(d.progressBaseline))
+        && (!("stats" in d) || statsAreValid(d.stats))
+        && (!("streak" in d) || streakIsValid(d.streak))
+        && (!("usernameUpdatedAt" in d) || d.usernameUpdatedAt is number)
+        && (!("createdAt" in d) || d.createdAt is timestamp)
+        && (!("updatedAt" in d) || d.updatedAt is timestamp)
+        && (!("lastLoginAt" in d) || d.lastLoginAt is timestamp);
     }
 
     function ownerAllowsShare(uid, setting) {
@@ -321,11 +412,25 @@ service cloud.firestore {
         && (!changed.hasAny(["updatedAt"]) || next.updatedAt is timestamp);
     }
 
+    function validNotification(d) {
+      return d.keys().hasOnly(["id", "kind", "title", "body", "href", "read", "createdAt"])
+        && d.id is string && d.id.size() > 0 && d.id.size() <= 200
+        && d.kind is string && d.kind.size() <= 64
+        && d.title is string && d.title.size() <= 200
+        && d.body is string && d.body.size() <= 2000
+        && d.href is string && d.href.size() <= 500
+        && d.read is bool
+        && (d.createdAt is number || d.createdAt is timestamp);
+    }
+
     match /users/{userId} {
       // New documents are a deliberately small directory. Older full profiles
       // remain readable only by their owner until sign-in migrates them.
+      // A missing document is readable so the client can confirm that an
+      // account was deleted and remove it from friend lists and requests.
       allow read: if isUser(userId)
-        || (verified() && accountVerified(userId) && validDirectory(resource.data, userId));
+        || (verified() && (resource == null
+          || (accountVerified(userId) && validDirectory(resource.data, userId))));
       allow create, update: if isUser(userId) && validDirectory(request.resource.data, userId);
       allow delete: if isUser(userId);
     }
@@ -334,6 +439,13 @@ service cloud.firestore {
       allow read: if isUser(userId);
       allow create, update: if isUser(userId)
         && boundedPrivateProfile(request.resource.data, userId);
+      allow delete: if isUser(userId);
+    }
+
+    // Player notifications follow the account to every device.
+    match /privateUsers/{userId}/notifications/{notificationId} {
+      allow read: if isUser(userId);
+      allow create, update: if isUser(userId) && validNotification(request.resource.data);
       allow delete: if isUser(userId);
     }
 
@@ -351,7 +463,17 @@ service cloud.firestore {
       allow read: if verified() && isParticipant(resource.data.participants);
       allow create: if validMessageCreate(request.resource.data);
       allow update: if validMessageUpdate();
-      allow delete: if false;
+      // A message can be removed for real only after every participant has
+      // removed it from their own view ("deletedFor"). Data reset and account
+      // deletion then clean up the document instead of keeping it forever.
+      // A participant can also remove a message whose other account was deleted,
+      // so stale friend requests do not stay forever.
+      allow delete: if verified()
+        && isParticipant(resource.data.participants)
+        && (!exists(directoryPath(resource.data.fromUid))
+          || !exists(directoryPath(resource.data.toUid))
+          || (resource.data.get("deletedFor", []) is list
+            && resource.data.deletedFor.hasAll(resource.data.participants)));
     }
   }
 }

@@ -33,9 +33,11 @@ var HEIGHT_URL = "../../../images/panategwa-d-height.jpg";
 // The planet is a sphere of this diameter, in scene units.
 var MODEL_SIZE = 4;
 var SPIN_SPEED = 0.12;
-// Closest zoom keeps the whole sphere in view (camera FOV is 40 degrees).
-var ZOOM_MIN = 5.8;
-var ZOOM_MAX = 12;
+// DEFAULT_ZOOM shows the whole sphere. ZOOM_MIN lets the camera get close to
+// the surface for a near-ground view.
+var DEFAULT_ZOOM = 6.5;
+var ZOOM_MIN = 2.35;
+var ZOOM_MAX = 14;
 
 // Terrain settings. Change these to tune the look.
 var RELIEF = 0.045;          // highest land, as a fraction of the planet radius
@@ -72,10 +74,13 @@ var pointerDownX = 0;
 var pointerDownY = 0;
 var lastX = 0;
 var lastY = 0;
+var activePointers = new Map();
+var pinchDistance = 0;
 var resizeObserver = null;
 var listeners = null;
 var starField = null;
 var showButton = null;
+var resetButton = null;
 var mapButtons = [];
 var active = false;
 var started = false;
@@ -106,6 +111,9 @@ function bind() {
 
   showButton = document.getElementById("show-3d-button");
   if (showButton) showButton.addEventListener("click", show3D);
+
+  resetButton = document.getElementById("planet-3d-reset");
+  if (resetButton) resetButton.addEventListener("click", resetView);
 
   // The flat "Map" button calls window.showMap(). This listener closes the
   // 3D view again.
@@ -162,7 +170,7 @@ function initScene() {
 
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-  camera.position.set(0, 0, 6.5);
+  camera.position.set(0, 0, DEFAULT_ZOOM);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.15));
   var sun = new THREE.DirectionalLight(0xffffff, 2.4);
@@ -178,6 +186,9 @@ function initScene() {
   window.addEventListener("pointermove", onPointerMove, { signal: listeners.signal });
   window.addEventListener("pointerup", onPointerUp, { signal: listeners.signal });
   canvas.addEventListener("wheel", onWheel, { signal: listeners.signal, passive: false });
+  canvas.addEventListener("dblclick", resetView, { signal: listeners.signal });
+  canvas.addEventListener("pointercancel", onPointerCancel, { signal: listeners.signal });
+  window.addEventListener("keydown", onKeyDown, { signal: listeners.signal });
 
   if (window.ResizeObserver) {
     resizeObserver = new ResizeObserver(resize);
@@ -714,6 +725,8 @@ function hide3D() {
   if (!stage) return;
   active = false;
   dragging = false;
+  activePointers.clear();
+  pinchDistance = 0;
   if (container) container.classList.remove("mode-3d");
   stage.hidden = true;
   if (renderer) renderer.domElement.style.cursor = "";
@@ -740,6 +753,19 @@ function tick(now) {
 
 function onPointerDown(event) {
   if (!active || event.button !== 0) return;
+  activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (activePointers.size === 2) {
+    // A second finger starts a pinch zoom instead of a turn.
+    pinchDistance = pointerDistance();
+    dragging = false;
+    if (renderer.domElement.setPointerCapture) {
+      try {
+        renderer.domElement.setPointerCapture(event.pointerId);
+      } catch (error) {}
+    }
+    return;
+  }
+  if (activePointers.size > 2) return;
   dragging = true;
   pointerMoved = false;
   pointerDownX = event.clientX;
@@ -755,8 +781,55 @@ function onPointerDown(event) {
   }
 }
 
+function pointerDistance() {
+  var points = Array.from(activePointers.values());
+  if (points.length < 2) return 0;
+  var dx = points[0].x - points[1].x;
+  var dy = points[0].y - points[1].y;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+function zoomBy(factor) {
+  if (!camera) return;
+  camera.position.z = clamp(camera.position.z * factor, ZOOM_MIN, ZOOM_MAX);
+}
+
+function resetView() {
+  if (camera) camera.position.set(0, 0, DEFAULT_ZOOM);
+  if (planetGroup) planetGroup.rotation.set(0, 0, 0);
+  if (renderer) renderer.domElement.style.cursor = "";
+}
+
+function onKeyDown(event) {
+  if (!active || event.defaultPrevented) return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  var target = event.target;
+  if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+  if (event.key === "r" || event.key === "R") {
+    resetView();
+  } else if (event.key === "+" || event.key === "=") {
+    zoomBy(0.85);
+  } else if (event.key === "-" || event.key === "_") {
+    zoomBy(1.18);
+  }
+}
+
 function onPointerMove(event) {
   if (!active || !renderer || !planetGroup) return;
+
+  if (activePointers.has(event.pointerId)) {
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  }
+
+  if (activePointers.size === 2 && camera) {
+    var distance = pointerDistance();
+    if (pinchDistance > 0 && distance > 0) {
+      zoomBy(pinchDistance / distance);
+    }
+    pinchDistance = distance;
+    pointerMoved = true;
+    return;
+  }
 
   if (!dragging) {
     // Show a hand cursor over a name, like the links on the flat map.
@@ -777,19 +850,26 @@ function onPointerMove(event) {
   lastX = event.clientX;
   lastY = event.clientY;
 
+  // No limit on either axis: the planet can turn all the way around, over the
+  // top and bottom too.
   planetGroup.rotation.y += dx * 0.006;
-  planetGroup.rotation.x = Math.max(
-    -1.2,
-    Math.min(1.2, planetGroup.rotation.x + dy * 0.004)
-  );
+  planetGroup.rotation.x += dy * 0.004;
 }
 
 function onPointerUp(event) {
+  activePointers.delete(event.pointerId);
+  if (activePointers.size < 2) pinchDistance = 0;
   if (!active) {
     dragging = false;
     return;
   }
   var wasDragging = dragging;
+  if (activePointers.size > 0) {
+    // Another finger is still down, so this lift is not a click.
+    dragging = false;
+    pointerMoved = true;
+    return;
+  }
   dragging = false;
   // A click (no drag) on a name opens it.
   if (!wasDragging || pointerMoved) return;
@@ -797,13 +877,16 @@ function onPointerUp(event) {
   if (hit) goToLabel(hit);
 }
 
+function onPointerCancel(event) {
+  activePointers.delete(event.pointerId);
+  if (activePointers.size < 2) pinchDistance = 0;
+  dragging = false;
+}
+
 function onWheel(event) {
   if (!active || !camera) return;
   event.preventDefault();
-  camera.position.z = Math.max(
-    ZOOM_MIN,
-    Math.min(ZOOM_MAX, camera.position.z + event.deltaY * 0.002)
-  );
+  zoomBy(Math.exp(clamp(event.deltaY, -300, 300) * 0.0014));
 }
 
 function resize() {
@@ -865,6 +948,9 @@ function dispose() {
 
   labelItems = [];
   labelMeshes = [];
+  resetButton = null;
+  activePointers.clear();
+  pinchDistance = 0;
   heightField = null;
   pendingMapTexture = null;
   customHeightImage = null;

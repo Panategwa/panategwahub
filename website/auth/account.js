@@ -419,10 +419,17 @@ function ensureViewedProfileLoaded(state) {
 
 function updateSidebarAvatar(profile, user) {
   const photoURL = profile?.photoURL || (user ? getDefaultAvatarDataUrl() : "");
-  localStorage.setItem("panategwa_sidebar_avatar_url", photoURL || "");
+  // One key per account. A shared key showed the previous account's picture
+  // after an account switch until the new profile loaded.
+  const uid = String(user?.uid || "").trim();
+  if (uid) {
+    try {
+      localStorage.setItem(`panategwa_sidebar_avatar_url_${uid}`, photoURL || "");
+    } catch {}
+  }
 
   if (typeof window.PanategwaUpdateSidebarAvatar === "function") {
-    window.PanategwaUpdateSidebarAvatar(user && photoURL ? photoURL : "");
+    window.PanategwaUpdateSidebarAvatar(user && photoURL ? photoURL : "", uid);
   }
 }
 
@@ -707,7 +714,8 @@ function applyInitialAccountArea() {
   window.openAccountArea(allowed.has(section) ? section : "info", sub, targetId);
 }
 
-window.openAccountArea = function openAccountArea(section = "info", sub = null, targetId = null) {
+window.PanategwaAccountPageActive = true;
+const accountOpenAccountArea = window.openAccountArea = function openAccountArea(section = "info", sub = null, targetId = null) {
   if (baseOpenAccountArea) {
     baseOpenAccountArea(section, sub, targetId);
   }
@@ -2504,6 +2512,13 @@ function bindAccountSwitcher() {
 
 function disposeAccountModule() {
   stopAchievementSpotlight();
+  window.PanategwaAccountPageActive = false;
+  // Without this, a toast link opened on another page still finds this
+  // function and calls it on a page that has no account sections, so nothing
+  // happens until a full reload.
+  if (typeof accountOpenAccountArea === "function" && window.openAccountArea === accountOpenAccountArea) {
+    delete window.openAccountArea;
+  }
   for (let i = 0; i < accountUnsubs.length; i++) {
     try { accountUnsubs[i](); } catch (e) { console.error("Account disposal error:", e); }
   }

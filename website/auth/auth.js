@@ -48,6 +48,8 @@ import {
   arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
+import { clearStoredNotifications } from "./toast.js";
+
 function userRef(uid) {
   return doc(db, "privateUsers", uid);
 }
@@ -839,12 +841,26 @@ export async function publishProfileDocuments(profile) {
   return true;
 }
 
+const profileEnsureInFlight = new Map();
+
 export async function ensureUserProfile(user, options = {}) {
   await waitForAccountSetup(options?.duringAccountSetup === true);
+  const uid = cleanText(user?.uid);
+  if (!uid) throw new Error("A signed-in user is required.");
+  if (profileEnsureInFlight.has(uid)) return profileEnsureInFlight.get(uid);
+  const task = ensureUserProfileNow(user).finally(() => {
+    if (profileEnsureInFlight.get(uid) === task) profileEnsureInFlight.delete(uid);
+  });
+  profileEnsureInFlight.set(uid, task);
+  return task;
+}
+
+async function ensureUserProfileNow(user) {
   const ref = userRef(user.uid);
-  let snap = await getDoc(ref);
-  let data = snap.exists() ? snap.data() || {} : null;
-  if (!data) {
+  const snap = await getDoc(ref);
+  const exists = snap.exists();
+  let data = exists ? snap.data() || {} : null;
+  if (!exists) {
     // Read the old document as its owner, move all account data into the
     // owner-only collection, then replace the old document with a safe
     // directory projection. This also removes legacy email fields.
@@ -861,6 +877,19 @@ export async function ensureUserProfile(user, options = {}) {
     blocked: uniqueStrings(data.socialBackup?.blocked)
   };
   const normalizedAvatar = normalizeStoredAvatarChoice(data);
+  const socialSettings = normalizeSocialSettings(data.socialSettings);
+  const privacySettings = normalizePrivacySettings(data.privacySettings);
+  const progressBaseline = normalizeProgressBaseline(data.progressBaseline);
+  const streak = normalizeStreak(data.streak);
+  const streakHistory = normalizeStreakHistory(data.streakHistory);
+  const stats = {
+    pagesVisited: visitedPages.length,
+    planetsFound: data.stats?.planetsFound || 0,
+    secretsFound: data.stats?.secretsFound || 0
+  };
+  const rewardSnapshot = (!data.achievementRewardSnapshot || typeof data.achievementRewardSnapshot !== "object" || Array.isArray(data.achievementRewardSnapshot))
+    ? {}
+    : data.achievementRewardSnapshot;
 
   const merged = {
     uid: user.uid,
@@ -874,33 +903,52 @@ export async function ensureUserProfile(user, options = {}) {
     verified: isOnlineAccountVerified(user),
     xp: typeof data.xp === "number" ? data.xp : achievements.length,
     achievements,
-    achievementRewardSnapshot: (!data.achievementRewardSnapshot || typeof data.achievementRewardSnapshot !== "object" || Array.isArray(data.achievementRewardSnapshot))
-      ? {}
-      : data.achievementRewardSnapshot,
+    achievementRewardSnapshot: rewardSnapshot,
     siteTimeMs: normalizeSiteTimeMs(data.siteTimeMs),
     visitedPages,
     friends,
     blocked,
-    socialSettings: normalizeSocialSettings(data.socialSettings),
+    socialSettings,
     socialBackup,
-    privacySettings: normalizePrivacySettings(data.privacySettings),
-    progressBaseline: normalizeProgressBaseline(data.progressBaseline),
-    streak: normalizeStreak(data.streak),
+    privacySettings,
+    progressBaseline,
+    streak,
     longestStreak: Number(data.longestStreak || data.streak?.longest || 0),
-    streakHistory: normalizeStreakHistory(data.streakHistory),
-    stats: {
-      pagesVisited: visitedPages.length,
-      planetsFound: data.stats?.planetsFound || 0,
-      secretsFound: data.stats?.secretsFound || 0
-    },
+    streakHistory,
+    stats,
     createdAt: data.createdAt || serverTimestamp(),
-    updatedAt: serverTimestamp(),
-    lastLoginAt: serverTimestamp()
+    updatedAt: data.updatedAt || serverTimestamp()
   };
 
-  await setDoc(ref, merged, { merge: true });
-  snap = await getDoc(ref);
-  const savedProfile = snap.exists() ? snap.data() : merged;
+  if (exists) {
+    // Do not rewrite fields that other modules own (XP, achievements, streak,
+    // site time, friends, blocked). Several watchers call this function at
+    // the same time as transactions. Writing back an older full copy could
+    // undo newer progress, so only fill fields that are missing.
+    const patch = {};
+    for (const key of [
+      "username", "photoURL", "avatarType", "avatarPreset", "avatarLetter",
+      "achievements", "achievementRewardSnapshot", "visitedPages", "friends",
+      "blocked", "socialSettings", "socialBackup", "privacySettings",
+      "progressBaseline", "streak", "streakHistory", "stats"
+    ]) {
+      if (data[key] === undefined) patch[key] = merged[key];
+    }
+    if (typeof data.xp !== "number") patch.xp = merged.xp;
+    if (data.uid !== user.uid) patch.uid = user.uid;
+    if (data.verified !== merged.verified) patch.verified = merged.verified;
+    if (!data.createdAt) patch.createdAt = serverTimestamp();
+    if (Object.keys(patch).length) {
+      patch.updatedAt = serverTimestamp();
+      await setDoc(ref, patch, { merge: true });
+    }
+  } else {
+    merged.updatedAt = serverTimestamp();
+    merged.lastLoginAt = data.lastLoginAt || serverTimestamp();
+    await setDoc(ref, merged, { merge: true });
+  }
+
+  const savedProfile = { ...merged };
   await publishProfileDocuments({ ...savedProfile, uid: user.uid });
 
   if ((user.photoURL || "") !== savedProfile.photoURL) {
@@ -967,10 +1015,16 @@ export async function createAccount(email, password, username, privacySettings) 
       verified: false
     });
     await publishProfileDocuments({ ...baseProfile(cred.user), uid: cred.user.uid, username: cleanName, privacySettings: selectedPrivacy, verified: false });
-    await runEmailActionWithReturn(
-      (actionSettings) => sendEmailVerification(cred.user, actionSettings),
-      "emailVerificationComplete"
-    );
+    try {
+      await runEmailActionWithReturn(
+        (actionSettings) => sendEmailVerification(cred.user, actionSettings),
+        "emailVerificationComplete"
+      );
+    } catch (verificationError) {
+      // The account already exists and is signed in. A mail failure (quota,
+      // network) must not be shown as a sign-up failure.
+      console.warn("Account created, but the verification email failed:", verificationError);
+    }
 
     localStorage.setItem("ptg_logged_in", "1");
     return cred.user;
@@ -991,8 +1045,14 @@ export async function login(email, password) {
 
   try {
     const cred = await signInWithEmailAndPassword(auth, cleanMail, cleanPass);
-    await ensureUserProfile(cred.user);
-    await touchLastLoginOnce(cred.user);
+    try {
+      await ensureUserProfile(cred.user);
+      await touchLastLoginOnce(cred.user);
+    } catch (profileError) {
+      // Firebase already signed the user in. Report profile problems in the
+      // console, not as a failed login.
+      console.warn("Signed in, but profile setup failed:", profileError);
+    }
     localStorage.setItem("ptg_logged_in", "1");
     return cred.user;
   } catch (error) {
@@ -1135,8 +1195,11 @@ export async function changeEmail(newEmail, currentPassword) {
   const providers = new Set((user.providerData || []).map((provider) => provider.providerId));
   const hasPasswordProvider = providers.has("password");
   const hasGoogleProvider = providers.has("google.com");
+  const hasPhoneProvider = providers.has("phone");
   if (!hasPasswordProvider && !hasGoogleProvider) {
-    throw new Error("This account does not have a supported sign-in method for changing its email.");
+    throw new Error(hasPhoneProvider
+      ? "A phone-only account has no email to change. Connect Google or email and password first."
+      : "This account does not have a supported sign-in method for changing its email.");
   }
 
   const cleanMail = cleanEmail(newEmail);
@@ -1229,6 +1292,18 @@ export async function completePhoneSignIn(confirmationResult, verificationCode) 
       const privateProfile = await getDoc(userRef(user.uid));
       const legacyProfile = privateProfile.exists() ? null : await getDoc(directoryRef(user.uid));
       if (!privateProfile.exists() && !legacyProfile?.exists()) {
+        // The account setup gate keeps the profile watchers waiting, so no
+        // profile was created for this user. Remove any stray documents
+        // before deleting the Auth user, so nothing is left behind.
+        try {
+          await Promise.all([
+            deleteDoc(userRef(user.uid)),
+            deleteDoc(directoryRef(user.uid)),
+            deleteDoc(friendProfileRef(user.uid))
+          ]);
+        } catch (cleanupError) {
+          console.warn("Could not clean up an unregistered phone profile:", cleanupError);
+        }
         await deleteUser(user);
         rejectedNewUserUid = "";
         const error = new Error("No Panategwa account is linked to that phone number yet. Sign in with your email or Google account, then link this number in Account settings.");
@@ -1378,6 +1453,31 @@ function otherParticipantFromMessage(data, currentUid) {
   return participants.find((uid) => uid !== currentUid) || "";
 }
 
+async function markMessagesDeletedForUser(uid) {
+  const messagesSnap = await getDocs(query(collection(db, "messages"), where("participants", "array-contains", uid)));
+  const failures = [];
+  for (const messageDoc of messagesSnap.docs) {
+    const data = messageDoc.data() || {};
+    try {
+      const deletedFor = uniqueStrings(data.deletedFor);
+      if (deletedFor.includes(uid)) continue;
+      await updateDoc(messageDoc.ref, {
+        deletedFor: arrayUnion(uid),
+        updatedAt: serverTimestamp()
+      });
+      // The rules allow a delete only after every participant has removed
+      // the message from their view.
+      const nextDeleted = uniqueStrings([...deletedFor, uid]);
+      if (uniqueStrings(data.participants).every((participant) => nextDeleted.includes(participant))) {
+        await deleteDoc(messageDoc.ref);
+      }
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  return failures;
+}
+
 export async function resetAccountData(mode = "progress") {
   const user = auth.currentUser;
   if (!user) throw new Error("Not logged in.");
@@ -1401,7 +1501,6 @@ export async function resetAccountData(mode = "progress") {
     updates.achievementRewardSnapshot = {};
     updates.visitedPages = [];
     updates.stats = {
-      ...(profile.stats || {}),
       pagesVisited: 0,
       planetsFound: 0,
       secretsFound: 0
@@ -1409,12 +1508,16 @@ export async function resetAccountData(mode = "progress") {
     updates.progressBaseline = normalizeProgressBaseline({
       resetAt: Date.now(),
       username: profile.username || user.displayName || "",
-      verified: !!user.emailVerified,
+      // Use the same check as the achievement tracker, so phone-only accounts
+      // do not unlock "Verified Signal" again right after a reset.
+      verified: isOnlineAccountVerified(user),
       theme: currentThemeSetting(),
       textSize: currentTextSizeSetting(),
       hourBucket: currentHourBucket(),
       friends: uniqueStrings(profile.friends),
-      siteTimeMs: normalizeSiteTimeMs(profile.siteTimeMs)
+      // Include the time still tracked in this tab. Otherwise the baseline
+      // is lower than the live total and minute achievements unlock again.
+      siteTimeMs: getResolvedProfileSiteTime(profile, user.uid)
     });
     updates.longestStreak = 0;
     updates.streak = {
@@ -1424,82 +1527,92 @@ export async function resetAccountData(mode = "progress") {
       lastClaimDay: ""
     };
     updates.streakHistory = {};
+    // A preset avatar stays in the document after a progress reset. If its
+    // requirement is no longer met, the security rules (and the picker) would
+    // reject the stored preset, so move back to the default picture too.
+    if (profile.avatarType === "preset" && !isAvatarPresetUnlocked({ xp: 0, achievements: [] }, profile.avatarPreset)) {
+      updates.photoURL = getDefaultAvatarDataUrl();
+      updates.avatarType = "default";
+      updates.avatarPreset = "default";
+      updates.avatarLetter = "";
+    }
   }
+
+  const resetFriends = uniqueStrings(profile.friends);
+  const resetBlocked = uniqueStrings(profile.blocked);
 
   if (nextMode === "friends" || nextMode === "all") {
-    const friends = uniqueStrings(profile.friends);
-    const blocked = uniqueStrings(profile.blocked);
-    const nextBlocked = [];
-    const historyIds = new Set([...friends, ...blocked]);
-
     updates.friends = [];
-    updates.blocked = nextBlocked;
-    updates.socialBackup = {
-      friends: [],
-      blocked: nextBlocked
-    };
+    if (nextMode === "all") updates.blocked = [];
     updates.progressBaseline = {
       ...normalizeProgressBaseline(profile.progressBaseline),
+      ...(updates.progressBaseline || {}),
       friends: []
     };
-
-    const messagesSnap = await getDocs(query(collection(db, "messages"), where("participants", "array-contains", user.uid)));
-    for (const messageDoc of messagesSnap.docs) {
-      const data = messageDoc.data() || {};
-      const otherUid = otherParticipantFromMessage(data, user.uid);
-      if (data.kind === "friend-request" || historyIds.has(otherUid)) {
-        await updateDoc(messageDoc.ref, {
-          deletedFor: arrayUnion(user.uid),
-          updatedAt: serverTimestamp()
-        });
-      }
-      if (data.kind !== "friend-request" || (data.status || "pending") !== "pending") continue;
-      await updateDoc(messageDoc.ref, {
-        status: data.toUid === user.uid ? "ignored" : "cancelled",
-        updatedAt: serverTimestamp()
-      });
-    }
-
-    for (const friendUid of friends) {
-      const friendProfile = await getPublicUser(friendUid);
-      await sendRelationshipResetMessage(
-        user,
-        friendUid,
-        friendProfile,
-        "friend-removed",
-        `${user.displayName || profile.username || "Player"} reset their friends list.`,
-        user.uid
-      );
-    }
-
-    if (nextMode === "all") {
-      for (const blockedUid of blocked) {
-        const blockedProfile = await getPublicUser(blockedUid);
-        await sendRelationshipResetMessage(
-          user,
-          blockedUid,
-          blockedProfile,
-          "friend-blocked",
-          `${user.displayName || profile.username || "Player"} reset their social data.`,
-          user.uid
-        );
-      }
-    }
+    // Keep socialBackup. It is the only record of the old social links and
+    // must not be destroyed by a reset.
   }
 
+  // Write the profile first. This is the step that must succeed.
   await setDoc(userRef(user.uid), updates, { merge: true });
   await publishProfileDocuments({ ...profile, ...updates });
 
   if (nextMode === "progress" || nextMode === "all") {
     try {
-      localStorage.removeItem(`ptg_notifications_${user.uid}`);
+      sessionStorage.removeItem(siteTimePendingStorageKey(user.uid));
+      localStorage.removeItem(siteTimeLiveStorageKey(user.uid));
     } catch {}
+    try {
+      await clearStoredNotifications(user.uid);
+    } catch (error) {
+      console.warn("Could not clear notifications:", error);
+    }
   }
-
   localStorage.removeItem(`ptg_streak_${user.uid}`);
   try {
     sessionStorage.removeItem(`ptg_last_login_${user.uid}`);
   } catch {}
+
+  if (nextMode === "friends" || nextMode === "all") {
+    // The notices below are for the other side. They are best effort and run
+    // after the profile write, so one failed notice can never leave the
+    // reset half done.
+    const notifyReset = async (targetUid, kind, body) => {
+      let targetProfile = null;
+      try {
+        targetProfile = await getPublicUser(targetUid);
+      } catch (error) {
+        console.warn("Could not read a profile for the reset notice:", error);
+      }
+      if (!targetProfile) return;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          await sendRelationshipResetMessage(user, targetUid, targetProfile, kind, body, user.uid);
+          return;
+        } catch (error) {
+          if (attempt === 1) console.warn("Could not send a reset notice:", error);
+        }
+      }
+    };
+    const displayName = user.displayName || profile.username || "Player";
+    await Promise.allSettled(resetFriends.map((friendUid) => notifyReset(
+      friendUid,
+      "friend-removed",
+      `${displayName} reset their friends list.`
+    )));
+    if (nextMode === "all") {
+      await Promise.allSettled(resetBlocked.map((blockedUid) => notifyReset(
+        blockedUid,
+        "friend-blocked",
+        `${displayName} reset their social data.`
+      )));
+    }
+    const messageFailures = await markMessagesDeletedForUser(user.uid);
+    if (messageFailures.length) {
+      console.warn("Some messages could not be cleared:", messageFailures);
+    }
+  }
+
   return true;
 }
 
@@ -1508,32 +1621,76 @@ export async function deleteAccount(password) {
   if (!user) throw new Error("Not logged in.");
 
   const providerIds = new Set((user.providerData || []).map((provider) => provider.providerId));
+  const hasPassword = providerIds.has("password");
+  const hasGoogle = providerIds.has("google.com");
+  const hasPhone = providerIds.has("phone");
 
   try {
-    if (providerIds.has("google.com") && !providerIds.has("password")) {
+    const cleanPass = String(password || "");
+    if (hasPassword && cleanPass) {
+      const credential = EmailAuthProvider.credential(user.email, cleanPass);
+      await reauthenticateWithCredential(user, credential);
+    } else if (hasGoogle) {
       if (window.location.protocol === "file:") {
         throw new Error("Google accounts must be reauthenticated from localhost or a real domain, not directly as a file.");
       }
       await reauthenticateWithPopup(user, googleProvider);
-    } else {
-      const cleanPass = String(password || "");
-      if (!cleanPass) throw new Error("Password is required to delete your account.");
-      const credential = EmailAuthProvider.credential(user.email, cleanPass);
-      await reauthenticateWithCredential(user, credential);
+    } else if (hasPassword) {
+      throw new Error("Password is required to delete your account.");
+    } else if (!hasPhone) {
+      throw new Error("This account has no supported sign-in method for deleting it.");
     }
 
+    // Keep a copy of the documents so they can be restored if the Auth
+    // account cannot be deleted.
+    const [profileSnapshot, directorySnapshot, friendSnapshot] = await Promise.all([
+      getDoc(userRef(user.uid)),
+      getDoc(directoryRef(user.uid)),
+      getDoc(friendProfileRef(user.uid))
+    ]);
+
+    // Remove the user from messages they share with others. A message is
+    // deleted for real once the other participant has also removed it.
+    try {
+      await markMessagesDeletedForUser(user.uid);
+    } catch (error) {
+      console.warn("Could not clear account messages:", error);
+    }
+    try {
+      await clearStoredNotifications(user.uid);
+    } catch (error) {
+      console.warn("Could not clear account notifications:", error);
+    }
+
+    // Deleting the Auth user ends access to the documents, so the documents
+    // go first. The copies above are written back if that last step fails.
     await Promise.all([
       deleteDoc(userRef(user.uid)),
       deleteDoc(directoryRef(user.uid)),
       deleteDoc(friendProfileRef(user.uid))
     ]);
+
+    try {
+      await deleteUser(user);
+    } catch (deleteError) {
+      const restore = [];
+      if (profileSnapshot.exists()) restore.push(setDoc(userRef(user.uid), profileSnapshot.data()));
+      if (directorySnapshot.exists()) restore.push(setDoc(directoryRef(user.uid), directorySnapshot.data()));
+      if (friendSnapshot.exists()) restore.push(setDoc(friendProfileRef(user.uid), friendSnapshot.data()));
+      await Promise.allSettled(restore);
+      throw deleteError;
+    }
+
     localStorage.removeItem("ptg_logged_in");
-    await deleteUser(user);
+    localStorage.removeItem("ptg_current_uid");
     const duplicateSessions = (await getAccountSlots()).filter((slot) => slot.signedIn && slot.uid === user.uid);
     await Promise.allSettled(duplicateSessions.map((slot) => removeAccountSlot(slot.id)));
     const remaining = (await getAccountSlots()).find((slot) => slot.signedIn);
     if (remaining) await activateAccountSlot(remaining.id);
   } catch (error) {
+    if (hasPhone && !hasPassword && !hasGoogle && error?.code === "auth/requires-recent-login") {
+      throw new Error("For security, sign out and sign in with your phone number again, then delete the account.");
+    }
     throw new Error(friendlyAuthError(error));
   }
 }

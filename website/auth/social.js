@@ -1,5 +1,5 @@
 import { auth, db } from "./firebase-config.js";
-import { watchAuth, ensureUserProfile, getDefaultAvatarDataUrl, normalizeSiteTimeMs, getResolvedProfileSiteTime, publishProfileDocuments, isOnlineAccountVerified } from "./auth.js";
+import { watchAuth, ensureUserProfile, getDefaultAvatarDataUrl, normalizeSiteTimeMs, getResolvedProfileSiteTime, publishProfileDocuments, isOnlineAccountVerified, normalizePrivacySettings } from "./auth.js";
 import { ensurePanategwaToast } from "./toast.js";
 
 import {
@@ -10,6 +10,7 @@ import {
   setDoc,
   updateDoc,
   addDoc,
+  deleteDoc,
   onSnapshot,
   query,
   where,
@@ -22,15 +23,6 @@ const DEFAULT_SETTINGS = {
   systemEnabled: true,
   requestsEnabled: true
 };
-
-function normalizePrivacySettings(settings = {}) {
-  return {
-    showRank: settings.showRank !== false,
-    showJoined: settings.showJoined !== false,
-    showStreaks: settings.showStreaks !== false,
-    showSiteAge: settings.showSiteAge !== false
-  };
-}
 
 const listeners = new Set();
 
@@ -273,7 +265,7 @@ function publicProfile(profile, viewerUid) {
       friends: [],
       blocked: [],
       socialSettings: { ...(profile.socialSettings || DEFAULT_SETTINGS) },
-      privacySettings: normalizePrivacySettings(),
+      privacySettings: normalizePrivacySettings({ preset: "private" }),
       stats: {},
       canViewProfile: false,
       friendsOnly: true,
@@ -296,7 +288,7 @@ function publicProfile(profile, viewerUid) {
     friends: self ? friends : [],
     blocked: self ? blocked : [],
     socialSettings: { ...(profile.socialSettings || DEFAULT_SETTINGS) },
-    privacySettings: normalizePrivacySettings(),
+    privacySettings: normalizePrivacySettings({ preset: profile.profileVisibility === "private" ? "private" : "public" }),
     stats: self ? (profile.stats || {}) : {},
     canViewProfile: true,
     friendsOnly: false,
@@ -324,6 +316,88 @@ async function loadUser(uid) {
   const ref = id === currentUid ? userRef(id) : directoryRef(id);
   const snap = await getDoc(ref);
   return snap.exists() ? snap.data() : null;
+}
+
+// A directory document that does not exist means the account was deleted. A
+// legacy account keeps its full profile in that document and fails the
+// directory rules instead, which must not count as deleted.
+async function directoryAccountExists(uid) {
+  const id = cleanUid(uid);
+  if (!id) return true;
+  try {
+    const snap = await getDoc(directoryRef(id));
+    return snap.exists();
+  } catch (error) {
+    return true;
+  }
+}
+
+const deletedConnectionCleanup = new Set();
+
+async function removeDeletedConnections(ids) {
+  const uid = cleanUid(activeUser()?.uid);
+  if (!uid) return;
+  const targets = unique(ids).filter((id) => id && id !== uid && !deletedConnectionCleanup.has(id));
+  if (!targets.length) return;
+
+  const profileFriends = unique(socialState.profile?.friends);
+  const profileBlocked = unique(socialState.profile?.blocked);
+  const ghostFriends = targets.filter((id) => profileFriends.includes(id));
+  const ghostBlocked = targets.filter((id) => profileBlocked.includes(id));
+  if (!ghostFriends.length && !ghostBlocked.length) return;
+
+  targets.forEach((id) => deletedConnectionCleanup.add(id));
+  try {
+    socialState.friends = profileFriends.filter((id) => !ghostFriends.includes(id));
+    socialState.blocked = profileBlocked.filter((id) => !ghostBlocked.includes(id));
+    if (socialState.profile) {
+      socialState.profile = {
+        ...socialState.profile,
+        friends: socialState.friends,
+        blocked: socialState.blocked
+      };
+    }
+    for (const id of [...ghostFriends, ...ghostBlocked]) {
+      delete socialState.friendProfiles?.[id];
+    }
+    emit();
+    await setDoc(userRef(uid), {
+      ...(ghostFriends.length ? { friends: arrayRemove(...ghostFriends) } : {}),
+      ...(ghostBlocked.length ? { blocked: arrayRemove(...ghostBlocked) } : {}),
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  } catch (error) {
+    console.warn("Could not clean up a deleted account from your lists:", error);
+  } finally {
+    targets.forEach((id) => deletedConnectionCleanup.delete(id));
+  }
+}
+
+async function cleanupGhostRequests(messages, uid) {
+  const pending = (messages || []).filter((message) => message?.id
+    && message.kind === "friend-request"
+    && (message.status || "pending") === "pending");
+  if (!pending.length) return new Set();
+
+  const checks = new Map();
+  const removed = new Set();
+
+  await Promise.all(pending.map(async (message) => {
+    const otherUid = cleanUid(message.fromUid) === uid ? cleanUid(message.toUid) : cleanUid(message.fromUid);
+    if (!otherUid || otherUid === uid) return;
+    if (!checks.has(otherUid)) checks.set(otherUid, directoryAccountExists(otherUid));
+    if (await checks.get(otherUid)) return;
+    try {
+      await deleteDoc(doc(db, "messages", message.id));
+      removed.add(message.id);
+    } catch (error) {
+      if (error?.code !== "permission-denied") {
+        console.warn("Could not remove a request from a deleted account:", error);
+      }
+    }
+  }));
+
+  return removed;
 }
 
 async function loadFriendProfiles(ids) {
@@ -354,12 +428,15 @@ async function loadFriendProfiles(ids) {
   }));
 
   const map = {};
+  const missingIds = [];
   for (const [uid, data] of pairs) {
     if (data) map[uid] = publicProfile(data, socialState.user?.uid);
+    else missingIds.push(uid);
   }
 
   socialState.friendProfiles = map;
   emit();
+  if (missingIds.length) await removeDeletedConnections(missingIds);
 }
 
 export async function loadAccountProfile(uid) {
@@ -427,6 +504,24 @@ async function createMessage(payload) {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   });
+}
+
+// Relationship signals are what the other side uses to add or remove a
+// friend. A single failed write left the two sides out of step, so retry a
+// few times before giving up.
+async function createMessageWithRetry(payload, attempts = 3) {
+  let lastError = null;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await createMessage(payload);
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts - 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 400 * (attempt + 1)));
+      }
+    }
+  }
+  throw lastError;
 }
 
 function firstListenerError() {
@@ -669,13 +764,20 @@ async function syncRelationshipSignals(messages) {
   for (const message of messages || []) {
     const otherUid = relationshipTargetUid(message, user.uid);
     if (!otherUid) continue;
-    const kind = String(message?.kind || "");
+    const rawKind = String(message?.kind || "");
+    const kind = rawKind === "friend-request" && String(message?.status || "") === "accepted"
+      ? "friend-accepted"
+      : rawKind;
     if (kind !== "friend-accepted" && kind !== "friend-removed" && kind !== "friend-blocked") continue;
 
     const signal = {
       kind,
       time: relationshipSignalTime(message)
     };
+    // A server timestamp that has not been resolved yet reads as 0. Choosing
+    // the newest signal with 0s could pick the wrong one after a quick
+    // accept/remove. Wait for the resolved timestamp on the next snapshot.
+    if (!signal.time) continue;
     const previous = latestSignals.get(otherUid);
     if (!previous || signal.time >= previous.time) {
       latestSignals.set(otherUid, signal);
@@ -732,7 +834,7 @@ async function sendFriendRequestById(targetUid, note = "") {
       target = await loadUser(id);
     } catch (error) {
       if (error?.code === "permission-denied") {
-        throw new Error("That account needs to sign in once after the privacy update before it can receive a friend request.");
+        throw new Error("That account cannot receive a friend request right now. The player may need to verify their email, or sign in once after the privacy update.");
       }
       throw error;
     }
@@ -822,11 +924,43 @@ async function respondToFriendRequest(requestId, action) {
 
     const receiverRef = userRef(request.toUid);
     const me = await loadUser(user.uid);
-    const sender = await loadUser(request.fromUid);
+    let sender = null;
+    try {
+      sender = await loadUser(request.fromUid);
+    } catch (error) {
+      console.warn("Could not load the sender directory entry:", error);
+    }
     const currentName = usernameOf(me);
-    const senderName = usernameOf(sender);
+    const senderName = usernameOf(sender || { username: request.fromName });
 
     if (action === "accept") {
+      // Send the signal first, then add the friend on this side. If the local
+      // write fails, the message snapshot still adds the friend through
+      // syncRelationshipSignals. The old order added the friend first and
+      // could leave the sender waiting forever when the message failed.
+      await updateDoc(ref, { status: "accepted", readBy: arrayUnion(user.uid), updatedAt: serverTimestamp() });
+      try {
+        await createMessageWithRetry({
+          fromUid: user.uid,
+          toUid: request.fromUid,
+          participants: [user.uid, request.fromUid],
+          fromName: currentName,
+          toName: senderName,
+          kind: "friend-accepted",
+          title: "Friend request accepted",
+          body: `${currentName} accepted your friend request.`,
+          targetSection: "messages",
+          targetSubSection: "requests",
+          targetId: user.uid,
+          requestId,
+          readBy: [user.uid]
+        });
+      } catch (error) {
+        // The accepted status on the request is itself a signal for the
+        // sender (see syncRelationshipSignals), so the friendship still
+        // forms on both sides after a failed notice.
+        console.warn("Could not send the friend-accepted notice:", error);
+      }
       await setDoc(receiverRef, {
         friends: arrayUnion(request.fromUid),
         blocked: arrayRemove(request.fromUid),
@@ -836,23 +970,6 @@ async function respondToFriendRequest(requestId, action) {
         [...unique(socialState.profile?.friends || socialState.friends), request.fromUid],
         unique(socialState.profile?.blocked || socialState.blocked).filter((entry) => entry !== request.fromUid)
       );
-      await updateDoc(ref, { status: "accepted", readBy: arrayUnion(user.uid), updatedAt: serverTimestamp() });
-
-      await createMessage({
-        fromUid: user.uid,
-        toUid: request.fromUid,
-        participants: [user.uid, request.fromUid],
-        fromName: currentName,
-        toName: senderName,
-        kind: "friend-accepted",
-        title: "Friend request accepted",
-        body: `${currentName} accepted your friend request.`,
-        targetSection: "messages",
-        targetSubSection: "requests",
-        targetId: user.uid,
-        requestId,
-        readBy: [user.uid]
-      });
       return;
     }
 
@@ -863,7 +980,7 @@ async function respondToFriendRequest(requestId, action) {
 
     if (action === "decline") {
       await updateDoc(ref, { status: "declined", readBy: arrayUnion(user.uid), updatedAt: serverTimestamp() });
-      await createMessage({
+      await createMessageWithRetry({
         fromUid: user.uid,
         toUid: request.fromUid,
         participants: [user.uid, request.fromUid],
@@ -892,7 +1009,7 @@ async function respondToFriendRequest(requestId, action) {
         [...unique(socialState.profile?.blocked || socialState.blocked), request.fromUid]
       );
       await updateDoc(ref, { status: "blocked", readBy: arrayUnion(user.uid), updatedAt: serverTimestamp() });
-      await createMessage({
+      await createMessageWithRetry({
         fromUid: user.uid,
         toUid: request.fromUid,
         participants: [user.uid, request.fromUid],
@@ -923,7 +1040,36 @@ async function removeFriend(friendUid) {
     if (!id) throw new Error("Enter a friend ID.");
 
     const me = await loadUser(user.uid);
-    const target = await loadUser(id);
+    // A missing or unreadable directory must not stop the user from removing
+    // someone. The notice is skipped when the other side cannot be read;
+    // the rules need the target directory to accept the message anyway.
+    let target = null;
+    try {
+      target = await loadUser(id);
+    } catch (error) {
+      console.warn("Could not load the friend directory entry:", error);
+    }
+
+    if (target) {
+      try {
+        await createMessageWithRetry({
+          fromUid: user.uid,
+          toUid: id,
+          participants: [user.uid, id],
+          fromName: usernameOf(me),
+          toName: usernameOf(target),
+          kind: "friend-removed",
+          title: "Friend removed",
+          body: `${usernameOf(me)} removed you from their friends list.`,
+          targetSection: "messages",
+          targetSubSection: "friends",
+          targetId: user.uid,
+          readBy: [user.uid]
+        });
+      } catch (error) {
+        console.warn("Could not send the friend-removed notice:", error);
+      }
+    }
 
     await setDoc(userRef(user.uid), {
       friends: arrayRemove(id),
@@ -933,23 +1079,6 @@ async function removeFriend(friendUid) {
       unique(socialState.profile?.friends || socialState.friends).filter((entry) => entry !== id),
       socialState.profile?.blocked || socialState.blocked
     );
-
-    if (target) {
-      await createMessage({
-        fromUid: user.uid,
-        toUid: id,
-        participants: [user.uid, id],
-        fromName: usernameOf(me),
-        toName: usernameOf(target),
-        kind: "friend-removed",
-        title: "Friend removed",
-        body: `${usernameOf(me)} removed you from their friends list.`,
-        targetSection: "messages",
-        targetSubSection: "friends",
-        targetId: user.uid,
-        readBy: [user.uid]
-      });
-    }
   } catch (error) {
     throw new Error(friendlyActionError(error));
   }
@@ -962,8 +1091,15 @@ async function blockUser(targetUid) {
     if (!id) throw new Error("Enter a user ID.");
 
     const me = await loadUser(user.uid);
-    const target = await loadUser(id);
+    let target = null;
+    try {
+      target = await loadUser(id);
+    } catch (error) {
+      console.warn("Could not load the target directory entry:", error);
+    }
 
+    // The block goes into the owner's list first; the rules check that list
+    // before they accept the friend-blocked message.
     await setDoc(userRef(user.uid), {
       blocked: arrayUnion(id),
       friends: arrayRemove(id),
@@ -975,20 +1111,24 @@ async function blockUser(targetUid) {
     );
 
     if (target) {
-      await createMessage({
-        fromUid: user.uid,
-        toUid: id,
-        participants: [user.uid, id],
-        fromName: usernameOf(me),
-        toName: usernameOf(target),
-        kind: "friend-blocked",
-        title: "Blocked",
-        body: `${usernameOf(me)} blocked you.`,
-        targetSection: "messages",
-        targetSubSection: "blocked",
-        targetId: user.uid,
-        readBy: [user.uid]
-      });
+      try {
+        await createMessageWithRetry({
+          fromUid: user.uid,
+          toUid: id,
+          participants: [user.uid, id],
+          fromName: usernameOf(me),
+          toName: usernameOf(target),
+          kind: "friend-blocked",
+          title: "Blocked",
+          body: `${usernameOf(me)} blocked you.`,
+          targetSection: "messages",
+          targetSubSection: "blocked",
+          targetId: user.uid,
+          readBy: [user.uid]
+        });
+      } catch (error) {
+        console.warn("Could not send the friend-blocked notice:", error);
+      }
     }
   } catch (error) {
     throw new Error(friendlyActionError(error));
@@ -1167,7 +1307,11 @@ function startRealtime() {
             snap.forEach((docSnap) => all.push({ id: docSnap.id, ...docSnap.data() }));
 
             const sorted = sortNewestFirst(all);
-            const visible = sorted.filter((message) => !unique(message.deletedFor).includes(user.uid));
+            const ghostRequestIds = await cleanupGhostRequests(sorted, user.uid);
+            const active = ghostRequestIds.size
+              ? sorted.filter((message) => !ghostRequestIds.has(message.id))
+              : sorted;
+            const visible = active.filter((message) => !unique(message.deletedFor).includes(user.uid));
             const unreadIncoming = visible.filter((message) => cleanUid(message.toUid) === user.uid && isUnreadForUser(message, user.uid));
             const initialSnapshot = hydratedMessagesUserId !== user.uid;
             if (initialSnapshot) {
@@ -1175,7 +1319,7 @@ function startRealtime() {
               maybeToastUnreadSummary(unreadIncoming, user.uid);
               hydratedMessagesUserId = user.uid;
             } else {
-              maybeToastNewMessages(sorted);
+              maybeToastNewMessages(active);
             }
 
             socialState.messages = visible;
@@ -1183,13 +1327,13 @@ function startRealtime() {
             // pending requests in the Requests panel so they can still be
             // accepted, ignored, declined, or cancelled after a reload.
             socialState.incomingRequests = sortNewestFirst(
-              sorted.filter((message) => message.kind === "friend-request" && cleanUid(message.toUid) === user.uid && (message.status || "pending") === "pending")
+              active.filter((message) => message.kind === "friend-request" && cleanUid(message.toUid) === user.uid && (message.status || "pending") === "pending")
             );
             socialState.outgoingRequests = sortNewestFirst(
-              sorted.filter((message) => message.kind === "friend-request" && cleanUid(message.fromUid) === user.uid && (message.status || "pending") === "pending")
+              active.filter((message) => message.kind === "friend-request" && cleanUid(message.fromUid) === user.uid && (message.status || "pending") === "pending")
             );
             syncUnreadCount();
-            await syncRelationshipSignals(sorted);
+            await syncRelationshipSignals(active);
             await loadFriendProfiles([...socialState.friends, ...socialState.blocked]);
           } catch (error) {
             // See the note on the profile listener: an escaping error here

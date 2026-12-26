@@ -1,6 +1,15 @@
-import { auth } from "./firebase-config.js";
+import { auth, db, observeActiveAuth } from "./firebase-config.js";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  onSnapshot,
+  setDoc
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 const MAX_STORED_NOTIFICATIONS = 120;
+const MAX_TOMBSTONE_IDS = 200;
 const AUDIO_SETTINGS_KEY = "ptg_audio_settings";
 const DEFAULT_AUDIO_SETTINGS = Object.freeze({
   masterVolume: 100,
@@ -300,7 +309,9 @@ function openToastHref(href) {
     const url = new URL(target, window.location.href);
     const page = String(url.pathname.split("/").pop() || "").trim().toLowerCase();
 
-    if (page === "account-page.html" && typeof window.openAccountArea === "function") {
+    if (page === "account-page.html"
+      && window.PanategwaAccountPageActive === true
+      && typeof window.openAccountArea === "function") {
       const section = String(url.searchParams.get("tab") || "info").trim().toLowerCase();
       const sub = String(url.searchParams.get("sub") || "").trim() || null;
       const targetId = String(url.searchParams.get("target") || "").trim() || null;
@@ -316,14 +327,20 @@ function openToastHref(href) {
 
 function normalizeStoredNotification(value = {}) {
   return {
-    id: String(value.id || `note:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`),
-    kind: String(value.kind || "general"),
-    title: String(value.title || "Notification"),
-    body: String(value.body || ""),
-    href: String(value.href || ""),
+    id: String(value.id || `note:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`).slice(0, 200),
+    kind: String(value.kind || "general").slice(0, 64),
+    title: String(value.title || "Notification").slice(0, 200),
+    body: String(value.body || "").slice(0, 2000),
+    href: String(value.href || "").slice(0, 500),
     read: !!value.read,
     createdAt: Number(value.createdAt || Date.now())
   };
+}
+
+function sortNotifications(notifications) {
+  return (Array.isArray(notifications) ? notifications : [])
+    .map((entry) => normalizeStoredNotification(entry))
+    .sort((left, right) => Number(right.createdAt || 0) - Number(left.createdAt || 0));
 }
 
 function loadNotifications(uid = currentUid()) {
@@ -333,9 +350,7 @@ function loadNotifications(uid = currentUid()) {
     const raw = localStorage.getItem(notificationsKey(uid));
     const parsed = JSON.parse(raw || "[]");
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map((entry) => normalizeStoredNotification(entry))
-      .sort((left, right) => Number(right.createdAt || 0) - Number(left.createdAt || 0));
+    return sortNotifications(parsed);
   } catch {
     return [];
   }
@@ -345,14 +360,194 @@ function saveNotifications(uid, notifications) {
   if (!uid) return;
 
   try {
-    const next = (Array.isArray(notifications) ? notifications : [])
-      .map((entry) => normalizeStoredNotification(entry))
-      .sort((left, right) => Number(right.createdAt || 0) - Number(left.createdAt || 0))
-      .slice(0, MAX_STORED_NOTIFICATIONS);
+    const next = sortNotifications(notifications).slice(0, MAX_STORED_NOTIFICATIONS);
     localStorage.setItem(notificationsKey(uid), JSON.stringify(next));
   } catch {}
 
   emitNotificationChange(uid);
+}
+
+// Notifications are also stored in privateUsers/{uid}/notifications so they
+// follow the account to every device. The local copy stays as an instant cache.
+// Deleted ids are kept for a moment so a late remote copy cannot bring a
+// deleted notification back.
+function deletedNotificationsKey(uid) {
+  return `ptg_notifications_deleted_${uid}`;
+}
+
+function loadDeletedNotificationIds(uid) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(deletedNotificationsKey(uid)) || "[]");
+    return Array.isArray(parsed) ? parsed.map((value) => String(value || "").trim()).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDeletedNotificationIds(uid, ids) {
+  if (!uid) return;
+  try {
+    const next = [...new Set((Array.isArray(ids) ? ids : []).map((value) => String(value || "").trim()).filter(Boolean))]
+      .slice(-MAX_TOMBSTONE_IDS);
+    if (next.length) localStorage.setItem(deletedNotificationsKey(uid), JSON.stringify(next));
+    else localStorage.removeItem(deletedNotificationsKey(uid));
+  } catch {}
+}
+
+function addDeletedNotificationIds(uid, ids) {
+  if (!uid) return;
+  saveDeletedNotificationIds(uid, [...loadDeletedNotificationIds(uid), ...(Array.isArray(ids) ? ids : [ids])]);
+}
+
+function removeDeletedNotificationId(uid, id) {
+  if (!uid || !id) return;
+  const current = loadDeletedNotificationIds(uid);
+  if (!current.includes(id)) return;
+  saveDeletedNotificationIds(uid, current.filter((value) => value !== id));
+}
+
+function notificationDocRef(uid, id) {
+  return doc(db, "privateUsers", uid, "notifications", encodeURIComponent(String(id || "").trim()));
+}
+
+let notificationSyncWarningShown = false;
+
+function warnNotificationSync(error) {
+  if (notificationSyncWarningShown) return;
+  notificationSyncWarningShown = true;
+  console.warn("Notification sync is not available yet. Publish the current Firestore rules to turn it on.", error);
+}
+
+function remoteNotificationData(entry) {
+  return {
+    id: entry.id,
+    kind: entry.kind,
+    title: entry.title,
+    body: entry.body,
+    href: entry.href,
+    read: entry.read,
+    createdAt: entry.createdAt
+  };
+}
+
+async function pushRemoteNotification(uid, entry) {
+  if (!uid || !entry?.id || auth.currentUser?.uid !== uid) return;
+  try {
+    await setDoc(notificationDocRef(uid, entry.id), remoteNotificationData(entry), { merge: true });
+  } catch (error) {
+    warnNotificationSync(error);
+  }
+}
+
+async function deleteRemoteNotification(uid, id) {
+  if (!uid || !id || auth.currentUser?.uid !== uid) return;
+  try {
+    await deleteDoc(notificationDocRef(uid, id));
+  } catch (error) {
+    warnNotificationSync(error);
+  }
+}
+
+function mergeRemoteNotifications(uid, remoteNotifications) {
+  const local = loadNotifications(uid);
+  const deleted = new Set(loadDeletedNotificationIds(uid));
+  const remoteById = new Map(remoteNotifications.map((entry) => [entry.id, entry]));
+  const localById = new Map(local.map((entry) => [entry.id, entry]));
+  const mergedById = new Map();
+  const toPush = [];
+  const toDelete = [];
+
+  for (const [id, remote] of remoteById) {
+    if (deleted.has(id)) {
+      toDelete.push(id);
+      continue;
+    }
+    const localEntry = localById.get(id);
+    if (!localEntry) {
+      mergedById.set(id, remote);
+      continue;
+    }
+    const read = localEntry.read || remote.read;
+    const entry = {
+      ...remote,
+      read,
+      createdAt: Math.max(Number(localEntry.createdAt || 0), Number(remote.createdAt || 0))
+    };
+    mergedById.set(id, entry);
+    if (read !== remote.read) toPush.push(entry);
+  }
+
+  for (const [id, localEntry] of localById) {
+    if (remoteById.has(id) || deleted.has(id)) continue;
+    mergedById.set(id, localEntry);
+    toPush.push(localEntry);
+  }
+
+  const merged = sortNotifications([...mergedById.values()]);
+  for (const entry of merged.slice(MAX_STORED_NOTIFICATIONS)) {
+    if (remoteById.has(entry.id)) toDelete.push(entry.id);
+  }
+  const kept = merged.slice(0, MAX_STORED_NOTIFICATIONS);
+
+  // A deletion marker is only needed while the server still has that copy.
+  const remoteIds = new Set(remoteById.keys());
+  saveDeletedNotificationIds(uid, loadDeletedNotificationIds(uid).filter((id) => remoteIds.has(id)));
+
+  const localSignature = JSON.stringify(local.map((entry) => [entry.id, entry.read, entry.createdAt]));
+  const keptSignature = JSON.stringify(kept.map((entry) => [entry.id, entry.read, entry.createdAt]));
+  if (localSignature !== keptSignature) saveNotifications(uid, kept);
+
+  for (const entry of toPush) void pushRemoteNotification(uid, entry);
+  for (const id of [...new Set(toDelete)]) void deleteRemoteNotification(uid, id);
+}
+
+let notificationsSyncUid = "";
+let notificationsSnapshotUnsub = null;
+
+function stopNotificationSync() {
+  if (notificationsSnapshotUnsub) {
+    try { notificationsSnapshotUnsub(); } catch {}
+    notificationsSnapshotUnsub = null;
+  }
+  notificationsSyncUid = "";
+}
+
+function startNotificationSync(uid) {
+  const id = String(uid || "").trim();
+  if (!id) {
+    stopNotificationSync();
+    return;
+  }
+  if (notificationsSyncUid === id && notificationsSnapshotUnsub) return;
+  stopNotificationSync();
+  notificationsSyncUid = id;
+
+  try {
+    notificationsSnapshotUnsub = onSnapshot(
+      collection(db, "privateUsers", id, "notifications"),
+      (snapshot) => {
+        if (notificationsSyncUid !== id) return;
+        const remote = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() || {};
+          remote.push(normalizeStoredNotification({
+            ...data,
+            id: data.id || decodeURIComponent(docSnap.id)
+          }));
+        });
+        mergeRemoteNotifications(id, remote);
+      },
+      (error) => warnNotificationSync(error)
+    );
+  } catch (error) {
+    warnNotificationSync(error);
+  }
+}
+
+if (typeof window !== "undefined") {
+  observeActiveAuth((user) => {
+    startNotificationSync(user?.uid || "");
+  });
 }
 
 export function getStoredNotifications(uid = currentUid()) {
@@ -380,7 +575,10 @@ export function pushStoredNotification(notification = {}, uid = currentUid()) {
     current.unshift(next);
   }
 
+  removeDeletedNotificationId(uid, next.id);
   saveNotifications(uid, current);
+  const stored = loadNotifications(uid).find((entry) => entry.id === next.id) || next;
+  void pushRemoteNotification(uid, stored);
   return next;
 }
 
@@ -391,14 +589,39 @@ export function setStoredNotificationRead(id, read = true, uid = currentUid()) {
   const current = loadNotifications(uid);
   const next = current.map((entry) => entry.id === targetId ? { ...entry, read: !!read } : entry);
   saveNotifications(uid, next);
+  const stored = next.find((entry) => entry.id === targetId);
+  if (stored) void pushRemoteNotification(uid, stored);
 }
 
 export function deleteStoredNotification(id, uid = currentUid()) {
   const targetId = String(id || "").trim();
   if (!uid || !targetId) return;
 
+  addDeletedNotificationIds(uid, [targetId]);
   const next = loadNotifications(uid).filter((entry) => entry.id !== targetId);
   saveNotifications(uid, next);
+  void deleteRemoteNotification(uid, targetId);
+}
+
+export async function clearStoredNotifications(uid = currentUid()) {
+  const cleanUid = String(uid || "").trim();
+  if (!cleanUid) return;
+
+  addDeletedNotificationIds(cleanUid, loadNotifications(cleanUid).map((entry) => entry.id));
+  saveNotifications(cleanUid, []);
+  if (auth.currentUser?.uid !== cleanUid) return;
+
+  try {
+    const snapshot = await getDocs(collection(db, "privateUsers", cleanUid, "notifications"));
+    const ids = snapshot.docs.map((docSnap) => {
+      const data = docSnap.data() || {};
+      return String(data.id || decodeURIComponent(docSnap.id));
+    });
+    addDeletedNotificationIds(cleanUid, ids);
+    await Promise.all(snapshot.docs.map((docSnap) => deleteDoc(docSnap.ref).catch(warnNotificationSync)));
+  } catch (error) {
+    warnNotificationSync(error);
+  }
 }
 
 export function subscribeStoredNotifications(callback, resolveUid = () => currentUid()) {
