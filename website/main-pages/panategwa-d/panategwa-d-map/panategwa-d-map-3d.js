@@ -38,9 +38,9 @@ var ZOOM_MIN = 5.8;
 var ZOOM_MAX = 12;
 
 // Terrain settings. Change these to tune the look.
-var RELIEF = 0.10;           // highest land, as a fraction of the planet radius
-var SMOOTHING_PASSES = 48;   // larger = wider coast slopes and smoother hills
-var DETAIL_STRENGTH = 0.2;   // how much map brightness adds small hills (0..1)
+var RELIEF = 0.045;          // highest land, as a fraction of the planet radius
+var SMOOTHING_PASSES = 96;   // larger = wider coast slopes and smoother hills
+var DETAIL_STRENGTH = 0.08;  // how much map brightness adds small hills (0..1)
 var IMAGE_SEA_LEVEL = 0.45;  // in a height image, gray below this is under water
 var GRID_WIDTH = 512;        // height grid width in pixels
 var LAND_THRESHOLD = 16;     // blue minus red above this (0..255) is sea
@@ -49,7 +49,7 @@ var LAND_THRESHOLD = 16;     // blue minus red above this (0..255) is sea
 // around the sphere. LABEL_LIFT keeps them a little above the ground.
 var LABEL_SCALE = 4;
 var LABEL_LINE = 1.3;
-var LABEL_LIFT = 0.018;
+var LABEL_LIFT = 0.003;
 
 var stage = null;
 var container = null;
@@ -324,12 +324,12 @@ function readHeightField(mapImage, heightImage) {
     var isLand = (pixels[i * 4 + 2] - pixels[i * 4]) < LAND_THRESHOLD;
     var nearness = grown[i];
     if (isLand) {
-      var inland = smoothstep(0.52, 0.90, nearness);
+      var inland = smoothstep(0.52, 0.95, nearness);
       // The coast starts low (no tall cliff at the water), the middle of the
       // island rises, and brightness adds small hills mostly inland.
       data[i] = 0.07 + 0.71 * inland + DETAIL_STRENGTH * detail[i] * (0.3 + 0.7 * inland);
     } else {
-      var depth = smoothstep(0.52, 0.90, 1 - nearness);
+      var depth = smoothstep(0.52, 0.95, 1 - nearness);
       data[i] = -0.30 * depth;
     }
   }
@@ -466,7 +466,7 @@ function onMapTexture(texture) {
     metalness: 0
   });
 
-  var geometry = new THREE.SphereGeometry(radius, 128, 96);
+  var geometry = new THREE.SphereGeometry(radius, 160, 120);
   displaceSphere(geometry, radius, heightField);
 
   sphereMesh = new THREE.Mesh(geometry, material);
@@ -478,11 +478,11 @@ function onMapTexture(texture) {
 
   // A thin glowing shell just outside the highest peaks, like an atmosphere.
   var glow = new THREE.Mesh(
-    new THREE.SphereGeometry(radius * 1.12, 48, 32),
+    new THREE.SphereGeometry(radius * 1.055, 48, 32),
     new THREE.MeshBasicMaterial({
       color: 0x6fb7ff,
       transparent: true,
-      opacity: 0.08,
+      opacity: 0.09,
       blending: THREE.AdditiveBlending,
       side: THREE.BackSide,
       depthWrite: false
