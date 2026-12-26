@@ -45,6 +45,9 @@ var lastX = 0;
 var lastY = 0;
 var resizeObserver = null;
 var listeners = null;
+var starField = null;
+var showButton = null;
+var mapButtons = [];
 var active = false;
 var started = false;
 
@@ -76,20 +79,32 @@ function bind() {
   container = stage.closest(".container");
   note = document.getElementById("planet-3d-note");
 
-  var showButton = document.getElementById("show-3d-button");
+  showButton = document.getElementById("show-3d-button");
   if (showButton) showButton.addEventListener("click", show3D);
 
   // The flat "Map" button calls window.showMap(). This listener closes the
   // 3D view again.
-  document.querySelectorAll('button[onclick^="showMap("]').forEach(function (button) {
+  mapButtons = Array.prototype.slice.call(
+    document.querySelectorAll('button[onclick^="showMap("]')
+  );
+  mapButtons.forEach(function (button) {
     button.addEventListener("click", hide3D);
   });
+  setActiveButton(null);
 
   collectLabels();
 }
 
 // Reads each nation link's place on the flat map from its CSS (left / top
 // percentages of the .container box) and keeps it as a fraction 0..1.
+// Marks the button of the view that is showing.
+function setActiveButton(active) {
+  if (showButton) showButton.classList.toggle("is-active", active === showButton);
+  mapButtons.forEach(function (button) {
+    button.classList.toggle("is-active", active === button);
+  });
+}
+
 function collectLabels() {
   labelItems = [];
   if (!container) return;
@@ -180,6 +195,9 @@ function onMapTexture(texture) {
   sphereMesh.rotation.y = -Math.PI / 2;
   planetGroup.add(sphereMesh);
 
+  // A few faint stars far behind the planet, so space does not look empty.
+  addStars();
+
   // A thin glowing shell just above the surface, like an atmosphere.
   var glow = new THREE.Mesh(
     new THREE.SphereGeometry(radius * 1.03, 48, 32),
@@ -195,6 +213,34 @@ function onMapTexture(texture) {
 
   addLabelAnchors(radius);
   setNote("3D planet: " + MAP_URL.split("/").pop());
+}
+
+function addStars() {
+  var count = 700;
+  var positions = new Float32Array(count * 3);
+  for (var i = 0; i < count; i++) {
+    var z = Math.random() * 2 - 1;
+    var angle = Math.random() * Math.PI * 2;
+    var radius = 26 + Math.random() * 10;
+    var spread = Math.sqrt(1 - z * z);
+    positions[i * 3] = Math.cos(angle) * spread * radius;
+    positions[i * 3 + 1] = z * radius;
+    positions[i * 3 + 2] = Math.sin(angle) * spread * radius;
+  }
+  var geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  starField = new THREE.Points(
+    geometry,
+    new THREE.PointsMaterial({
+      color: 0xdbeafe,
+      size: 0.16,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false
+    })
+  );
+  scene.add(starField);
 }
 
 // Same mapping as THREE.SphereGeometry: u = image left to right (0..1),
@@ -251,7 +297,9 @@ function updateLabels() {
     item.el.style.visibility = "visible";
     item.el.style.left = x + "px";
     item.el.style.top = y + "px";
-    item.el.style.transform = "translate(-50%, -50%)";
+    // Keep the label's own corner on its point, like on the flat map, so
+    // the name does not sit too far to the left.
+    item.el.style.transform = "none";
     // Near the edge of the globe the name fades a little.
     item.el.style.opacity = Math.min(1, 0.35 + (facing - 0.15) * 3).toFixed(2);
   });
@@ -274,6 +322,7 @@ function show3D() {
   container.classList.add("mode-3d");
   stage.hidden = false;
   active = true;
+  setActiveButton(showButton);
   resize();
 
   lastTime = performance.now();
@@ -287,6 +336,7 @@ function hide3D() {
   if (container) container.classList.remove("mode-3d");
   stage.hidden = true;
   resetLabels();
+  setActiveButton(mapButtons[0] || null);
   if (frameId) {
     cancelAnimationFrame(frameId);
     frameId = 0;
@@ -385,6 +435,13 @@ function dispose() {
     textures.forEach(function (texture) {
       texture.dispose();
     });
+  }
+
+  if (starField) {
+    scene.remove(starField);
+    starField.geometry.dispose();
+    starField.material.dispose();
+    starField = null;
   }
 
   if (renderer) {

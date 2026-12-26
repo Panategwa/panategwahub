@@ -195,6 +195,25 @@
   display: none;
 }
 
+/* Map view switcher */
+
+.map-view-buttons{
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+
+.map-view-buttons button{
+  margin: 0;
+}
+
+.map-view-buttons button.is-active{
+  background: var(--btn-bg-active);
+  border-color: var(--btn-border-active);
+  color: var(--btn-text-hover);
+}
+
 /* Nation names over the 3D globe: the module sets left/top each frame. */
 .container.mode-3d .ethnotype{
   color: #111;
@@ -208,11 +227,12 @@
 <body>
   <div id="menu-container"></div>
 
-<h1 style="margin-top:40px;">Map views of Panategwa d</h1>
+<h1>Map views of Panategwa d</h1>
 
-<button onclick="showMap('../../../images/panategwa-d-map.jpg')">Map</button>
-
-<button id="show-3d-button" type="button">3D Planet</button>
+<div class="map-view-buttons">
+  <button id="show-map-button" type="button" class="is-active" onclick="showMap('../../../images/panategwa-d-map.jpg')">Map</button>
+  <button id="show-3d-button" type="button">3D Planet</button>
+</div>
 
 <div class="container">
 
