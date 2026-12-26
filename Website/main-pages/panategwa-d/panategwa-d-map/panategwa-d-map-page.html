@@ -191,9 +191,16 @@
   display: none;
 }
 
-.container.mode-3d #map-image,
-.container.mode-3d .ethnotype{
+.container.mode-3d #map-image{
   display: none;
+}
+
+/* Nation names over the 3D globe: the module sets left/top each frame. */
+.container.mode-3d .ethnotype{
+  color: #111;
+  text-shadow:
+    0 0 3px rgba(255, 255, 255, 0.9),
+    0 0 6px rgba(255, 255, 255, 0.65);
 }
 
 </style>
@@ -205,15 +212,11 @@
 
 <button onclick="showMap('../../../images/panategwa-d-map.jpg')">Map</button>
 
-<button onclick="showMap('../../../images/panategwa-d-tectonic-plates-map.jpg')">Tectonic Plates</button>
-
-<button onclick="showMap('../../../images/panategwa-d-tectonic-plates-movement-map.jpg')">Plate Movement</button>
-
 <button id="show-3d-button" type="button">3D Planet</button>
 
 <div class="container">
 
-<img id="map-image" src="../../../images/panategwa-d-map.jpg" alt="Map of Panategwa d" onerror="useFallbackMap()">
+<img id="map-image" src="../../../images/panategwa-d-map.jpg" alt="Map of Panategwa d">
 
 <div id="planet-3d" class="planet-3d" hidden>
   <p id="planet-3d-note" class="planet-3d-note">Loading 3D view...</p>
@@ -243,29 +246,14 @@
 </div>
 
 <script defer>
-// The main map image is images/panategwa-d-map.jpg.
-// If it is missing or fails to load, fall back to the tectonic plates map so the
-// page never shows a broken image.
-var FALLBACK_MAP = "../../../images/panategwa-d-tectonic-plates-map.jpg";
-var usingFallbackMap = false;
-
-function useFallbackMap(){
-  var img = document.getElementById("map-image");
-  if (!img || usingFallbackMap) return;
-  usingFallbackMap = true;
-  img.src = FALLBACK_MAP;
-}
-
 function showMap(filename){
-  usingFallbackMap = false;
   document.getElementById("map-image").src = filename;
 }
 
 // The router re-runs this page's inline script inside a block, so a top-level
-// function is no longer a global and the onclick/onerror attributes above could
-// not find it. Publishing them here is what keeps them working.
+// function is no longer a global and the onclick attributes above could not
+// find it. Publishing it here is what keeps them working.
 window.showMap = showMap;
-window.useFallbackMap = useFallbackMap;
 
     // Optional: intercept clicks and send to JS function if you want dynamic behavior
     document.querySelectorAll(".ethnotype").forEach(el => {
