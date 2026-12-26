@@ -54,7 +54,8 @@ import "./router.js";
 var PAGE_MODULES = {
   "account-page.html": ["../auth/account.js", "../auth/settings.js"],
   "settings-page.html": ["../settings/audio-settings.js", "../settings/settings-page.js"],
-  "streak-page.html": ["../auth/streak.js"]
+  "streak-page.html": ["../auth/streak.js"],
+  "panategwa-d-map-page.html": ["../main-pages/panategwa-d/panategwa-d-map/panategwa-d-map-3d.js"]
 };
 
 var moduleToken = 0;
