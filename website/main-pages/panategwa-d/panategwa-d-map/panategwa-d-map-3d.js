@@ -5,22 +5,30 @@
 // flat map image wrapped around it. No model file is needed. To change the
 // planet, just replace the map image.
 //
-// The nation (ethnotype) links on the 2D map are reused for the 3D view.
-// Their positions (left / top percentages from the page CSS) are turned into
-// points on the sphere, and each frame those points are projected back onto
-// the screen. So the names sit on their map places and move with the planet.
-// A name hides when its place turns to the far side.
+// Height: the planet is not a perfect ball. The height is read from the map
+// itself, so a new map works without any extra file:
+//   - Sea and land are told apart by color (sea is teal, land is warmer).
+//   - Land rises toward the middle of each island (distance from the coast).
+//   - Brighter land goes a little higher, darker land a little lower.
+//   - Sea sinks away from the coast, so the pale ring around the coast
+//     becomes a shallow shelf.
+// If an image named panategwa-d-height.jpg is put next to the map, it is
+// used instead: white = highest, black = deepest, middle gray = sea level.
 //
-// Drag rotates the planet, the mouse wheel zooms. The map image is also used
-// as a bump map, so darker areas on the map look lower and brighter areas
-// look higher.
+// The nation (ethnotype) links on the 2D map give the names and places. In
+// the 3D view each name is drawn on a small cloth of triangles that follows
+// the sphere, so the text bends around the planet and turns away at the
+// edge. Click a name to open it. The flat HTML links are hidden in 3D.
 //
-// The router re-imports this module on every visit and calls the dispose
-// function registered on window.PanategwaRouteDispose, so the WebGL renderer
-// and its loop are cleaned up when you leave the page.
+// Drag rotates the planet, the mouse wheel zooms. The router re-imports this
+// module on every visit and calls the dispose function registered on
+// window.PanategwaRouteDispose, so the WebGL renderer and its loop are
+// cleaned up when you leave the page.
 import * as THREE from "../../../vendor/three/three.module.js";
 
 var MAP_URL = "../../../images/panategwa-d-map.jpg";
+// Optional hand-painted height image, same shape as the map.
+var HEIGHT_URL = "../../../images/panategwa-d-height.jpg";
 
 // The planet is a sphere of this diameter, in scene units.
 var MODEL_SIZE = 4;
@@ -28,6 +36,20 @@ var SPIN_SPEED = 0.12;
 // Closest zoom keeps the whole sphere in view (camera FOV is 40 degrees).
 var ZOOM_MIN = 5.8;
 var ZOOM_MAX = 12;
+
+// Terrain settings. Change these to tune the look.
+var RELIEF = 0.10;           // highest land, as a fraction of the planet radius
+var SMOOTHING_PASSES = 48;   // larger = wider coast slopes and smoother hills
+var DETAIL_STRENGTH = 0.2;   // how much map brightness adds small hills (0..1)
+var IMAGE_SEA_LEVEL = 0.45;  // in a height image, gray below this is under water
+var GRID_WIDTH = 512;        // height grid width in pixels
+var LAND_THRESHOLD = 16;     // blue minus red above this (0..255) is sea
+
+// Labels are drawn on a canvas at this many pixels per CSS pixel, then bent
+// around the sphere. LABEL_LIFT keeps them a little above the ground.
+var LABEL_SCALE = 4;
+var LABEL_LINE = 1.3;
+var LABEL_LIFT = 0.018;
 
 var stage = null;
 var container = null;
@@ -38,9 +60,16 @@ var camera = null;
 var planetGroup = null;
 var sphereMesh = null;
 var labelItems = [];
+var labelMeshes = [];
+var heightField = null;
+var pendingMapTexture = null;
+var customHeightImage = null;
 var frameId = 0;
 var lastTime = 0;
 var dragging = false;
+var pointerMoved = false;
+var pointerDownX = 0;
+var pointerDownY = 0;
 var lastX = 0;
 var lastY = 0;
 var resizeObserver = null;
@@ -51,12 +80,8 @@ var mapButtons = [];
 var active = false;
 var started = false;
 
-// Scratch objects, so the animation loop does not make new ones each frame.
-var tmpCenter = new THREE.Vector3();
-var tmpWorld = new THREE.Vector3();
-var tmpNormal = new THREE.Vector3();
-var tmpToCamera = new THREE.Vector3();
-var tmpProjected = new THREE.Vector3();
+var raycaster = new THREE.Raycaster();
+var pointerNdc = new THREE.Vector2();
 
 function setNote(text) {
   if (!note) return;
@@ -96,15 +121,8 @@ function bind() {
 }
 
 // Reads each nation link's place on the flat map from its CSS (left / top
-// percentages of the .container box) and keeps it as a fraction 0..1.
-// Marks the button of the view that is showing.
-function setActiveButton(active) {
-  if (showButton) showButton.classList.toggle("is-active", active === showButton);
-  mapButtons.forEach(function (button) {
-    button.classList.toggle("is-active", active === button);
-  });
-}
-
+// percentages of the .container box) and keeps it as a fraction 0..1, plus
+// the box size those percentages refer to.
 function collectLabels() {
   labelItems = [];
   if (!container) return;
@@ -122,8 +140,17 @@ function collectLabels() {
       el: link,
       u: left / width,
       v: top / height,
-      anchor: null
+      baseWidth: width,
+      baseHeight: height
     });
+  });
+}
+
+// Marks the button of the view that is showing.
+function setActiveButton(activeButton) {
+  if (showButton) showButton.classList.toggle("is-active", activeButton === showButton);
+  mapButtons.forEach(function (button) {
+    button.classList.toggle("is-active", activeButton === button);
   });
 }
 
@@ -137,8 +164,8 @@ function initScene() {
   camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
   camera.position.set(0, 0, 6.5);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.3));
-  var sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.15));
+  var sun = new THREE.DirectionalLight(0xffffff, 2.4);
   sun.position.set(5, 3, 6);
   scene.add(sun);
 
@@ -165,54 +192,319 @@ function initScene() {
 
 function buildPlanet() {
   setNote("Loading the map...");
-  var textureLoader = new THREE.TextureLoader();
-  textureLoader.load(
+
+  var mapDone = false;
+  var heightChecked = false;
+
+  function tryBuild() {
+    if (!mapDone || !heightChecked) return;
+    if (pendingMapTexture) onMapTexture(pendingMapTexture);
+  }
+
+  new THREE.TextureLoader().load(
     MAP_URL,
-    onMapTexture,
+    function (texture) {
+      pendingMapTexture = texture;
+      mapDone = true;
+      tryBuild();
+    },
     undefined,
     function () {
       setNote("Could not load the map image.");
     }
   );
+
+  // Try the optional height image. A missing file is normal: the height is
+  // then read from the map colors.
+  var heightImage = new Image();
+  heightImage.onload = function () {
+    customHeightImage = heightImage;
+    heightChecked = true;
+    tryBuild();
+  };
+  heightImage.onerror = function () {
+    customHeightImage = null;
+    heightChecked = true;
+    tryBuild();
+  };
+  heightImage.src = HEIGHT_URL;
 }
+
+// ========================================================
+// Height from the image
+// ========================================================
+
+function clamp(value, low, high) {
+  return Math.min(high, Math.max(low, value));
+}
+
+function smoothstep(edge0, edge1, value) {
+  var t = clamp((value - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function wrap01(value) {
+  return value - Math.floor(value);
+}
+
+// A small [1 2 1] blur, done left-right then up-down, with the sides wrapped
+// so the seam of the map has no cliff. Repeating it grows the land inward:
+// a point deep inside an island keeps a value near 1, a coast point near 0.5.
+function blurWrapped(values, width, height, passes) {
+  var other = new Float32Array(width * height);
+  for (var pass = 0; pass < passes; pass++) {
+    var y, x, row;
+    for (y = 0; y < height; y++) {
+      row = y * width;
+      for (x = 0; x < width; x++) {
+        var left = values[row + (x === 0 ? width - 1 : x - 1)];
+        var mid = values[row + x];
+        var right = values[row + (x === width - 1 ? 0 : x + 1)];
+        other[row + x] = (left + mid * 2 + right) * 0.25;
+      }
+    }
+    for (y = 0; y < height; y++) {
+      var up = (y === 0 ? 0 : y - 1) * width;
+      var here = y * width;
+      var down = (y === height - 1 ? height - 1 : y + 1) * width;
+      for (x = 0; x < width; x++) {
+        values[here + x] = (other[up + x] + other[here + x] * 2 + other[down + x]) * 0.25;
+      }
+    }
+  }
+  return values;
+}
+
+// Makes a height grid from the map image, or from the height image when one
+// was given. Result: height in units where 0 = sea level, 1 = highest land,
+// about -0.3 = deepest sea. Row 0 is the top of the image.
+function readHeightField(mapImage, heightImage) {
+  var source = heightImage || mapImage;
+  var gw = Math.max(64, Math.round(GRID_WIDTH));
+  var gh = Math.max(32, Math.round(gw * source.height / source.width));
+
+  var canvas = document.createElement("canvas");
+  canvas.width = gw;
+  canvas.height = gh;
+  var ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(source, 0, 0, gw, gh);
+  var pixels = ctx.getImageData(0, 0, gw, gh).data;
+
+  var count = gw * gh;
+  var data = new Float32Array(count);
+  var i;
+
+  if (heightImage) {
+    // Hand-painted height image: brightness is the height.
+    for (i = 0; i < count; i++) {
+      var lumImage = (0.299 * pixels[i * 4] + 0.587 * pixels[i * 4 + 1] + 0.114 * pixels[i * 4 + 2]) / 255;
+      if (lumImage <= IMAGE_SEA_LEVEL) {
+        data[i] = -0.3 * (1 - lumImage / IMAGE_SEA_LEVEL);
+      } else {
+        data[i] = (lumImage - IMAGE_SEA_LEVEL) / (1 - IMAGE_SEA_LEVEL);
+      }
+    }
+    return { data: data, width: gw, height: gh };
+  }
+
+  var land = new Float32Array(count);
+  var detail = new Float32Array(count);
+  for (i = 0; i < count; i++) {
+    var r = pixels[i * 4];
+    var g = pixels[i * 4 + 1];
+    var b = pixels[i * 4 + 2];
+    land[i] = (b - r) < LAND_THRESHOLD ? 1 : 0;
+    var lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    detail[i] = clamp((lum - 0.36) / 0.28, 0, 1);
+  }
+
+  var grown = blurWrapped(land, gw, gh, SMOOTHING_PASSES);
+
+  for (i = 0; i < count; i++) {
+    var isLand = (pixels[i * 4 + 2] - pixels[i * 4]) < LAND_THRESHOLD;
+    var nearness = grown[i];
+    if (isLand) {
+      var inland = smoothstep(0.52, 0.90, nearness);
+      // The coast starts low (no tall cliff at the water), the middle of the
+      // island rises, and brightness adds small hills mostly inland.
+      data[i] = 0.07 + 0.71 * inland + DETAIL_STRENGTH * detail[i] * (0.3 + 0.7 * inland);
+    } else {
+      var depth = smoothstep(0.52, 0.90, 1 - nearness);
+      data[i] = -0.30 * depth;
+    }
+  }
+
+  return { data: data, width: gw, height: gh };
+}
+
+// Reads the height at (u, v), where u runs left to right 0..1 and v runs top
+// to bottom 0..1, like the map image. Smoothly blends the four nearest cells.
+function sampleHeight(field, u, v) {
+  if (!field) return 0;
+  var width = field.width;
+  var height = field.height;
+  var fx = wrap01(u) * width - 0.5;
+  var x0 = Math.floor(fx);
+  var tx = fx - x0;
+  var x1 = x0 + 1;
+  x0 = ((x0 % width) + width) % width;
+  x1 = ((x1 % width) + width) % width;
+
+  var fy = clamp(v, 0, 1) * (height - 1);
+  var y0 = Math.floor(fy);
+  var ty = fy - y0;
+  var y1 = Math.min(height - 1, y0 + 1);
+
+  var data = field.data;
+  var top = data[y0 * width + x0] * (1 - tx) + data[y0 * width + x1] * tx;
+  var bottom = data[y1 * width + x0] * (1 - tx) + data[y1 * width + x1] * tx;
+  return top * (1 - ty) + bottom * ty;
+}
+
+// Builds two textures from the height grid:
+//   - a normal map, which makes the light hit the slopes in a crisp way;
+//   - a roughness map, which makes the sea smooth and shiny and the land matte.
+function buildTerrainMaps(field, radius) {
+  var width = field.width;
+  var height = field.height;
+  var data = field.data;
+  var normalData = new Uint8Array(width * height * 4);
+  var roughData = new Uint8Array(width * height * 4);
+
+  // Converts a height step between two pixels into a slope in world units.
+  var worldPerPixel = (2 * Math.PI * radius) / width;
+  var slopeScale = 0.5 * (RELIEF * radius) / worldPerPixel;
+
+  for (var y = 0; y < height; y++) {
+    var rowUp = (y > 0 ? y - 1 : 0) * width;
+    var row = y * width;
+    var rowDown = (y < height - 1 ? y + 1 : height - 1) * width;
+    for (var x = 0; x < width; x++) {
+      var xl = x === 0 ? width - 1 : x - 1;
+      var xr = x === width - 1 ? 0 : x + 1;
+
+      // u grows to the right, v grows upward (row goes down). A height that
+      // grows to the right tilts the normal to the left, and so on.
+      var nx = -(data[row + xr] - data[row + xl]) * slopeScale;
+      var ny = -(data[rowUp + x] - data[rowDown + x]) * slopeScale;
+      var nz = 1;
+      var length = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+
+      // Texture data starts at the bottom row, so the image rows are flipped.
+      var i = ((height - 1 - y) * width + x) * 4;
+      normalData[i] = Math.round((nx / length * 0.5 + 0.5) * 255);
+      normalData[i + 1] = Math.round((ny / length * 0.5 + 0.5) * 255);
+      normalData[i + 2] = Math.round((nz / length * 0.5 + 0.5) * 255);
+      normalData[i + 3] = 255;
+
+      var rough = data[row + x] > 0.001 ? 255 : 90;
+      roughData[i] = rough;
+      roughData[i + 1] = rough;
+      roughData[i + 2] = rough;
+      roughData[i + 3] = 255;
+    }
+  }
+
+  var anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+  var normalTexture = new THREE.DataTexture(normalData, width, height, THREE.RGBAFormat);
+  normalTexture.wrapS = THREE.RepeatWrapping;
+  normalTexture.magFilter = THREE.LinearFilter;
+  normalTexture.minFilter = THREE.LinearFilter;
+  normalTexture.generateMipmaps = false;
+  normalTexture.anisotropy = anisotropy;
+  normalTexture.needsUpdate = true;
+
+  var roughTexture = new THREE.DataTexture(roughData, width, height, THREE.RGBAFormat);
+  roughTexture.wrapS = THREE.RepeatWrapping;
+  roughTexture.magFilter = THREE.LinearFilter;
+  roughTexture.minFilter = THREE.LinearFilter;
+  roughTexture.generateMipmaps = false;
+  roughTexture.anisotropy = anisotropy;
+  roughTexture.needsUpdate = true;
+
+  return { normal: normalTexture, roughness: roughTexture };
+}
+
+// Moves each point of the sphere out or in by the height at its image place.
+function displaceSphere(geometry, radius, field) {
+  var position = geometry.attributes.position;
+  var uv = geometry.attributes.uv;
+  for (var i = 0; i < position.count; i++) {
+    var u = uv.getX(i);
+    var v = 1 - uv.getY(i); // uv.y is 1 at the top of the image
+    var scale = 1 + sampleHeight(field, u, v) * RELIEF;
+    position.setXYZ(
+      i,
+      position.getX(i) * scale,
+      position.getY(i) * scale,
+      position.getZ(i) * scale
+    );
+  }
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+}
+
+// ========================================================
+// Planet
+// ========================================================
 
 function onMapTexture(texture) {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
+  var radius = MODEL_SIZE / 2;
+  heightField = readHeightField(texture.image, customHeightImage);
+  var terrainMaps = buildTerrainMaps(heightField, radius);
+
   var material = new THREE.MeshStandardMaterial({
     map: texture,
-    bumpMap: texture,
-    bumpScale: 0.06,
-    roughness: 0.95,
+    normalMap: terrainMaps.normal,
+    roughnessMap: terrainMaps.roughness,
+    roughness: 1,
     metalness: 0
   });
-  var radius = MODEL_SIZE / 2;
-  sphereMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(radius, 64, 48),
-    material
-  );
+
+  var geometry = new THREE.SphereGeometry(radius, 128, 96);
+  displaceSphere(geometry, radius, heightField);
+
+  sphereMesh = new THREE.Mesh(geometry, material);
   sphereMesh.rotation.y = -Math.PI / 2;
   planetGroup.add(sphereMesh);
 
   // A few faint stars far behind the planet, so space does not look empty.
   addStars();
 
-  // A thin glowing shell just above the surface, like an atmosphere.
+  // A thin glowing shell just outside the highest peaks, like an atmosphere.
   var glow = new THREE.Mesh(
-    new THREE.SphereGeometry(radius * 1.03, 48, 32),
+    new THREE.SphereGeometry(radius * 1.12, 48, 32),
     new THREE.MeshBasicMaterial({
       color: 0x6fb7ff,
       transparent: true,
-      opacity: 0.12,
+      opacity: 0.08,
+      blending: THREE.AdditiveBlending,
       side: THREE.BackSide,
       depthWrite: false
     })
   );
   planetGroup.add(glow);
 
-  addLabelAnchors(radius);
-  setNote("3D planet: " + MAP_URL.split("/").pop());
+  setNote("");
+
+  // Draw the nation names after the Rubik font is ready, so the text is
+  // measured and drawn with the right shapes.
+  waitForFonts(function () {
+    if (sphereMesh) buildLabelMeshes(radius);
+  });
+}
+
+function waitForFonts(callback) {
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(callback, callback);
+  } else {
+    callback();
+  }
 }
 
 function addStars() {
@@ -243,77 +535,166 @@ function addStars() {
   scene.add(starField);
 }
 
-// Same mapping as THREE.SphereGeometry: u = image left to right (0..1),
-// v = image top to bottom (0..1). A point at (u, v) on the flat map is put
-// at the same place on the sphere, as a child of the sphere mesh, so it
-// turns with the planet.
-function addLabelAnchors(radius) {
+// ========================================================
+// Nation names bent around the planet
+// ========================================================
+
+function buildLabelMeshes(radius) {
+  if (!sphereMesh || !heightField || labelMeshes.length) return;
   labelItems.forEach(function (item) {
-    var phi = item.u * Math.PI * 2;
-    var theta = item.v * Math.PI;
-    var sinTheta = Math.sin(theta);
-    var anchor = new THREE.Object3D();
-    anchor.position.set(
-      -radius * Math.cos(phi) * sinTheta,
-      radius * Math.cos(theta),
-      radius * Math.sin(phi) * sinTheta
-    );
-    sphereMesh.add(anchor);
-    item.anchor = anchor;
+    var mesh = buildLabelMesh(item, radius);
+    if (!mesh) return;
+    sphereMesh.add(mesh);
+    labelMeshes.push(mesh);
   });
 }
 
-// Moves each nation link to where its anchor point is on screen now.
-function updateLabels() {
-  if (!container || !camera || !sphereMesh || !labelItems.length) return;
+// Makes one name: the text is drawn on a canvas, and a small curved piece of
+// sphere with the size and place of that canvas (from the flat map CSS) is
+// built from triangles. The canvas becomes the texture of that piece, so the
+// name lies on the planet and bends with it.
+function buildLabelMesh(item, radius) {
+  var el = item.el;
+  var text = (el.textContent || "").trim();
+  if (!text) return null;
 
-  var stageRect = stage.getBoundingClientRect();
-  var containerRect = container.getBoundingClientRect();
-  var originX = stageRect.left - containerRect.left;
-  var originY = stageRect.top - containerRect.top;
-  var width = stageRect.width;
-  var height = stageRect.height;
-  if (!width || !height) return;
+  var style = window.getComputedStyle(el);
+  var fontSize = parseFloat(style.fontSize) || 13;
+  var fontWeight = style.fontWeight || "700";
+  var fontStyle = style.fontStyle || "normal";
+  var fontFamily = style.fontFamily || "Rubik, sans-serif";
+  // The flat labels have padding inside their clickable box. Keep it, so a
+  // name sits at the same place (text offset from the point) as on the map.
+  var padLeft = parseFloat(style.paddingLeft) || 0;
+  var padRight = parseFloat(style.paddingRight) || 0;
+  var padTop = parseFloat(style.paddingTop) || 0;
+  var padBottom = parseFloat(style.paddingBottom) || 0;
 
-  sphereMesh.getWorldPosition(tmpCenter);
-  tmpToCamera.subVectors(camera.position, tmpCenter).normalize();
+  var s = LABEL_SCALE;
+  var font = fontStyle + " " + fontWeight + " " + (fontSize * s) + "px " + fontFamily;
+  var probe = document.createElement("canvas").getContext("2d");
+  probe.font = font;
+  var textWidth = probe.measureText(text).width;
+  var lineHeight = fontSize * LABEL_LINE;
 
-  labelItems.forEach(function (item) {
-    if (!item.anchor) return;
-    item.anchor.getWorldPosition(tmpWorld);
+  var canvas = document.createElement("canvas");
+  canvas.width = Math.ceil((padLeft + padRight) * s + textWidth);
+  canvas.height = Math.ceil((padTop + padBottom) * s + lineHeight * s);
+  var ctx = canvas.getContext("2d");
+  ctx.font = font;
+  ctx.textBaseline = "middle";
+  var textX = padLeft * s;
+  var textY = (padTop + lineHeight / 2) * s;
+  // A soft white glow keeps the name readable over dark and light land.
+  ctx.fillStyle = "#111111";
+  ctx.shadowColor = "rgba(255, 255, 255, 0.95)";
+  ctx.shadowBlur = 4 * s;
+  ctx.fillText(text, textX, textY);
+  ctx.fillText(text, textX, textY);
+  ctx.shadowBlur = 0;
+  ctx.fillText(text, textX, textY);
 
-    // Hide the name when its place is on the far side of the planet.
-    tmpNormal.subVectors(tmpWorld, tmpCenter).normalize();
-    var facing = tmpNormal.dot(tmpToCamera);
-    if (facing < 0.15) {
-      item.el.style.visibility = "hidden";
-      return;
+  var labelTexture = new THREE.CanvasTexture(canvas);
+  labelTexture.colorSpace = THREE.SRGBColorSpace;
+  labelTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+  // Size of the name on the flat map, as a fraction of the map width / height.
+  var du = canvas.width / s / item.baseWidth;
+  var dv = canvas.height / s / item.baseHeight;
+  var segX = Math.max(6, Math.ceil(du * 70));
+  var segY = Math.max(2, Math.ceil(dv * 70));
+  var cols = segX + 1;
+  var rows = segY + 1;
+  var positions = new Float32Array(cols * rows * 3);
+  var uvs = new Float32Array(cols * rows * 2);
+  var indices = [];
+  var lift = radius * LABEL_LIFT;
+  var p = 0;
+  var t = 0;
+  var i;
+  var j;
+
+  // Same mapping as THREE.SphereGeometry and the displaced sphere: u runs
+  // left to right around the planet, v runs from the top pole to the bottom.
+  for (j = 0; j < rows; j++) {
+    var fv = j / segY;
+    for (i = 0; i < cols; i++) {
+      var fu = i / segX;
+      var u = item.u + du * fu;
+      var v = item.v + dv * fv;
+      var r = radius * (1 + sampleHeight(heightField, u, v) * RELIEF) + lift;
+      var phi = u * Math.PI * 2;
+      var theta = clamp(v, 0, 1) * Math.PI;
+      var sinTheta = Math.sin(theta);
+      positions[p++] = -r * Math.cos(phi) * sinTheta;
+      positions[p++] = r * Math.cos(theta);
+      positions[p++] = r * Math.sin(phi) * sinTheta;
+      uvs[t++] = fu;
+      uvs[t++] = 1 - fv;
     }
+  }
 
-    tmpProjected.copy(tmpWorld).project(camera);
-    var x = originX + (tmpProjected.x * 0.5 + 0.5) * width;
-    var y = originY + (-tmpProjected.y * 0.5 + 0.5) * height;
+  for (j = 0; j < segY; j++) {
+    for (i = 0; i < segX; i++) {
+      var a = j * cols + i;
+      var b = a + 1;
+      var c = a + cols;
+      var d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
 
-    item.el.style.visibility = "visible";
-    item.el.style.left = x + "px";
-    item.el.style.top = y + "px";
-    // Keep the label's own corner on its point, like on the flat map, so
-    // the name does not sit too far to the left.
-    item.el.style.transform = "none";
-    // Near the edge of the globe the name fades a little.
-    item.el.style.opacity = Math.min(1, 0.35 + (facing - 0.15) * 3).toFixed(2);
+  var geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeBoundingSphere();
+
+  var material = new THREE.MeshBasicMaterial({
+    map: labelTexture,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide
   });
+
+  var mesh = new THREE.Mesh(geometry, material);
+  mesh.renderOrder = 3;
+  mesh.userData.href = el.getAttribute("href");
+  return mesh;
 }
 
-function resetLabels() {
-  labelItems.forEach(function (item) {
-    item.el.style.left = "";
-    item.el.style.top = "";
-    item.el.style.transform = "";
-    item.el.style.visibility = "";
-    item.el.style.opacity = "";
-  });
+// Which name is under the mouse? The planet itself blocks names on the far
+// side, so a hidden name behind the globe is never picked.
+function pickLabel(event) {
+  if (!labelMeshes.length || !camera || !renderer) return null;
+  var rect = renderer.domElement.getBoundingClientRect();
+  if (
+    event.clientX < rect.left || event.clientX > rect.right ||
+    event.clientY < rect.top || event.clientY > rect.bottom
+  ) return null;
+
+  pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNdc, camera);
+
+  var hits = raycaster.intersectObjects(labelMeshes, false);
+  if (!hits.length) return null;
+  var globeHits = raycaster.intersectObject(sphereMesh, false);
+  if (globeHits.length && globeHits[0].distance < hits[0].distance - 0.01) return null;
+  return hits[0].object;
 }
+
+function goToLabel(mesh) {
+  var href = mesh.userData.href;
+  if (!href) return;
+  // Use the site router when it is there, so music and the sidebar stay.
+  if (typeof window.PanategwaNavigate === "function") window.PanategwaNavigate(href);
+  else window.location.href = href;
+}
+
+// ========================================================
+// Showing, hiding, input
+// ========================================================
 
 function show3D() {
   if (!stage) return;
@@ -335,7 +716,7 @@ function hide3D() {
   dragging = false;
   if (container) container.classList.remove("mode-3d");
   stage.hidden = true;
-  resetLabels();
+  if (renderer) renderer.domElement.style.cursor = "";
   setActiveButton(mapButtons[0] || null);
   if (frameId) {
     cancelAnimationFrame(frameId);
@@ -354,24 +735,45 @@ function tick(now) {
     planetGroup.rotation.y += dt * SPIN_SPEED;
   }
   camera.updateMatrixWorld();
-  updateLabels();
   renderer.render(scene, camera);
 }
 
 function onPointerDown(event) {
   if (!active || event.button !== 0) return;
   dragging = true;
+  pointerMoved = false;
+  pointerDownX = event.clientX;
+  pointerDownY = event.clientY;
   lastX = event.clientX;
   lastY = event.clientY;
   if (renderer.domElement.setPointerCapture) {
-    renderer.domElement.setPointerCapture(event.pointerId);
+    try {
+      renderer.domElement.setPointerCapture(event.pointerId);
+    } catch (error) {
+      // A pointer that is already gone (or a test event) cannot be captured.
+    }
   }
 }
 
 function onPointerMove(event) {
-  if (!dragging || !active || !planetGroup) return;
+  if (!active || !renderer || !planetGroup) return;
+
+  if (!dragging) {
+    // Show a hand cursor over a name, like the links on the flat map.
+    if (labelMeshes.length) {
+      renderer.domElement.style.cursor = pickLabel(event) ? "pointer" : "";
+    }
+    return;
+  }
+
   var dx = event.clientX - lastX;
   var dy = event.clientY - lastY;
+  if (
+    Math.abs(event.clientX - pointerDownX) > 4 ||
+    Math.abs(event.clientY - pointerDownY) > 4
+  ) {
+    pointerMoved = true;
+  }
   lastX = event.clientX;
   lastY = event.clientY;
 
@@ -382,8 +784,17 @@ function onPointerMove(event) {
   );
 }
 
-function onPointerUp() {
+function onPointerUp(event) {
+  if (!active) {
+    dragging = false;
+    return;
+  }
+  var wasDragging = dragging;
   dragging = false;
+  // A click (no drag) on a name opens it.
+  if (!wasDragging || pointerMoved) return;
+  var hit = pickLabel(event);
+  if (hit) goToLabel(hit);
 }
 
 function onWheel(event) {
@@ -453,6 +864,10 @@ function dispose() {
   }
 
   labelItems = [];
+  labelMeshes = [];
+  heightField = null;
+  pendingMapTexture = null;
+  customHeightImage = null;
   scene = null;
   camera = null;
   planetGroup = null;

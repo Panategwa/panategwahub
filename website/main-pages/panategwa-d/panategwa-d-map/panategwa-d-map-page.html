@@ -214,12 +214,11 @@
   color: var(--btn-text-hover);
 }
 
-/* Nation names over the 3D globe: the module sets left/top each frame. */
+/* In the 3D view the nation names are drawn on the planet itself,
+   so the flat HTML links are hidden. */
 .container.mode-3d .ethnotype{
-  color: #111;
-  text-shadow:
-    0 0 3px rgba(255, 255, 255, 0.9),
-    0 0 6px rgba(255, 255, 255, 0.65);
+  visibility: hidden;
+  pointer-events: none;
 }
 
 </style>
