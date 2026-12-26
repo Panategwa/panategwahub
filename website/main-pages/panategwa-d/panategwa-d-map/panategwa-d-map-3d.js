@@ -49,7 +49,7 @@ var LAND_THRESHOLD = 16;     // blue minus red above this (0..255) is sea
 // around the sphere. LABEL_LIFT keeps them a little above the ground.
 var LABEL_SCALE = 4;
 var LABEL_LINE = 1.3;
-var LABEL_LIFT = 0.003;
+var LABEL_LIFT = 0.005;
 
 var stage = null;
 var container = null;
@@ -601,8 +601,8 @@ function buildLabelMesh(item, radius) {
   // Size of the name on the flat map, as a fraction of the map width / height.
   var du = canvas.width / s / item.baseWidth;
   var dv = canvas.height / s / item.baseHeight;
-  var segX = Math.max(6, Math.ceil(du * 70));
-  var segY = Math.max(2, Math.ceil(dv * 70));
+  var segX = Math.max(24, Math.ceil(du * 220));
+  var segY = Math.max(6, Math.ceil(dv * 220));
   var cols = segX + 1;
   var rows = segY + 1;
   var positions = new Float32Array(cols * rows * 3);
