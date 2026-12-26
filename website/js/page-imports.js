@@ -55,7 +55,9 @@ var PAGE_MODULES = {
   "account-page.html": ["../auth/account.js", "../auth/settings.js"],
   "settings-page.html": ["../settings/audio-settings.js", "../settings/settings-page.js"],
   "streak-page.html": ["../auth/streak.js"],
-  "panategwa-d-map-page.html": ["../main-pages/panategwa-d/panategwa-d-map/panategwa-d-map-3d.js"]
+  // The ?v= tag is a version for the script address. Change it whenever the
+  // file changes, so a browser or server cache does not keep an old copy.
+  "panategwa-d-map-page.html": ["../main-pages/panategwa-d/panategwa-d-map/panategwa-d-map-3d.js?v=2"]
 };
 
 var moduleToken = 0;
@@ -73,7 +75,8 @@ function loadPageModulesFor(pageFile) {
 
   modules.forEach(function (path) {
     moduleToken += 1;
-    import(path + "?r=" + moduleToken).catch(function (error) {
+    var join = path.indexOf("?") === -1 ? "?" : "&";
+    import(path + join + "r=" + moduleToken).catch(function (error) {
       // A page-specific module that fails must not take the page with it: the
       // content is already on screen and the shared shell is already running.
       console.error("page-imports: could not load " + path + " for " + pageFile, error);
