@@ -22,6 +22,7 @@ add_executable(XenoterraEngine
     src/ui/inventory.cpp
     src/ui/selected_item.cpp
     src/ui/stamina.cpp
+    src/ui/map.cpp
 )
 
 target_link_libraries(XenoterraEngine PRIVATE raylib)

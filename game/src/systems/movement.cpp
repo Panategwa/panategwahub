@@ -164,11 +164,11 @@ static void TryMoveY(Player& player, float deltaY, const std::vector<BoxCollider
     player.position.y += deltaY;
     player.onGround = false;
 
-    // Terrain floor
-    float terrainY = GetTerrainHeight(player.position.x, player.position.z);
-    if (player.position.y - PLAYER_HALF_SIZE.y <= terrainY)
+    // Ground or water surface: the player floats on lakes.
+    float floorY = Terrain::FloorHeight(player.position.x, player.position.z);
+    if (player.position.y - PLAYER_HALF_SIZE.y <= floorY)
     {
-        player.position.y = terrainY + PLAYER_HALF_SIZE.y;
+        player.position.y = floorY + PLAYER_HALF_SIZE.y;
         player.velocity.y = 0.0f;
         player.onGround = true;
         return;
@@ -367,10 +367,10 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
 
     if (player.onGround)
     {
-        float terrainY = GetTerrainHeight(player.position.x, player.position.z);
-        if (player.position.y < terrainY + PLAYER_HALF_SIZE.y)
+        float floorY = Terrain::FloorHeight(player.position.x, player.position.z);
+        if (player.position.y < floorY + PLAYER_HALF_SIZE.y)
         {
-            player.position.y = terrainY + PLAYER_HALF_SIZE.y;
+            player.position.y = floorY + PLAYER_HALF_SIZE.y;
             player.velocity.y = 0.0f;
         }
     }

@@ -11,10 +11,31 @@ namespace
     constexpr float Step = Terrain::Size / (Terrain::Resolution - 1);
     constexpr float SPAWN_X = 0.0f;
     constexpr float SPAWN_Z = 40.0f;
-    constexpr float SPAWN_FLAT_RADIUS = 7.0f;
-    constexpr float SPAWN_BLEND_RADIUS = 14.0f;
+    constexpr float SPAWN_FLAT_RADIUS = 8.0f;
+    constexpr float SPAWN_BLEND_RADIUS = 16.0f;
     constexpr float TEXTURE_TILE = 4.0f; // world units per texture repeat
-    constexpr float EDGE_RIM_WIDTH = 10.0f;
+    constexpr float EDGE_RIM_WIDTH = 14.0f;
+
+    struct Lake
+    {
+        float x;
+        float z;
+        float radius;
+    };
+
+    // Small lakes spread over the world. The basin is carved below the water
+    // level inside the radius, with a smooth bank that blends into the land.
+    const Lake LAKES[] = {
+        {  -45.0f,  -50.0f, 22.0f },
+        {   85.0f,   60.0f, 28.0f },
+        {   55.0f,  -85.0f, 30.0f },
+        { -100.0f,  -90.0f, 26.0f },
+        {  -95.0f,   95.0f, 24.0f },
+        {  130.0f,  -10.0f, 20.0f },
+        {   20.0f,  150.0f, 22.0f }
+    };
+    constexpr float LAKE_BANK_WIDTH = 9.0f;
+    constexpr float LAKE_DEPTH = 3.2f;
 
     float g_heights[Terrain::Resolution][Terrain::Resolution];
 
@@ -29,6 +50,12 @@ namespace
     }
 
     float Smooth(float t) { return t * t * (3.0f - 2.0f * t); }
+
+    float SmoothStep(float edge0, float edge1, float value)
+    {
+        float t = std::clamp((value - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    }
 
     float ValueNoise(float x, float z, unsigned int seed)
     {
@@ -76,11 +103,14 @@ namespace
         const int vertexCount = N * N;
         const int triangleCount = (N - 1) * (N - 1) * 2;
 
-        std::vector<float> vertices(vertexCount * 3);
-        std::vector<float> normals(vertexCount * 3);
-        std::vector<float> uvs(vertexCount * 2);
-        std::vector<unsigned char> colors(vertexCount * 4);
-        std::vector<unsigned short> indices(triangleCount * 3);
+        // raylib's UnloadMesh frees these arrays with RL_FREE, so they must be
+        // allocated with MemAlloc (the same allocator). Passing std::vector
+        // memory here made the free corrupt the heap and crash on quit.
+        float* vertices = (float*)MemAlloc((size_t)vertexCount * 3 * sizeof(float));
+        float* normals = (float*)MemAlloc((size_t)vertexCount * 3 * sizeof(float));
+        float* uvs = (float*)MemAlloc((size_t)vertexCount * 2 * sizeof(float));
+        unsigned char* colors = (unsigned char*)MemAlloc((size_t)vertexCount * 4);
+        unsigned short* indices = (unsigned short*)MemAlloc((size_t)triangleCount * 3 * sizeof(unsigned short));
 
         Vector3 sun = Vector3Normalize(Vector3{ 0.45f, 0.80f, 0.35f });
 
@@ -141,11 +171,11 @@ namespace
 
         g_mesh.vertexCount = vertexCount;
         g_mesh.triangleCount = triangleCount;
-        g_mesh.vertices = vertices.data();
-        g_mesh.normals = normals.data();
-        g_mesh.texcoords = uvs.data();
-        g_mesh.colors = colors.data();
-        g_mesh.indices = indices.data();
+        g_mesh.vertices = vertices;
+        g_mesh.normals = normals;
+        g_mesh.texcoords = uvs;
+        g_mesh.colors = colors;
+        g_mesh.indices = indices;
         UploadMesh(&g_mesh, false);
 
         g_material = LoadMaterialDefault();
@@ -157,6 +187,26 @@ namespace
         g_material.maps[MATERIAL_MAP_DIFFUSE].texture = grass;
 
         g_meshBuilt = true;
+    }
+
+    // Height of the natural land at a point, before lakes and the spawn area.
+    float NaturalHeight(float x, float z, unsigned int seed)
+    {
+        float broad = Fbm(x * 0.008f, z * 0.008f, seed);                          // big shapes
+        float hills = Fbm(x * 0.030f, z * 0.030f, seed + 17u);                    // small bumps
+        float ridgeBase = Fbm(x * 0.012f, z * 0.012f, seed + 53u);                // mountain spines
+        float ridge = 1.0f - std::fabs(2.0f * ridgeBase - 1.0f);
+
+        // Masks: where the noise is high the land becomes mountains, where the
+        // other noise is high it becomes flat plains.
+        float mountainMask = SmoothStep(0.48f, 0.66f, Fbm(x * 0.006f + 13.7f, z * 0.006f - 8.2f, seed + 211u));
+        float flatMask = SmoothStep(0.50f, 0.68f, Fbm(x * 0.007f - 41.3f, z * 0.007f + 22.9f, seed + 311u));
+
+        float relief = 1.0f - 0.88f * flatMask;
+        float h = 5.0f + broad * 10.0f * (1.0f - 0.65f * flatMask); // gentle base, flatter in plains
+        h += (hills - 0.5f) * 8.0f * relief;
+        h += mountainMask * (ridge * ridge * 40.0f + ridge * 5.0f);
+        return h;
     }
 }
 
@@ -171,12 +221,7 @@ namespace Terrain
                 float x = -HalfSize + i * Step;
                 float z = -HalfSize + j * Step;
 
-                float broad = Fbm(x * 0.011f, z * 0.011f, seed);              // big hills and valleys
-                float hills = Fbm(x * 0.035f, z * 0.035f, seed + 17u);         // small bumps
-                float ridgeBase = Fbm(x * 0.017f, z * 0.017f, seed + 53u);     // sharp mountain ridges
-                float ridge = 1.0f - std::fabs(2.0f * ridgeBase - 1.0f);
-
-                float h = broad * 20.0f + hills * 3.0f + ridge * ridge * 9.0f - 8.0f;
+                float h = NaturalHeight(x, z, seed);
 
                 // Raise the outer edge into a soft rim so the world border is a
                 // natural hill line and not a cut-off plane.
@@ -184,7 +229,30 @@ namespace Terrain
                 if (edgeDistance < EDGE_RIM_WIDTH)
                 {
                     float t = 1.0f - std::clamp(edgeDistance / EDGE_RIM_WIDTH, 0.0f, 1.0f);
-                    h += t * t * 6.0f;
+                    h += t * t * 10.0f;
+                }
+
+                // Carve the lakes: a basin under the water level inside the
+                // radius, then a bank that blends back up into the land.
+                for (const Lake& lake : LAKES)
+                {
+                    float dx = x - lake.x;
+                    float dz = z - lake.z;
+                    float d = std::sqrt(dx * dx + dz * dz);
+                    if (d >= lake.radius + LAKE_BANK_WIDTH)
+                        continue;
+
+                    if (d < lake.radius)
+                    {
+                        float t = d / lake.radius;
+                        float bed = WaterLevel - LAKE_DEPTH * (1.0f - t * t);
+                        h = std::min(h, bed);
+                    }
+                    else
+                    {
+                        float t = Smooth((d - lake.radius) / LAKE_BANK_WIDTH);
+                        h = WaterLevel * (1.0f - t) + h * t;
+                    }
                 }
 
                 g_heights[j][i] = h;
@@ -193,7 +261,7 @@ namespace Terrain
 
         // Keep a flat area around the spawn point so the player never starts on
         // a steep slope, then blend back into the natural terrain.
-        float spawnHeight = Height(SPAWN_X, SPAWN_Z);
+        float spawnHeight = std::max(Height(SPAWN_X, SPAWN_Z), WaterLevel + 1.5f);
         for (int j = 0; j < Resolution; j++)
         {
             for (int i = 0; i < Resolution; i++)
@@ -240,12 +308,28 @@ namespace Terrain
         return Vector3Normalize(Vector3{ -dhx, 1.0f, -dhz });
     }
 
+    float FloorHeight(float x, float z)
+    {
+        return std::max(Height(x, z), WaterLevel - FloatDepth);
+    }
+
+    bool IsWater(float x, float z)
+    {
+        return Height(x, z) < WaterLevel;
+    }
+
     void Draw()
     {
         if (!g_meshBuilt)
             BuildMesh();
 
         DrawMesh(g_mesh, g_material, MatrixIdentity());
+
+        // Transparent water surface for the lakes. The depth test hides the
+        // parts that are under land, so only the basins show blue water.
+        BeginBlendMode(BLEND_ALPHA);
+        DrawPlane(Vector3{ 0.0f, WaterLevel, 0.0f }, Vector2{ Size, Size }, Color{ 40, 115, 205, 130 });
+        EndBlendMode();
     }
 
     void Unload()

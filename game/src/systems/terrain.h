@@ -6,12 +6,22 @@
 // from layered noise (one fixed seed per world). The same grid is used for the
 // drawn mesh and for the physics queries, so the player and items stand exactly
 // on the visible ground.
+//
+// The world has three kinds of land:
+//   - flat plains (gentle fields with small bumps)
+//   - hills
+//   - mountain ranges (tall, sharp ridges)
+// Small lakes sit in basins dug below WaterLevel. A transparent water plane is
+// drawn at WaterLevel, and the player floats on it (see FloorHeight).
 namespace Terrain
 {
-    constexpr float Size = 160.0f;            // world width and depth
+    constexpr float Size = 360.0f;            // world width and depth
     constexpr float HalfSize = Size / 2.0f;
     constexpr float Limit = HalfSize - 0.5f;  // player cannot walk past this
-    constexpr int Resolution = 161;           // height samples per side
+    constexpr int Resolution = 241;           // height samples per side
+
+    constexpr float WaterLevel = 0.0f;        // every basin below this holds water
+    constexpr float FloatDepth = 0.9f;        // feet sink this far under the water
 
     // Builds the heightmap for the given seed.
     void Generate(unsigned int seed);
@@ -19,10 +29,18 @@ namespace Terrain
     // Ground height at a world position (bilinear sample between grid points).
     float Height(float x, float z);
 
-    // Surface normal at a world position (used for shading).
+    // Surface normal at a world position (used for shading and map colors).
     Vector3 Normal(float x, float z);
 
-    // Draws the terrain mesh with the grass texture. Call inside BeginMode3D.
+    // Height a body rests on: the ground, or the water surface when the ground
+    // is under water, so the player floats on lakes.
+    float FloorHeight(float x, float z);
+
+    // True when the ground at this position is below the water level.
+    bool IsWater(float x, float z);
+
+    // Draws the terrain mesh with the grass texture and the water plane.
+    // Call inside BeginMode3D.
     void Draw();
 
     // Frees the mesh and material. Call before CloseWindow.

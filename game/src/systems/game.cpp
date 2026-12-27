@@ -25,6 +25,7 @@
 static const int MAX_SAVED_ITEMS = 20000;
 
 static const float PICKUP_RANGE = 3.0f;
+static const float EXPLORE_RADIUS = 26.0f; // world units around the player shown on the map
 static const float GRID_SIZE = 100.0f;
 static const float ROCK_SIZE = 0.9f;
 static const float STICK_WIDTH = 0.8f;
@@ -128,6 +129,36 @@ void DrawTerrainMesh()
     Terrain::Draw();
 }
 
+// Marks every map cell within radius of a world position as explored.
+static void RevealExplored(Game& game, float worldX, float worldZ, float radius)
+{
+    if ((int)game.explored.size() != MAP_CELLS * MAP_CELLS)
+        game.explored.assign(MAP_CELLS * MAP_CELLS, 0);
+
+    const float cellSize = Terrain::Size / (float)MAP_CELLS;
+    int minCx = (int)std::floor((worldX - radius + Terrain::HalfSize) / cellSize);
+    int maxCx = (int)std::floor((worldX + radius + Terrain::HalfSize) / cellSize);
+    int minCz = (int)std::floor((worldZ - radius + Terrain::HalfSize) / cellSize);
+    int maxCz = (int)std::floor((worldZ + radius + Terrain::HalfSize) / cellSize);
+    minCx = std::max(minCx, 0);
+    minCz = std::max(minCz, 0);
+    maxCx = std::min(maxCx, MAP_CELLS - 1);
+    maxCz = std::min(maxCz, MAP_CELLS - 1);
+
+    for (int cz = minCz; cz <= maxCz; cz++)
+    {
+        float cellZ = -Terrain::HalfSize + ((float)cz + 0.5f) * cellSize;
+        for (int cx = minCx; cx <= maxCx; cx++)
+        {
+            float cellX = -Terrain::HalfSize + ((float)cx + 0.5f) * cellSize;
+            float dx = cellX - worldX;
+            float dz = cellZ - worldZ;
+            if (dx * dx + dz * dz <= radius * radius)
+                game.explored[cz * MAP_CELLS + cx] = 1;
+        }
+    }
+}
+
 void ResetWorld(Game& game)
 {
     ResetPlayer(game.player);
@@ -135,6 +166,9 @@ void ResetWorld(Game& game)
     game.currentWorldName.clear();
     game.friendsAllowed = false;
     game.saveToastTimer = 0.0f;
+    game.mapOpen = false;
+    game.explored.assign(MAP_CELLS * MAP_CELLS, 0);
+    RevealExplored(game, game.player.position.x, game.player.position.z, EXPLORE_RADIUS);
 
     const float bh = BOULDER_HALF;
     game.boulders =
@@ -570,6 +604,7 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
     // Lock camera when inventory is active (storage open)
     bool lockCamera = game.inventory.storageOpen || game.inventory.isHolding;
     UpdatePlayerMovement(game.player, game.boulders, game.rocks, game.sticks, game.plants, lockCamera);
+    RevealExplored(game, game.player.position.x, game.player.position.z, EXPLORE_RADIUS);
     UpdateInventoryInput(game.inventory, screenWidth, screenHeight);
     UpdateSelectedItemInput(game.inventory);
     TryPickupItem(game);
@@ -873,6 +908,16 @@ bool SaveWorld(const Game& game, const std::string& worldName)
         file << "  plant " << plant.position.x << " " << plant.position.y << " " << plant.position.z << "\n";
     }
 
+    // Write explored map cells (one row of MAP_CELLS bits per line)
+    file << "explored " << MAP_CELLS * MAP_CELLS << "\n";
+    for (int i = 0; i < MAP_CELLS * MAP_CELLS; i++)
+    {
+        bool seen = i < (int)game.explored.size() && game.explored[i] != 0;
+        file << (seen ? '1' : '0');
+        if ((i + 1) % MAP_CELLS == 0)
+            file << "\n";
+    }
+
     file.close();
     return true;
 }
@@ -1001,6 +1046,20 @@ bool LoadWorld(Game& game, const std::string& worldName)
                 plant.mass = 1.0f;
                 plant.onGround = true;
                 game.plants.push_back(plant);
+            }
+        }
+        else if (type == "explored")
+        {
+            int total = 0;
+            if (iss >> total && total == MAP_CELLS * MAP_CELLS)
+            {
+                for (int i = 0; i < total; i++)
+                {
+                    char c = 0;
+                    if (!(file >> c)) break;
+                    if (c != '0' && c != '1') break;
+                    game.explored[i] = (c == '1') ? 1 : 0;
+                }
             }
         }
     }

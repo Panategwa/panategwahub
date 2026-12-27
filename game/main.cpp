@@ -2,6 +2,7 @@
 #include "src/systems/game.h"
 #include "src/systems/terrain.h"
 #include "src/ui/inventory.h"
+#include "src/ui/map.h"
 #include "src/ui/styles.h"
 
 #include <cmath>
@@ -111,9 +112,21 @@ int main()
 
         if (game.state == GameState::Playing)
         {
+            if (IsKeyPressed(KEY_M))
+            {
+                game.mapOpen = !game.mapOpen;
+            }
+
             if (EscapePressedOnce())
             {
-                game.state = GameState::Paused;
+                if (game.mapOpen)
+                {
+                    game.mapOpen = false;
+                }
+                else
+                {
+                    game.state = GameState::Paused;
+                }
             }
             else
             {
@@ -121,7 +134,11 @@ int main()
                 {
                     SaveCurrentWorld(game);
                 }
-                UpdateGameplay(game, screenWidth, screenHeight);
+                // While the map is open the world is on hold.
+                if (!game.mapOpen)
+                {
+                    UpdateGameplay(game, screenWidth, screenHeight);
+                }
             }
         }
         else if (game.state == GameState::Paused)
@@ -133,7 +150,7 @@ int main()
         }
 
         // Determine cursor visibility: inventory active OR game not in Playing state
-        bool cursorShouldBeVisible = game.inventory.storageOpen || game.inventory.isHolding || (game.state != GameState::Playing);
+        bool cursorShouldBeVisible = game.inventory.storageOpen || game.inventory.isHolding || game.mapOpen || (game.state != GameState::Playing);
 
         if (cursorShouldBeVisible && game.cursorHidden)
         {
@@ -243,6 +260,11 @@ int main()
         else
         {
             DrawGameScene(game, screenWidth, screenHeight);
+
+            if (game.mapOpen && game.state == GameState::Playing)
+            {
+                DrawMapOverlay(game, screenWidth, screenHeight);
+            }
 
             if (game.state == GameState::Paused)
             {

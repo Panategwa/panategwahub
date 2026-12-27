@@ -65,6 +65,9 @@ struct ItemStack
 
 static const Vector3 PLAYER_HALF_SIZE = { 0.25f, 0.90f, 0.25f };
 
+// The explored map is a MAP_CELLS x MAP_CELLS grid over the whole world.
+static constexpr int MAP_CELLS = 64;
+
 struct Inventory
 {
     static constexpr int SLOT_COUNT = 9;
@@ -125,6 +128,9 @@ struct Game
     std::string currentWorldName = "";
     bool friendsAllowed = false;
     float saveToastTimer = 0.0f; // > 0 while the "World saved" notice is shown
+
+    std::vector<unsigned char> explored; // MAP_CELLS*MAP_CELLS, 1 = seen by the player
+    bool mapOpen = false;                // true while the M map overlay is shown
 };
 
 void InitGame(Game& game);
