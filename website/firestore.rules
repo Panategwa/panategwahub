@@ -459,6 +459,25 @@ service cloud.firestore {
       allow delete: if isUser(userId);
     }
 
+    function validLobby(d) {
+      return d.keys().hasOnly(["ownerUid", "ownerName", "worldName", "ip", "port", "whitelistOnly", "players", "updatedAt"])
+        && d.ownerUid is string && d.ownerUid == request.auth.uid
+        && d.ownerName is string && d.ownerName.size() <= 64
+        && d.worldName is string && d.worldName.size() <= 64
+        && d.ip is string && d.ip.size() <= 64
+        && d.port is number && d.port > 0 && d.port <= 65535
+        && d.whitelistOnly is bool
+        && d.players is number && d.players >= 0 && d.players <= 1000
+        && d.updatedAt is timestamp;
+    }
+
+    // Open shared worlds hosted by a player's game.
+    match /multiplayerLobbies/{ownerUid} {
+      allow read: if signedIn();
+      allow create, update: if verified() && request.auth.uid == ownerUid && validLobby(request.resource.data);
+      allow delete: if signedIn() && request.auth.uid == ownerUid;
+    }
+
     match /messages/{messageId} {
       allow read: if verified() && isParticipant(resource.data.participants);
       allow create: if validMessageCreate(request.resource.data);

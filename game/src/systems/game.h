@@ -9,7 +9,8 @@ enum class GameState
     MainMenu,
     WorldSelection,
     Playing,
-    Paused
+    Paused,
+    Multiplayer
 };
 
 enum class MainMenuAction
@@ -17,6 +18,7 @@ enum class MainMenuAction
     None,
     Play,
     Account,
+    Multiplayer,
     CreateWorld,
     DeleteWorld,
     RenameWorld,
@@ -36,7 +38,8 @@ enum class PauseMenuAction
     Resume,
     ExitToMenu,
     Quit,
-    ToggleFriends
+    ToggleFriends,
+    OpenMpPanel
 };
 
 enum class ItemType
@@ -97,6 +100,24 @@ struct BoxCollider
     Vector3 center;
     Vector3 halfSize;
     bool placed = false; // true for stone blocks placed by the player
+    bool tree = false;   // true for a tree trunk (chopped with the pickaxe)
+};
+
+struct RemotePlayer
+{
+    std::string uid;
+    std::string name;
+    Vector3 position = { 0.0f, 0.0f, 0.0f };
+    float yaw = 0.0f;
+    float pitch = 0.0f;
+};
+
+struct ChatEntry
+{
+    std::string name;
+    std::string text;
+    float timer = 9.0f;
+    bool mine = false;
 };
 
 struct Item
@@ -152,6 +173,22 @@ struct Game
     // Panategwa Hub account (sign in, friends and messages)
     Account account;
     bool accountOpen = false;
+
+    // Trees chopped by the player (stored as trunk positions in the save)
+    std::vector<Vector3> removedTrees;
+
+    // Multiplayer
+    std::vector<RemotePlayer> remotePlayers;
+    std::vector<std::string> mpWhitelist; // uids allowed to join a whitelisted world
+    std::vector<std::string> mpBanned;    // uids banned from this world
+    bool mpWhitelistOnly = false;
+    bool hostingWorld = false;
+    bool mpConnected = false;
+    std::string mpWorldName;
+    bool chatTyping = false;
+    bool mpPanelOpen = false;
+    char chatInput[161] = "";
+    std::vector<ChatEntry> chatLog;
 };
 
 void InitGame(Game& game);
@@ -178,6 +215,8 @@ PauseMenuAction DrawPauseMenu(int screenWidth, int screenHeight);
 std::vector<WorldData> GetWorldList();
 bool SaveWorld(const Game& game, const std::string& worldName);
 bool LoadWorld(Game& game, const std::string& worldName);
+bool LoadWorldFromText(Game& game, const std::string& text, const std::string& worldName);
+std::string SaveWorldToText(const Game& game);
 void GenerateWorld(Game& game);
 bool IsValidWorldName(const std::string& worldName);
 bool WorldExists(const std::string& worldName);

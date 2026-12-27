@@ -17,24 +17,45 @@ inline Color GetOutlineColor(Color backgroundColor)
     return DarkenColor(backgroundColor, Styles::ButtonBorderDarken);
 }
 
+inline Color LiftColor(Color c, int amount)
+{
+    int r = (int)c.r + amount, g = (int)c.g + amount, b = (int)c.b + amount;
+    if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+    return Color{ (unsigned char)r, (unsigned char)g, (unsigned char)b, c.a };
+}
+
+// Rounded panel with a soft drop shadow, used by all menus and overlays.
+inline void DrawPanelBox(Rectangle rect, Color bg, Color border, float roundness = 0.08f, float borderWidth = 2.0f)
+{
+    DrawRectangleRounded(Rectangle{ rect.x + 2.0f, rect.y + 5.0f, rect.width, rect.height }, roundness, 8, Color{ 0, 0, 0, 80 });
+    DrawRectangleRounded(rect, roundness, 8, bg);
+    DrawRectangleRoundedLinesEx(rect, roundness, 8, borderWidth, border);
+}
+
 inline bool DrawUiButton(Rectangle rect, const char* text, Color backgroundColor)
 {
     Vector2 mouse = GetMousePosition();
     bool hovered = CheckCollisionPointRec(mouse, rect);
+    bool pressed = hovered && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
 
-    Color bg = hovered ? DarkenColor(backgroundColor, Styles::ButtonHoverBgDarken) : backgroundColor;
-    Color outline = hovered ? DarkenColor(GetOutlineColor(backgroundColor), Styles::ButtonHoverBgDarken) : GetOutlineColor(backgroundColor);
+    Color bg = hovered ? LiftColor(backgroundColor, 26) : backgroundColor;
+    Color outline = DarkenColor(bg, 0.62f);
+    float y = rect.y + (pressed ? 2.0f : 0.0f);
 
-    DrawRectangleRec(rect, bg);
-    DrawRectangleLinesEx(rect, Styles::ButtonBorderWidth, outline);
+    DrawRectangleRounded(Rectangle{ rect.x + 1.0f, rect.y + 4.0f, rect.width, rect.height }, 0.32f, 8, Color{ 0, 0, 0, 75 });
+    DrawRectangleRounded(Rectangle{ rect.x, y, rect.width, rect.height }, 0.32f, 8, bg);
+    DrawRectangleRoundedLinesEx(Rectangle{ rect.x, y, rect.width, rect.height }, 0.32f, 8, 2.0f, outline);
+    DrawRectangleRoundedLinesEx(Rectangle{ rect.x + 3.0f, y + 3.0f, rect.width - 6.0f, rect.height - 6.0f }, 0.32f, 8, 1.0f, Color{ 255, 255, 255, 28 });
 
-    DrawText(
-        text,
-        (int)(rect.x + rect.width / 2 - MeasureText(text, Styles::ButtonFontSize) / 2),
-        (int)(rect.y + rect.height / 2 - Styles::ButtonFontSize / 2 - 2),
-        Styles::ButtonFontSize,
-        Styles::ButtonTextColor
-    );
+    int fontSize = Styles::ButtonFontSize;
+    while (fontSize > 16 && MeasureText(text, fontSize) > (int)rect.width - 22)
+        fontSize -= 2;
+    int lum = ((int)bg.r * 299 + (int)bg.g * 587 + (int)bg.b * 114) / 1000;
+    Color textColor = lum < 140 ? Color{ 245, 247, 252, 255 } : Color{ 18, 22, 34, 255 };
+    DrawText(text,
+        (int)(rect.x + rect.width / 2 - MeasureText(text, fontSize) / 2),
+        (int)(y + rect.height / 2 - fontSize / 2 - 2),
+        fontSize, textColor);
 
     return hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 }

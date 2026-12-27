@@ -52,23 +52,34 @@ static void DrawMenuErrorToast(int screenWidth)
 
 MainMenuAction DrawMainMenu(int screenWidth, int screenHeight)
 {
-    // Backdrop: gradient sky + decorative planet
+    // Backdrop: gradient sky, stars and a decorative planet
     DrawVGradient(Styles::MenuBgTop, Styles::MenuBgBottom, screenWidth, screenHeight);
+    unsigned int starSeed = 1337u;
+    for (int i = 0; i < 90; i++)
+    {
+        starSeed = starSeed * 1664525u + 1013904223u;
+        int sx = (int)(starSeed % (unsigned int)screenWidth);
+        starSeed = starSeed * 1664525u + 1013904223u;
+        int sy = (int)(starSeed % 640u);
+        DrawCircle(sx, sy, (i % 5 == 0) ? 2.0f : 1.0f, Color{ 220, 230, 255, (unsigned char)(90 + (i * 17) % 130) });
+    }
 
-    int planetR = 150;
+    int planetR = 165;
     int planetX = screenWidth / 2;
-    int planetY = 320;
-    DrawCircle(planetX, planetY, planetR + 26, Styles::PlanetRing);
-    DrawCircle(planetX, planetY, planetR, Styles::PlanetColor);
-    DrawCircle(planetX - 52, planetY - 52, planetR - 34, Styles::PlanetHighlight);
+    int planetY = 360;
+    DrawCircle(planetX, planetY, planetR + 34, Color{ 90, 120, 180, 55 });
+    DrawCircle(planetX, planetY, planetR, Color{ 28, 42, 84, 255 });
+    DrawCircle(planetX - 52, planetY - 52, planetR - 42, Color{ 62, 92, 156, 255 });
+    DrawCircle(planetX + 34, planetY + 46, 22, Color{ 46, 72, 128, 200 });
 
-    int titleX = screenWidth / 2 - MeasureText("Xenoterra", Styles::MainMenuTitleSize) / 2;
-    DrawTextShadowed("Xenoterra", titleX, Styles::MainMenuTitleY, Styles::MainMenuTitleSize, Styles::TitleColor);
+    int titleX = screenWidth / 2 - MeasureText("XENOTERRA", 64) / 2;
+    DrawTextShadowed("XENOTERRA", titleX + 3, Styles::MainMenuTitleY + 4, 64, Color{ 0, 0, 0, 110 }, BLACK, 0);
+    DrawTextShadowed("XENOTERRA", titleX, Styles::MainMenuTitleY, 64, RAYWHITE);
 
-    std::string subtitle = std::string("Stranded on an alien planet, Version ") + Styles::GameVersion;
+    std::string subtitle = std::string("Stranded on an alien planet  -  Version ") + Styles::GameVersion;
     DrawText(subtitle.c_str(),
         screenWidth / 2 - MeasureText(subtitle.c_str(), Styles::MainMenuSubtitleSize) / 2,
-        Styles::MainMenuSubtitleY, Styles::MainMenuSubtitleSize, Styles::SubtitleColor);
+        Styles::MainMenuSubtitleY + 12, Styles::MainMenuSubtitleSize, Color{ 184, 200, 234, 255 });
 
     DrawMenuErrorToast(screenWidth);
 
@@ -84,6 +95,12 @@ MainMenuAction DrawMainMenu(int screenWidth, int screenHeight)
         (float)Styles::MainMenuBtnWidth,
         (float)Styles::MainMenuBtnHeight
     };
+    Rectangle multiplayerBtn = {
+        screenWidth / 2.0f - Styles::MainMenuBtnWidth / 2.0f,
+        (float)Styles::MainMenuMultiplayerY,
+        (float)Styles::MainMenuBtnWidth,
+        (float)Styles::MainMenuBtnHeight
+    };
     Rectangle quitBtn = {
         screenWidth / 2.0f - Styles::MainMenuBtnWidth / 2.0f,
         (float)Styles::MainMenuQuitY,
@@ -91,12 +108,13 @@ MainMenuAction DrawMainMenu(int screenWidth, int screenHeight)
         (float)Styles::MainMenuBtnHeight
     };
 
-    if (DrawUiButton(playBtn, "Play")) return MainMenuAction::Play;
-    if (DrawUiButton(accountBtn, "Account")) return MainMenuAction::Account;
-    if (DrawUiButton(quitBtn, "Quit")) return MainMenuAction::Quit;
+    if (DrawUiButton(playBtn, "Play", Color{ 96, 200, 140, 255 })) return MainMenuAction::Play;
+    if (DrawUiButton(multiplayerBtn, "Multiplayer", Color{ 108, 168, 245, 255 })) return MainMenuAction::Multiplayer;
+    if (DrawUiButton(accountBtn, "Account", Color{ 214, 224, 240, 255 })) return MainMenuAction::Account;
+    if (DrawUiButton(quitBtn, "Quit", Color{ 238, 168, 168, 255 })) return MainMenuAction::Quit;
 
-    DrawText("WASD = move   SPACE = jump   C = craft   M = map   ESC = pause",
-        screenWidth / 2 - MeasureText("WASD = move   SPACE = jump   C = craft   M = map   ESC = pause", 20) / 2,
+    DrawText("WASD = move   SPACE = jump   C = craft   M = map   T = chat   ESC = pause",
+        screenWidth / 2 - MeasureText("WASD = move   SPACE = jump   C = craft   M = map   T = chat   ESC = pause", 20) / 2,
         Styles::MainMenuHelpTextY, 20, Styles::HintTextColor);
 
     std::string ver = std::string("v") + Styles::GameVersion;
@@ -123,14 +141,8 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
     int createPanelX = leftX;
     int createPanelY = Styles::PanelStartY;
 
-    DrawRectangle(
-        createPanelX, createPanelY,
-        Styles::PanelWidth, Styles::PanelHeight,
-        Styles::PanelBg
-    );
-        DrawRectangleLinesEx(
-            Rectangle{ (float)createPanelX, (float)createPanelY, (float)Styles::PanelWidth, (float)Styles::PanelHeight },
-            Styles::PanelBorderWidth, Styles::PanelBorder);
+    DrawPanelBox(Rectangle{ (float)createPanelX, (float)createPanelY, (float)Styles::PanelWidth, (float)Styles::PanelHeight },
+        Styles::PanelBg, Styles::PanelBorder);
 
     DrawText("Create New World",
         createPanelX + Styles::PanelTitleYOffset, createPanelY + Styles::PanelTitleYOffset,
@@ -230,10 +242,8 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
     // ---- Right side: Load World panel ----
     int rightX = Styles::SelectionRightX;
 
-    DrawRectangle(rightX, Styles::PanelStartY, Styles::PanelWidth, Styles::PanelHeight, Styles::PanelBg);
-    DrawRectangleLinesEx(
-        Rectangle{ (float)rightX, (float)Styles::PanelStartY, (float)Styles::PanelWidth, (float)Styles::PanelHeight },
-        Styles::PanelBorderWidth, Styles::PanelBorder);
+    DrawPanelBox(Rectangle{ (float)rightX, (float)Styles::PanelStartY, (float)Styles::PanelWidth, (float)Styles::PanelHeight },
+        Styles::PanelBg, Styles::PanelBorder);
 
     DrawText("Load World",
         rightX + Styles::WorldListLeftPad, Styles::WorldListTitleY,
@@ -411,8 +421,7 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
         int optH = Styles::OptionsHeight;
 
         Rectangle optionsPanel = { (float)optX, (float)optY, (float)optW, (float)optH };
-        DrawRectangleRec(optionsPanel, Styles::PanelBg);
-        DrawRectangleLinesEx(optionsPanel, Styles::PanelBorderWidth, Styles::PanelBorder);
+        DrawPanelBox(optionsPanel, Styles::PanelBg, Styles::PanelBorder);
         DrawText("Options",
             optX + Styles::OptionsSidePad, optY + Styles::OptionsTitleOffset,
             Styles::OptionsTitleSize, Styles::TitleColor);

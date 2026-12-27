@@ -110,20 +110,19 @@ void DrawSelectedItemPanel(const Inventory& inventory, int screenWidth, int scre
         panelH
     };
 
-    DrawRectangleRec(panel, Color{ 240, 240, 255, 220 });
-    DrawRectangleLinesEx(panel, 2.0f, BLUE);
+    DrawPanelBox(panel, Color{ 22, 28, 48, 238 }, Color{ 110, 136, 194, 255 }, 0.1f, 2.0f);
 
-    DrawText("Selected Item:", (int)panel.x + 15, (int)panel.y + 10, 18, DARKGRAY);
+    DrawText("Selected item", (int)panel.x + 15, (int)panel.y + 10, 18, Color{ 170, 185, 215, 255 });
 
     char nameLine[64];
     if (selectedItemType != ItemType::Empty && selectedSlot.count > 1)
         snprintf(nameLine, sizeof(nameLine), "%s x%d", itemName, selectedSlot.count);
     else
         snprintf(nameLine, sizeof(nameLine), "%s", itemName);
-    DrawText(nameLine, (int)panel.x + 15, (int)panel.y + 34, 22, BLACK);
+    DrawText(nameLine, (int)panel.x + 15, (int)panel.y + 34, 22, RAYWHITE);
 
     DrawWrappedText(GetItemDescription(selectedItemType),
-        (int)panel.x + 15, (int)panel.y + 68, 16, (int)panelW - 30, DARKGRAY, 20);
+        (int)panel.x + 15, (int)panel.y + 68, 16, (int)panelW - 30, Color{ 196, 208, 232, 255 }, 20);
 }
 
 void DrawHeldItemText(const Inventory& inventory, int screenWidth, int screenHeight)

@@ -16,6 +16,8 @@ add_executable(XenoterraEngine
     src/systems/crafting.cpp
     src/systems/account.cpp
     src/systems/json.cpp
+    src/systems/net.cpp
+    src/systems/multiplayer.cpp
     src/systems/collision.cpp
     src/systems/movement.cpp
     src/systems/camera.cpp
@@ -28,9 +30,10 @@ add_executable(XenoterraEngine
     src/ui/map.cpp
     src/ui/crafting.cpp
     src/ui/account_panel.cpp
+    src/ui/multiplayer_ui.cpp
 )
 
-target_link_libraries(XenoterraEngine PRIVATE raylib winhttp)
+target_link_libraries(XenoterraEngine PRIVATE raylib winhttp ws2_32)
 
 # Copy the textures folder next to the executable so the game finds its
 # grass texture at runtime without needing the working directory to be set.

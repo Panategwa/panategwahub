@@ -45,8 +45,7 @@ void DrawCraftingOverlay(Game& game, int screenWidth, int screenHeight)
     };
 
     DrawRectangle(0, 0, screenWidth, screenHeight, Color{ 0, 0, 0, 120 });
-    DrawRectangleRec(panel, Color{ 22, 27, 40, 245 });
-    DrawRectangleLinesEx(panel, 3.0f, Color{ 110, 135, 190, 255 });
+    DrawPanelBox(panel, Color{ 20, 26, 46, 248 }, Color{ 110, 136, 194, 255 }, 0.04f, 3.0f);
 
     DrawText("Crafting", (int)panel.x + 28, (int)panel.y + 18, 36, RAYWHITE);
     const char* hint = "Press C to close";
@@ -62,8 +61,8 @@ void DrawCraftingOverlay(Game& game, int screenWidth, int screenHeight)
         bool canCraft = CanCraft(game.inventory, id);
 
         Rectangle row = { panel.x + 24, (float)y, (float)(panelW - 48), (float)rowH };
-        DrawRectangleRec(row, Color{ 34, 41, 60, 255 });
-        DrawRectangleLinesEx(row, 2.0f, Color{ 70, 85, 120, 255 });
+        DrawRectangleRounded(row, 0.16f, 8, Color{ 34, 42, 66, 255 });
+        DrawRectangleRoundedLinesEx(row, 0.16f, 8, 1.5f, Color{ 72, 90, 130, 255 });
 
         // Result icon
         Rectangle icon = { row.x + 18, row.y + 22, 60, 60 };

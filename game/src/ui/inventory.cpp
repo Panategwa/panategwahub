@@ -144,7 +144,7 @@ void UpdateInventoryInput(Inventory& inventory, int screenWidth, int screenHeigh
         }
     }
 
-    if (IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE))
+    if (IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE) && !inventory.isHolding)
     {
         inventory.storageOpen = !inventory.storageOpen;
     }
@@ -246,21 +246,21 @@ static void DrawItemIcon(float centerX, float centerY, const ItemStack& slot)
 
 static void DrawTransSlot(Rectangle rect, const ItemStack& slot, bool selected)
 {
-    Color fill = Color{ 225, 225, 225, 120 };
-    Color outline = selected ? BLUE : GRAY;
+    Color fill = Color{ 18, 24, 42, 190 };
+    Color outline = selected ? Color{ 130, 180, 255, 255 } : Color{ 90, 108, 152, 255 };
 
-    DrawRectangleRec(rect, fill);
-    DrawRectangleLinesEx(rect, selected ? 4.0f : 2.0f, outline);
+    DrawRectangleRounded(rect, 0.22f, 8, fill);
+    DrawRectangleRoundedLinesEx(rect, 0.22f, 8, selected ? 3.0f : 1.5f, outline);
 }
 
 static void DrawSlot(Rectangle rect, const ItemStack& slot, bool selected, bool hovered)
 {
     bool hasHighlight = selected || hovered;
-    Color fill = hasHighlight ? Color{ 240, 240, 255, 200 } : Color{ 225, 225, 225, 150 };
-    Color outline = hasHighlight ? BLUE : GRAY;
+    Color fill = hasHighlight ? Color{ 44, 64, 106, 220 } : Color{ 18, 24, 42, 190 };
+    Color outline = hasHighlight ? Color{ 130, 180, 255, 255 } : Color{ 90, 108, 152, 255 };
 
-    DrawRectangleRec(rect, fill);
-    DrawRectangleLinesEx(rect, hasHighlight ? 4.0f : 2.0f, outline);
+    DrawRectangleRounded(rect, 0.22f, 8, fill);
+    DrawRectangleRoundedLinesEx(rect, 0.22f, 8, hasHighlight ? 3.0f : 1.5f, outline);
 
     if (slot.type != ItemType::Empty)
     {
@@ -364,57 +364,52 @@ void DrawInventoryUI(const Inventory& inventory, int screenWidth, int screenHeig
             (float)slotSize
         };
 
-        // Skip drawing item that is being held
-        if (!inventory.isHolding || inventory.selectedSlot != i)
+        DrawItemIcon(slotRect.x + slotSize/2, slotRect.y + slotSize/2, inventory.slots[i]);
+    }
+
+    if (inventory.storageOpen)
+    {
+        int storageX = hotbarX;
+        int row1Y = hotbarY - slotSize - 20;
+        int row2Y = row1Y - slotSize - 10;
+
+        DrawText("Storage", screenWidth / 2 - MeasureText("Storage", 24) / 2, row2Y - 36, 24, Color{ 235, 240, 252, 255 });
+
+        // Storage row 2 (slots 3-5) - highlight selectedSlot if it's in this row
+        for (int i = 0; i < hotbarCount; i++)
         {
-            DrawItemIcon(slotRect.x + slotSize/2, slotRect.y + slotSize/2, inventory.slots[i]);
+            Rectangle slotRect = {
+                (float)(storageX + i * (slotSize + spacing)),
+                (float)row2Y,
+                (float)slotSize,
+                (float)slotSize
+            };
+
+            bool isHovered = (3 + i == hoveredSlot);
+            bool isSelected = (3 + i == inventory.selectedSlot);
+            DrawSlot(slotRect, inventory.slots[3 + i], isSelected, isHovered);
+        }
+
+        // Storage row 1 (slots 6-8) - highlight selectedSlot if it's in this row
+        for (int i = 0; i < hotbarCount; i++)
+        {
+            Rectangle slotRect = {
+                (float)(storageX + i * (slotSize + spacing)),
+                (float)row1Y,
+                (float)slotSize,
+                (float)slotSize
+            };
+
+            bool isHovered = (6 + i == hoveredSlot);
+            bool isSelected = (6 + i == inventory.selectedSlot);
+            DrawSlot(slotRect, inventory.slots[6 + i], isSelected, isHovered);
         }
     }
-    
-    // Draw held item at mouse position (full opacity, drawn AFTER slot items so it appears on top)
+
+    // Draw the held item last, at the mouse position, so it is always on top
+    // of every slot and panel.
     if (inventory.isHolding && inventory.heldItem.type != ItemType::Empty)
     {
         DrawItemIcon(mousePos.x, mousePos.y, inventory.heldItem);
-    }
-
-    if (!inventory.storageOpen)
-    {
-        return;
-    }
-
-    int storageX = hotbarX;
-    int row1Y = hotbarY - slotSize - 20;
-    int row2Y = row1Y - slotSize - 10;
-
-    DrawText("Storage", screenWidth / 2 - MeasureText("Storage", 24) / 2, row2Y - 34, 24, DARKGRAY);
-
-    // Storage row 2 (slots 3-5) - highlight selectedSlot if it's in this row
-    for (int i = 0; i < hotbarCount; i++)
-    {
-        Rectangle slotRect = {
-            (float)(storageX + i * (slotSize + spacing)),
-            (float)row2Y,
-            (float)slotSize,
-            (float)slotSize
-        };
-
-        bool isHovered = (3 + i == hoveredSlot);
-        bool isSelected = (3 + i == inventory.selectedSlot);
-        DrawSlot(slotRect, inventory.slots[3 + i], isSelected, isHovered);
-    }
-
-    // Storage row 1 (slots 6-8) - highlight selectedSlot if it's in this row
-    for (int i = 0; i < hotbarCount; i++)
-    {
-        Rectangle slotRect = {
-            (float)(storageX + i * (slotSize + spacing)),
-            (float)row1Y,
-            (float)slotSize,
-            (float)slotSize
-        };
-
-        bool isHovered = (6 + i == hoveredSlot);
-        bool isSelected = (6 + i == inventory.selectedSlot);
-        DrawSlot(slotRect, inventory.slots[6 + i], isSelected, isHovered);
     }
 }

@@ -1,19 +1,8 @@
 #include "inventory.h"
 
-// Maximum number of items that fit in one slot.
-static const int MAX_STACK = 64;
-
-static int FindEmptySlot(const Inventory& inventory)
+static bool IsSlotEmpty(const ItemStack& slot)
 {
-    for (int i = 0; i < Inventory::SLOT_COUNT; i++)
-    {
-        if (inventory.slots[i].type == ItemType::Empty || inventory.slots[i].count <= 0)
-        {
-            return i;
-        }
-    }
-
-    return -1;
+    return slot.type == ItemType::Empty || slot.count <= 0;
 }
 
 void InitInventory(Inventory& inventory)
@@ -34,52 +23,34 @@ void InitInventory(Inventory& inventory)
     inventory.selectedSlot = -1;
 }
 
-// Adds items to the first matching stack with room, then to empty slots.
+// Items do not stack: each item uses one empty slot. Adds nothing and
+// returns false when there are not enough empty slots for all items.
 bool TryAddItem(Inventory& inventory, ItemType type, int amount)
 {
     if (amount <= 0 || type == ItemType::Empty)
         return false;
 
-    bool addedAny = false;
-    while (amount > 0)
+    int emptyCount = 0;
+    for (int i = 0; i < Inventory::SLOT_COUNT; i++)
     {
-        int stackIndex = -1;
-        for (int i = 0; i < Inventory::SLOT_COUNT; i++)
-        {
-            if (inventory.slots[i].type == type &&
-                inventory.slots[i].count > 0 &&
-                inventory.slots[i].count < MAX_STACK)
-            {
-                stackIndex = i;
-                break;
-            }
-        }
+        if (IsSlotEmpty(inventory.slots[i]))
+            emptyCount++;
+    }
+    if (emptyCount < amount)
+        return false;
 
-        if (stackIndex >= 0)
+    int remaining = amount;
+    for (int i = 0; i < Inventory::SLOT_COUNT && remaining > 0; i++)
+    {
+        if (IsSlotEmpty(inventory.slots[i]))
         {
-            int room = MAX_STACK - inventory.slots[stackIndex].count;
-            int add = amount < room ? amount : room;
-            inventory.slots[stackIndex].count += add;
-            amount -= add;
-            addedAny = true;
-            continue;
+            inventory.slots[i].type = type;
+            inventory.slots[i].count = 1;
+            remaining--;
         }
-
-        int emptyIndex = FindEmptySlot(inventory);
-        if (emptyIndex >= 0)
-        {
-            int add = amount < MAX_STACK ? amount : MAX_STACK;
-            inventory.slots[emptyIndex].type = type;
-            inventory.slots[emptyIndex].count = add;
-            amount -= add;
-            addedAny = true;
-            continue;
-        }
-
-        break;
     }
 
-    return addedAny;
+    return true;
 }
 
 bool TryAddRock(Inventory& inventory, int amount)

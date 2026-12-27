@@ -1,6 +1,9 @@
 #include "raylib.h"
 #include "src/systems/game.h"
 #include "src/systems/terrain.h"
+#include "src/systems/multiplayer.h"
+#include "src/systems/account.h"
+#include "src/ui/multiplayer_ui.h"
 #include "src/ui/inventory.h"
 #include "src/ui/map.h"
 #include "src/ui/crafting.h"
@@ -71,6 +74,8 @@ static void ApplyMouseTransform(const Viewport& v)
 
 static void SaveCurrentWorld(Game& game)
 {
+    if (game.mpConnected && !game.hostingWorld)
+        return; // a joined world belongs to the host
     if (game.currentWorldName.empty())
         return;
     if (SaveWorld(game, game.currentWorldName))
@@ -115,20 +120,46 @@ int main()
 
         AccountAutoSync(game.account, GetFrameTime());
 
+        if (game.state == GameState::Playing || game.state == GameState::Multiplayer)
+        {
+            MultiplayerUpdate(game, GetFrameTime());
+        }
+
         if (game.state == GameState::Playing)
         {
-            if (IsKeyPressed(KEY_M) && !game.craftingOpen)
+            bool busyPanel = game.mapOpen || game.craftingOpen || game.mpPanelOpen || game.chatTyping;
+            if (IsKeyPressed(KEY_M) && !game.craftingOpen && !game.mpPanelOpen && !game.chatTyping)
             {
                 game.mapOpen = !game.mapOpen;
             }
-            if (IsKeyPressed(KEY_C) && !game.mapOpen && !game.inventory.storageOpen && !game.inventory.isHolding)
+            if (IsKeyPressed(KEY_C) && !game.mapOpen && !game.mpPanelOpen && !game.chatTyping && !game.inventory.storageOpen && !game.inventory.isHolding)
             {
                 game.craftingOpen = !game.craftingOpen;
+            }
+            if (IsKeyPressed(KEY_P) && !busyPanel && !game.inventory.storageOpen && !game.inventory.isHolding &&
+                (game.hostingWorld || game.mpConnected))
+            {
+                game.mpPanelOpen = true;
+            }
+            if (IsKeyPressed(KEY_T) && !busyPanel && !game.inventory.storageOpen && !game.inventory.isHolding &&
+                (game.hostingWorld || game.mpConnected))
+            {
+                game.chatTyping = true;
+                game.chatInput[0] = '\0';
             }
 
             if (EscapePressedOnce())
             {
-                if (game.craftingOpen)
+                if (game.chatTyping)
+                {
+                    game.chatTyping = false;
+                    game.chatInput[0] = '\0';
+                }
+                else if (game.mpPanelOpen)
+                {
+                    game.mpPanelOpen = false;
+                }
+                else if (game.craftingOpen)
                 {
                     game.craftingOpen = false;
                 }
@@ -143,12 +174,12 @@ int main()
             }
             else
             {
-                if (IsKeyPressed(KEY_F5))
+                if (IsKeyPressed(KEY_F5) && !game.chatTyping)
                 {
                     SaveCurrentWorld(game);
                 }
-                // While the map or the crafting panel is open the world is on hold.
-                if (!game.mapOpen && !game.craftingOpen)
+                // While an overlay is open the world is on hold.
+                if (!game.mapOpen && !game.craftingOpen && !game.mpPanelOpen && !game.chatTyping)
                 {
                     UpdateGameplay(game, screenWidth, screenHeight);
                 }
@@ -163,7 +194,7 @@ int main()
         }
 
         // Determine cursor visibility: inventory active OR game not in Playing state
-        bool cursorShouldBeVisible = game.inventory.storageOpen || game.inventory.isHolding || game.mapOpen || game.craftingOpen || game.accountOpen || (game.state != GameState::Playing);
+        bool cursorShouldBeVisible = game.inventory.storageOpen || game.inventory.isHolding || game.mapOpen || game.craftingOpen || game.accountOpen || game.mpPanelOpen || game.chatTyping || (game.state != GameState::Playing);
 
         if (cursorShouldBeVisible && game.cursorHidden)
         {
@@ -195,6 +226,10 @@ int main()
             {
                 game.accountOpen = true;
             }
+            else if (action == MainMenuAction::Multiplayer)
+            {
+                game.state = GameState::Multiplayer;
+            }
             else if (action == MainMenuAction::Play)
             {
                 game.state = GameState::WorldSelection;
@@ -203,6 +238,10 @@ int main()
             {
                 game.running = false;
             }
+        }
+        else if (game.state == GameState::Multiplayer)
+        {
+            DrawMultiplayerScreen(game, screenWidth, screenHeight);
         }
         else if (game.state == GameState::WorldSelection)
         {
@@ -286,6 +325,16 @@ int main()
         {
             DrawGameScene(game, screenWidth, screenHeight);
 
+            if (game.state == GameState::Playing)
+            {
+                DrawChatOverlay(game, screenWidth, screenHeight);
+            }
+
+            if (game.mpPanelOpen && game.state == GameState::Playing)
+            {
+                DrawMpPanel(game, screenWidth, screenHeight);
+            }
+
             if (game.mapOpen && game.state == GameState::Playing)
             {
                 DrawMapOverlay(game, screenWidth, screenHeight);
@@ -306,11 +355,12 @@ int main()
                 }
                 else if (action == PauseMenuAction::ExitToMenu)
                 {
-                    // Save world before exiting
-                    if (!game.currentWorldName.empty())
+                    // Save world before exiting (host saves its own world; a joined world is not saved here)
+                    if (!game.currentWorldName.empty() && (!game.mpConnected || game.hostingWorld))
                     {
                         SaveWorld(game, game.currentWorldName);
                     }
+                    MultiplayerLeave(game);
                     ResetWorld(game);
                     game.state = GameState::MainMenu;
                     selectedWorldIndex = -1;
@@ -319,10 +369,16 @@ int main()
                 {
                     game.friendsAllowed = !game.friendsAllowed;
                 }
+                else if (action == PauseMenuAction::OpenMpPanel)
+                {
+                    game.mpPanelOpen = true;
+                    game.state = GameState::Playing;
+                }
                 else if (action == PauseMenuAction::Quit)
                 {
                     // Save before quitting so progress is not lost.
                     SaveCurrentWorld(game);
+                    MultiplayerLeave(game);
                     game.running = false;
                 }
             }
@@ -354,10 +410,12 @@ int main()
 
     // Closing the window (or any quit path) while in a world must save it.
     if (!game.currentWorldName.empty() &&
+        (!game.mpConnected || game.hostingWorld) &&
         (game.state == GameState::Playing || game.state == GameState::Paused))
     {
         SaveWorld(game, game.currentWorldName);
     }
+    MultiplayerLeave(game);
 
     AccountShutdown(game.account);
     Terrain::Unload();

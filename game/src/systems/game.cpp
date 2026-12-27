@@ -1,6 +1,7 @@
 #include "game.h"
 #include "inventory.h"
 #include "crafting.h"
+#include "multiplayer.h"
 #include "../ui/inventory.h"
 #include "../ui/selected_item.h"
 #include "../ui/stamina.h"
@@ -43,6 +44,7 @@ static const Color PLANT_LEAF_OUTLINE = DARKGREEN;
 static const float PLAYER_MODEL_WIDTH = 0.3f;
 static const float PLAYER_MODEL_HEIGHT = 1.8f;
 static const float PLAYER_MODEL_DEPTH = 0.3f;
+static std::string FmtCoord(float value);
 
 // Boulders are large static world obstacles (bigger rocks, not pickable)
 static const float BOULDER_HALF = 1.2f;
@@ -163,6 +165,50 @@ static void RevealExplored(Game& game, float worldX, float worldZ, float radius)
     }
 }
 
+static void GenerateTrees(Game& game)
+{
+    unsigned int state = 20261227u;
+    auto next = [&state]() { state = state * 1664525u + 1013904223u; return state; };
+    int placed = 0;
+    for (int attempt = 0; attempt < 800 && placed < 80; attempt++)
+    {
+        float x = ((float)(next() % 20001) / 20000.0f * 2.0f - 1.0f) * (Terrain::Limit - 8.0f);
+        float z = ((float)(next() % 20001) / 20000.0f * 2.0f - 1.0f) * (Terrain::Limit - 8.0f);
+        if (std::fabs(x) < 7.0f && std::fabs(z - 40.0f) < 7.0f)
+            continue; // keep the spawn point clear
+        float ground = Terrain::Height(x, z);
+        if (ground < Terrain::WaterLevel + 0.8f)
+            continue;
+        bool blocked = false;
+        for (const auto& box : game.boulders)
+        {
+            float dx = box.center.x - x, dz = box.center.z - z;
+            if (dx * dx + dz * dz < 16.0f) { blocked = true; break; }
+        }
+        if (!blocked)
+        {
+            auto nearItem = [&](const std::vector<Item>& items) {
+                for (const auto& item : items)
+                {
+                    float dx = item.position.x - x, dz = item.position.z - z;
+                    if (dx * dx + dz * dz < 6.25f) return true;
+                }
+                return false;
+            };
+            if (nearItem(game.rocks) || nearItem(game.sticks) || nearItem(game.plants))
+                blocked = true;
+        }
+        if (blocked)
+            continue;
+        BoxCollider tree;
+        tree.center = { x, ground + 1.3f, z };
+        tree.halfSize = { 0.35f, 1.3f, 0.35f };
+        tree.tree = true;
+        game.boulders.push_back(tree);
+        placed++;
+    }
+}
+
 void ResetWorld(Game& game)
 {
     ResetPlayer(game.player);
@@ -172,6 +218,10 @@ void ResetWorld(Game& game)
     game.saveToastTimer = 0.0f;
     game.mapOpen = false;
     game.craftingOpen = false;
+    game.removedTrees.clear();
+    game.mpWhitelist.clear();
+    game.mpBanned.clear();
+    game.mpWhitelistOnly = false;
     game.campfires.clear();
     game.message.clear();
     game.messageTimer = 0.0f;
@@ -205,6 +255,7 @@ void ResetWorld(Game& game)
     game.rocks = MakeRocks();
     game.sticks = MakeSticks();
     game.plants = MakePlants();
+    GenerateTrees(game);
 }
 
 void InitGame(Game& game)
@@ -343,17 +394,29 @@ static void TryPickupItem(Game& game)
     if (hit.type == ItemTypeKind::Rock)
     {
         if (TryAddRock(game.inventory, 1))
+        {
+            Vector3 pos = game.rocks[hit.index].position;
             game.rocks.erase(game.rocks.begin() + hit.index);
+            MultiplayerLocalEvent(game, "PICK|1|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
+        }
     }
     else if (hit.type == ItemTypeKind::Stick)
     {
         if (TryAddStick(game.inventory, 1))
+        {
+            Vector3 pos = game.sticks[hit.index].position;
             game.sticks.erase(game.sticks.begin() + hit.index);
+            MultiplayerLocalEvent(game, "PICK|2|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
+        }
     }
     else if (hit.type == ItemTypeKind::Plant)
     {
         if (TryAddPlant(game.inventory, 1))
+        {
+            Vector3 pos = game.plants[hit.index].position;
             game.plants.erase(game.plants.begin() + hit.index);
+            MultiplayerLocalEvent(game, "PICK|3|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
+        }
     }
 }
 
@@ -390,7 +453,14 @@ static Vector3 GetDropSpawnPosition(const Game& game, ItemType dropType)
 }
 
 // Places a campfire on the ground under the crosshair target.
-static bool PlaceCampfire(Game& game)
+static std::string FmtCoord(float value)
+{
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.4f", value);
+    return buf;
+}
+
+static bool PlaceCampfire(Game& game, Vector3* outPos = nullptr)
 {
     Vector3 target = GetDropSpawnPosition(game, ItemType::Campfire);
     if (std::fabs(target.x) > Terrain::Limit || std::fabs(target.z) > Terrain::Limit)
@@ -421,12 +491,13 @@ static bool PlaceCampfire(Game& game)
     fire.mass = 1.0f;
     fire.onGround = true;
     game.campfires.push_back(fire);
+    if (outPos) *outPos = pos;
     ShowGameMessage(game, "Campfire placed");
     return true;
 }
 
 // Places a 1x1x1 stone block on a 1-unit grid so stacked blocks line up.
-static bool PlaceBlock(Game& game)
+static bool PlaceBlock(Game& game, Vector3* outPos = nullptr)
 {
     Vector3 target = GetDropSpawnPosition(game, ItemType::Block);
     if (std::fabs(target.x) > Terrain::Limit - 1.0f || std::fabs(target.z) > Terrain::Limit - 1.0f)
@@ -474,6 +545,7 @@ static bool PlaceBlock(Game& game)
     block.halfSize = half;
     block.placed = true;
     game.boulders.push_back(block);
+    if (outPos) *outPos = cell;
     ShowGameMessage(game, "Stone block placed");
     return true;
 }
@@ -532,14 +604,22 @@ void TryDropSelectedItem(Game& game)
 
     if (type == ItemType::Campfire)
     {
-        if (PlaceCampfire(game))
+        Vector3 pos{};
+        if (PlaceCampfire(game, &pos))
+        {
             ConsumeOne();
+            MultiplayerLocalEvent(game, "PLACE|4|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
+        }
         return;
     }
     if (type == ItemType::Block)
     {
-        if (PlaceBlock(game))
+        Vector3 pos{};
+        if (PlaceBlock(game, &pos))
+        {
             ConsumeOne();
+            MultiplayerLocalEvent(game, "PLACE|6|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
+        }
         return;
     }
 
@@ -587,14 +667,17 @@ void TryDropSelectedItem(Game& game)
     item.mass = (type == ItemType::Rock) ? 2.0f : (type == ItemType::Plant ? 1.0f : 0.5f);
     item.onGround = false;
 
-    if (type == ItemType::Rock)
-        game.rocks.push_back(item);
-    else if (type == ItemType::Stick)
-        game.sticks.push_back(item);
-    else if (type == ItemType::Plant)
-        game.plants.push_back(item);
+    int kind = 0;
+    if (type == ItemType::Rock) { game.rocks.push_back(item); kind = 1; }
+    else if (type == ItemType::Stick) { game.sticks.push_back(item); kind = 2; }
+    else if (type == ItemType::Plant) { game.plants.push_back(item); kind = 3; }
 
     ConsumeOne();
+    if (kind != 0)
+    {
+        MultiplayerLocalEvent(game, "DROP|" + std::to_string(kind) + "|" + FmtCoord(spawn.x) + "|" +
+            FmtCoord(spawn.y) + "|" + FmtCoord(spawn.z));
+    }
 }
 
 static void UpdateItemPhysics(Item& item, const std::vector<BoxCollider>& boxes, std::vector<Item>& allRocks, std::vector<Item>& allSticks, std::vector<Item>& allPlants, float dt)
@@ -744,10 +827,21 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
             ItemHit hit = RaycastItem(game);
             if (hit.hit && hit.type == ItemTypeKind::Boulder)
             {
-                if (TryAddRock(game.inventory, 2))
+                BoxCollider target = game.boulders[hit.index];
+                bool isTree = target.tree;
+                if (isTree ? TryAddStick(game.inventory, 2) : TryAddRock(game.inventory, 2))
                 {
                     game.boulders.erase(game.boulders.begin() + hit.index);
-                    ShowGameMessage(game, "Boulder broken: +2 Rocks");
+                    if (isTree)
+                    {
+                        game.removedTrees.push_back(target.center);
+                        ShowGameMessage(game, "Tree chopped: +2 Sticks");
+                    }
+                    else
+                    {
+                        ShowGameMessage(game, "Boulder broken: +2 Rocks");
+                    }
+                    MultiplayerLocalEvent(game, "BREAK|" + FmtCoord(target.center.x) + "|" + FmtCoord(target.center.y) + "|" + FmtCoord(target.center.z));
                 }
                 else
                 {
@@ -822,14 +916,45 @@ static void DrawCampfire(const Item& fire)
     EndBlendMode();
 }
 
+static void DrawTree(const BoxCollider& tree)
+{
+    float baseY = tree.center.y - tree.halfSize.y;
+    float x = tree.center.x;
+    float z = tree.center.z;
+    DrawCube({ x, baseY + 1.6f, z }, 0.5f, 3.2f, 0.5f, Color{ 112, 76, 46, 255 });
+    DrawCubeWires({ x, baseY + 1.6f, z }, 0.5f, 3.2f, 0.5f, Color{ 70, 46, 26, 255 });
+    DrawCube({ x, baseY + 3.9f, z }, 2.4f, 1.7f, 2.4f, Color{ 42, 122, 56, 255 });
+    DrawCubeWires({ x, baseY + 3.9f, z }, 2.4f, 1.7f, 2.4f, Color{ 24, 82, 38, 255 });
+    DrawCube({ x, baseY + 4.9f, z }, 1.5f, 1.1f, 1.5f, Color{ 56, 148, 68, 255 });
+}
+
 static void DrawWorld(const Game& game)
 {
+    (void)0;
     for (const auto& box : game.boulders)
     {
+        if (box.tree)
+        {
+            DrawTree(box);
+            continue;
+        }
         Color fill = box.placed ? Color{ 150, 150, 155, 255 } : Styles::BoulderColor;
         Color outline = box.placed ? Color{ 85, 85, 92, 255 } : Styles::BoulderOutline;
         DrawCube(box.center, box.halfSize.x * 2.0f, box.halfSize.y * 2.0f, box.halfSize.z * 2.0f, fill);
         DrawCubeWires(box.center, box.halfSize.x * 2.0f, box.halfSize.y * 2.0f, box.halfSize.z * 2.0f, outline);
+    }
+
+    // Other players in a shared world.
+    for (const auto& remote : game.remotePlayers)
+    {
+        unsigned int h = 2166136261u;
+        for (unsigned char c : remote.uid) h = (h ^ c) * 16777619u;
+        Color body = Color{ (unsigned char)(80 + (h & 127)), (unsigned char)(90 + ((h >> 8) & 127)), (unsigned char)(110 + ((h >> 16) & 127)), 255 };
+        Vector3 p = remote.position;
+        DrawCube({ p.x, p.y, p.z }, 0.5f, 0.9f, 0.4f, body);
+        DrawCubeWires({ p.x, p.y, p.z }, 0.5f, 0.9f, 0.4f, RAYWHITE);
+        DrawCube({ p.x, p.y + 0.68f, p.z }, 0.46f, 0.46f, 0.46f, Color{ 238, 205, 175, 255 });
+        DrawCube({ p.x, p.y - 0.66f, p.z }, 0.42f, 0.55f, 0.36f, Color{ 50, 60, 92, 255 });
     }
 
     for (const auto& fire : game.campfires)
@@ -905,7 +1030,8 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
         if (hit.type == ItemTypeKind::Rock) itemName = "Rock";
         else if (hit.type == ItemTypeKind::Stick) itemName = "Stick";
         else if (hit.type == ItemTypeKind::Plant) itemName = "Plant";
-        else if (hit.type == ItemTypeKind::Boulder) itemName = "Boulder";
+        else if (hit.type == ItemTypeKind::Boulder)
+            itemName = (hit.index >= 0 && hit.index < (int)game.boulders.size() && game.boulders[hit.index].tree) ? "Tree" : "Boulder";
 
         int textWidth = MeasureText(itemName, 20);
         int nameX = screenWidth / 2 - textWidth / 2;
@@ -1044,22 +1170,9 @@ std::vector<WorldData> GetWorldList()
     return worlds;
 }
 
-bool SaveWorld(const Game& game, const std::string& worldName)
+static std::string BuildWorldText(const Game& game)
 {
-    if (!IsValidWorldName(worldName))
-        return false;
-
-    ImportLegacyWorlds();
-    std::string worldsPath = GetWorldsPath();
-    if (!fs::exists(worldsPath))
-    {
-        fs::create_directory(worldsPath);
-    }
-
-    std::string filepath = GetWorldFilePath(worldName);
-    std::ofstream file(filepath);
-    if (!file.is_open())
-        return false;
+    std::ostringstream file;
 
     // Write player position
     file << "player " << game.player.position.x << " " << game.player.position.y << " " << game.player.position.z << "\n";
@@ -1127,19 +1240,59 @@ bool SaveWorld(const Game& game, const std::string& worldName)
             file << "  block " << box.center.x << " " << box.center.y << " " << box.center.z << "\n";
     }
 
-    file.close();
-    return true;
+    // Trees chopped by the player
+    file << "removedTrees " << game.removedTrees.size() << "\n";
+    for (const auto& pos : game.removedTrees)
+        file << "  tree " << pos.x << " " << pos.y << " " << pos.z << "\n";
+
+    // Multiplayer access rules
+    file << "mpWhitelistOnly " << (game.mpWhitelistOnly ? 1 : 0) << "\n";
+    file << "mpWhitelist " << game.mpWhitelist.size() << "\n";
+    for (const auto& id : game.mpWhitelist)
+        file << "  wl " << id << "\n";
+    file << "mpBanned " << game.mpBanned.size() << "\n";
+    for (const auto& id : game.mpBanned)
+        file << "  ban " << id << "\n";
+
+    return file.str();
+}
+
+std::string SaveWorldToText(const Game& game)
+{
+    return BuildWorldText(game);
+}
+
+bool SaveWorld(const Game& game, const std::string& worldName)
+{
+    if (!IsValidWorldName(worldName))
+        return false;
+    ImportLegacyWorlds();
+    std::string worldsPath = GetWorldsPath();
+    if (!fs::exists(worldsPath))
+        fs::create_directory(worldsPath);
+    std::ofstream out(GetWorldFilePath(worldName));
+    if (!out.is_open())
+        return false;
+    out << BuildWorldText(game);
+    out.close();
+    return !out.fail();
 }
 
 bool LoadWorld(Game& game, const std::string& worldName)
 {
     if (!IsValidWorldName(worldName))
         return false;
-    std::string filepath = GetWorldFilePath(worldName);
-    std::ifstream file(filepath);
-    if (!file.is_open())
+    std::ifstream in(GetWorldFilePath(worldName), std::ios::binary);
+    if (!in.is_open())
         return false;
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    return LoadWorldFromText(game, buffer.str(), worldName);
+}
 
+bool LoadWorldFromText(Game& game, const std::string& text, const std::string& worldName)
+{
+    std::istringstream file(text);
     ResetWorld(game);
 
     // Clear default items to prevent duplication.
@@ -1302,6 +1455,47 @@ bool LoadWorld(Game& game, const std::string& worldName)
                 game.boulders.push_back(block);
             }
         }
+        else if (type == "removedTrees")
+        {
+            int count = 0;
+            if (!(iss >> count) || count < 0) count = 0;
+            if (count > 1000) count = 1000;
+            for (int i = 0; i < count; i++)
+            {
+                if (!std::getline(file, line)) break;
+                std::istringstream treeIss(line);
+                std::string treeType;
+                float x, y, z;
+                if (!(treeIss >> treeType >> x >> y >> z)) continue;
+                if (treeType != "tree") continue;
+                if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
+                game.removedTrees.push_back({ x, y, z });
+            }
+        }
+        else if (type == "mpWhitelistOnly")
+        {
+            int value = 0;
+            iss >> value;
+            game.mpWhitelistOnly = (value != 0);
+        }
+        else if (type == "mpWhitelist" || type == "mpBanned")
+        {
+            bool whitelist = (type == "mpWhitelist");
+            int count = 0;
+            if (!(iss >> count) || count < 0) count = 0;
+            if (count > 500) count = 500;
+            std::vector<std::string>& target = whitelist ? game.mpWhitelist : game.mpBanned;
+            target.clear();
+            for (int i = 0; i < count; i++)
+            {
+                if (!std::getline(file, line)) break;
+                std::istringstream idIss(line);
+                std::string tag, id;
+                if (!(idIss >> tag >> id)) continue;
+                if (tag != (whitelist ? "wl" : "ban") || id.empty()) continue;
+                target.push_back(id);
+            }
+        }
         else if (type == "explored")
         {
             int total = 0;
@@ -1318,7 +1512,45 @@ bool LoadWorld(Game& game, const std::string& worldName)
         }
     }
 
-    file.close();
+    // Remove tree trunks that were chopped in this world.
+    for (const Vector3& removed : game.removedTrees)
+    {
+        for (size_t i = 0; i < game.boulders.size(); i++)
+        {
+            const BoxCollider& box = game.boulders[i];
+            if (box.tree && std::fabs(box.center.x - removed.x) < 0.05f && std::fabs(box.center.z - removed.z) < 0.05f)
+            {
+                game.boulders.erase(game.boulders.begin() + i);
+                break;
+            }
+        }
+    }
+
+    // Older saves can have several items in one slot. Items do not stack any
+    // more, so move the extras into empty slots and keep one item per slot.
+    for (int i = 0; i < Inventory::SLOT_COUNT; i++)
+    {
+        ItemStack& slot = game.inventory.slots[i];
+        if (slot.type == ItemType::Empty || slot.count <= 0)
+        {
+            slot.type = ItemType::Empty;
+            slot.count = 0;
+            continue;
+        }
+        int extra = slot.count - 1;
+        slot.count = 1;
+        for (int j = 0; j < Inventory::SLOT_COUNT && extra > 0; j++)
+        {
+            ItemStack& target = game.inventory.slots[j];
+            if (target.type == ItemType::Empty || target.count <= 0)
+            {
+                target.type = slot.type;
+                target.count = 1;
+                extra--;
+            }
+        }
+    }
+
     game.currentWorldName = worldName;
     return true;
 }

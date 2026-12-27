@@ -13,7 +13,7 @@ namespace Styles
     inline const int ScreenHeight = 1080;
 
     // ---- Version ----
-    inline const char* GameVersion = "18";
+    inline const char* GameVersion = "19";
 
     // ---- Background ----
     inline const Color AppBg       = Color{ 245, 245, 250, 255 };
@@ -30,12 +30,13 @@ namespace Styles
     inline const int MainMenuTitleSize     = 52;
     inline const int MainMenuSubtitleY     = 190;
     inline const int MainMenuSubtitleSize  = 24;
-    inline const int MainMenuPlayY         = 280;
-    inline const int MainMenuAccountY      = 350;
-    inline const int MainMenuQuitY         = 420;
-    inline const int MainMenuBtnWidth      = 280;
+    inline const int MainMenuPlayY         = 270;
+    inline const int MainMenuAccountY      = 342;
+    inline const int MainMenuMultiplayerY  = 414;
+    inline const int MainMenuQuitY         = 486;
+    inline const int MainMenuBtnWidth      = 300;
     inline const int MainMenuBtnHeight     = 60;
-    inline const int MainMenuHelpTextY     = 530;
+    inline const int MainMenuHelpTextY     = 590;
 
     // ---- World selection layout ----
     inline const int  SelectionLeftX       = ScreenWidth / 2 - 420;
@@ -90,7 +91,7 @@ namespace Styles
     inline const int  BackBtnHeight = 40;
 
     // ---- Button: Default ----
-    inline const Color  ButtonDefaultBg    = Color{ 210, 210, 210, 255 };
+    inline const Color  ButtonDefaultBg    = Color{ 214, 224, 240, 255 };
     inline const float  ButtonBorderWidth  = 3.0f;
     inline const float  ButtonFontSize     = 28;
     inline const Color  ButtonTextColor    = BLACK;
@@ -142,15 +143,15 @@ namespace Styles
     inline const Color  GroundColor      = GREEN;
 
     // ---- Text styles ----
-    inline const Color  TitleColor        = DARKBLUE;
-    inline const Color  SubtitleColor     = DARKGRAY;
+    inline const Color  TitleColor        = Color{ 244, 247, 255, 255 };
+    inline const Color  SubtitleColor     = Color{ 244, 247, 255, 255 };
     inline const int    SubtitleFontSize  = 24;
     inline const Color  BodyTextColor     = BLACK;
-    inline const Color  HintTextColor     = GRAY;
+    inline const Color  HintTextColor     = Color{ 176, 190, 218, 255 };
 
     // ---- Panels & inputs ----
-    inline const Color  PanelBg           = Color{ 240, 240, 240, 255 };
-    inline const Color  PanelBorder       = DARKGRAY;
+    inline const Color  PanelBg           = Color{ 26, 32, 54, 240 };
+    inline const Color  PanelBorder       = Color{ 100, 124, 178, 255 };
     inline const float  PanelBorderWidth  = 2.0f;
     inline const Color  SelectedItemPanelBg    = Color{ 240, 240, 255, 220 };
     inline const Color  SelectedItemPanelBorder = BLUE;
