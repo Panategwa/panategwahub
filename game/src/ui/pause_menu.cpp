@@ -9,51 +9,55 @@ PauseMenuAction DrawPauseMenu(int screenWidth, int screenHeight)
 
     // Centered menu panel
     const int panelW = 460;
-    const int panelH = 520; // tall enough to enclose the Quit button
+    const int panelH = 670;
     Rectangle panel = {
         screenWidth / 2.0f - panelW / 2.0f,
-        190.0f,
+        140.0f,
         (float)panelW,
         (float)panelH
     };
     DrawPanelBox(panel, Color{ 22, 28, 48, 242 }, Color{ 110, 135, 195, 255 }, 0.06f, 3.0f);
 
     int pauseX = screenWidth / 2 - MeasureText("PAUSED", 52) / 2;
-    DrawTextShadowed("PAUSED", pauseX, 222, 52, RAYWHITE);
+    DrawTextShadowed("PAUSED", pauseX, 168, 52, RAYWHITE);
 
-    Rectangle resumeBtn = { screenWidth / 2.0f - 160.0f, 300.0f, 320.0f, 58.0f };
-    Rectangle menuBtn = { screenWidth / 2.0f - 160.0f, 374.0f, 320.0f, 58.0f };
-    Rectangle friendsBtn = { screenWidth / 2.0f - 160.0f, 448.0f, 320.0f, 58.0f };
-    Rectangle mpBtn = { screenWidth / 2.0f - 160.0f, 522.0f, 320.0f, 58.0f };
-    Rectangle quitBtn = { screenWidth / 2.0f - 160.0f, 596.0f, 320.0f, 58.0f };
+    bool multiplayer = currentGame && (currentGame->hostingWorld || currentGame->mpConnected || currentGame->remotePlayers.size() > 0);
 
-    bool multiplayer = currentGame && (currentGame->hostingWorld || currentGame->mpConnected);
+    float btnX = screenWidth / 2.0f - 160.0f;
+    float btnY = 244.0f;
+    const float btnH = 56.0f;
+    const float step = 66.0f;
 
-    if (DrawUiButton(resumeBtn, "Resume", Color{ 96, 200, 140, 255 }))
+    if (DrawUiButton(Rectangle{ btnX, btnY, 320.0f, btnH }, "Resume", Color{ 96, 200, 140, 255 }))
         return PauseMenuAction::Resume;
+    btnY += step;
 
-    if (DrawUiButton(menuBtn, "Exit to Menu"))
-        return PauseMenuAction::ExitToMenu;
-
-    // Friends toggle button
-    if (DrawUiButton(friendsBtn, currentGame->friendsAllowed ? "Friends allowed: ON" : "Friends allowed: OFF",
-        currentGame->friendsAllowed ? Styles::ButtonFriendsToggleBg : Styles::ButtonDefaultBg))
-    {
-        return PauseMenuAction::ToggleFriends;
-    }
+    if (DrawUiButton(Rectangle{ btnX, btnY, 320.0f, btnH }, "Settings", Color{ 214, 224, 240, 255 }))
+        return PauseMenuAction::OpenSettings;
+    btnY += step;
 
     if (multiplayer)
     {
-        if (DrawUiButton(mpBtn, currentGame->hostingWorld ? "Players & Access" : "Players",
+        if (DrawUiButton(Rectangle{ btnX, btnY, 320.0f, btnH }, currentGame->hostingWorld ? "Players & Access" : "Players",
             Color{ 108, 168, 245, 255 }))
         {
             return PauseMenuAction::OpenMpPanel;
         }
+        btnY += step;
     }
 
-    Rectangle quitRect = multiplayer ? Rectangle{ quitBtn.x, quitBtn.y, quitBtn.width, quitBtn.height }
-                                     : Rectangle{ mpBtn.x, mpBtn.y, mpBtn.width, mpBtn.height };
-    if (DrawUiButton(quitRect, "Quit Game", Color{ 238, 168, 168, 255 }))
+    if (DrawUiButton(Rectangle{ btnX, btnY, 320.0f, btnH }, currentGame->friendsAllowed ? "Friends allowed: ON" : "Friends allowed: OFF",
+        currentGame->friendsAllowed ? Styles::ButtonFriendsToggleBg : Styles::ButtonDefaultBg))
+    {
+        return PauseMenuAction::ToggleFriends;
+    }
+    btnY += step;
+
+    if (DrawUiButton(Rectangle{ btnX, btnY, 320.0f, btnH }, "Exit to Menu"))
+        return PauseMenuAction::ExitToMenu;
+    btnY += step;
+
+    if (DrawUiButton(Rectangle{ btnX, btnY, 320.0f, btnH }, "Quit Game", Color{ 238, 168, 168, 255 }))
         return PauseMenuAction::Quit;
 
     return PauseMenuAction::None;

@@ -101,6 +101,12 @@ MainMenuAction DrawMainMenu(int screenWidth, int screenHeight)
         (float)Styles::MainMenuBtnWidth,
         (float)Styles::MainMenuBtnHeight
     };
+    Rectangle settingsBtn = {
+        screenWidth / 2.0f - Styles::MainMenuBtnWidth / 2.0f,
+        (float)Styles::MainMenuSettingsY,
+        (float)Styles::MainMenuBtnWidth,
+        (float)Styles::MainMenuBtnHeight
+    };
     Rectangle quitBtn = {
         screenWidth / 2.0f - Styles::MainMenuBtnWidth / 2.0f,
         (float)Styles::MainMenuQuitY,
@@ -111,10 +117,11 @@ MainMenuAction DrawMainMenu(int screenWidth, int screenHeight)
     if (DrawUiButton(playBtn, "Play", Color{ 96, 200, 140, 255 })) return MainMenuAction::Play;
     if (DrawUiButton(multiplayerBtn, "Multiplayer", Color{ 108, 168, 245, 255 })) return MainMenuAction::Multiplayer;
     if (DrawUiButton(accountBtn, "Account", Color{ 214, 224, 240, 255 })) return MainMenuAction::Account;
+    if (DrawUiButton(settingsBtn, "Settings", Color{ 214, 224, 240, 255 })) return MainMenuAction::Settings;
     if (DrawUiButton(quitBtn, "Quit", Color{ 238, 168, 168, 255 })) return MainMenuAction::Quit;
 
-    DrawText("WASD = move   SPACE = jump   C = craft   M = map   T = chat   ESC = pause",
-        screenWidth / 2 - MeasureText("WASD = move   SPACE = jump   C = craft   M = map   T = chat   ESC = pause", 20) / 2,
+    DrawText("WASD = move   SPACE = jump   C = craft   M = map   B = build preview   ESC = pause",
+        screenWidth / 2 - MeasureText("WASD = move   SPACE = jump   C = craft   M = map   B = build preview   ESC = pause", 20) / 2,
         Styles::MainMenuHelpTextY, 20, Styles::HintTextColor);
 
     std::string ver = std::string("v") + Styles::GameVersion;
@@ -213,9 +220,9 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
         (int)nameInputBox.x + Styles::CreateInputLeftPad,
         (int)nameInputBox.y + Styles::CreateInputHeight + Styles::CharCountExtraBottomPad, 16, Styles::HintTextColor);
 
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+    if (PointerPressed())
     {
-        Vector2 mp = GetMousePosition();
+        Vector2 mp = PointerPos();
         isTyping = CheckCollisionPointRec(mp, nameInputBox);
     }
 
@@ -362,9 +369,9 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
                 else keyRepeatTimer = 0;
             }
 
-            if (!renameInputActive && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+            if (!renameInputActive && PointerPressed())
             {
-                Vector2 mp = GetMousePosition();
+                Vector2 mp = PointerPos();
                 if (CheckCollisionPointRec(mp, worldBtn))
                 {
                     renameInputActive = true;
@@ -374,9 +381,9 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
                 }
             }
 
-            if (renameInputActive && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+            if (renameInputActive && PointerPressed())
             {
-                Vector2 mp = GetMousePosition();
+                Vector2 mp = PointerPos();
                 if (!CheckCollisionPointRec(mp, renameBox))
                 {
                     if (renamingWorldIndex >= 0 && renamingWorldIndex < (int)worlds.size())
@@ -474,9 +481,9 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
             deleteConfirmIndex = optionsWorldIndex;
         }
 
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+        if (PointerPressed())
         {
-            Vector2 mp = GetMousePosition();
+            Vector2 mp = PointerPos();
             if (!CheckCollisionPointRec(mp, optionsPanel) &&
                 !CheckCollisionPointRec(mp, friendsBtn) &&
                 !CheckCollisionPointRec(mp, renameBtn) &&

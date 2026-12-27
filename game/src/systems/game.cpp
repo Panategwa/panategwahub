@@ -2,6 +2,9 @@
 #include "inventory.h"
 #include "crafting.h"
 #include "multiplayer.h"
+#include "audio.h"
+#include "input.h"
+#include "settings.h"
 #include "../ui/inventory.h"
 #include "../ui/selected_item.h"
 #include "../ui/stamina.h"
@@ -222,6 +225,8 @@ void ResetWorld(Game& game)
     game.mpWhitelist.clear();
     game.mpBanned.clear();
     game.mpWhitelistOnly = false;
+    game.mpKeepOpen = true;
+    game.mpPublic = true;
     game.campfires.clear();
     game.message.clear();
     game.messageTimer = 0.0f;
@@ -384,12 +389,33 @@ static ItemHit RaycastItem(const Game& game)
 
 static void TryPickupItem(Game& game)
 {
-    if (!IsKeyPressed(KEY_E))
+    if (!ActionPressed(GameAction::Interact))
         return;
 
     ItemHit hit = RaycastItem(game);
     if (!hit.hit)
         return;
+
+    // In a joined world the host owns the items. Ask first; the host's event
+    // removes the item and adds it to this player's bag.
+    bool remoteClient = game.mpConnected && !game.hostingWorld;
+    if (remoteClient)
+    {
+        if (!InventoryHasRoom(game.inventory, 1))
+        {
+            ShowGameMessage(game, "Your bag is full.");
+            return;
+        }
+        if (hit.type == ItemTypeKind::Rock || hit.type == ItemTypeKind::Stick || hit.type == ItemTypeKind::Plant)
+        {
+            int kind = hit.type == ItemTypeKind::Rock ? 1 : hit.type == ItemTypeKind::Stick ? 2 : 3;
+            Vector3 pos = hit.type == ItemTypeKind::Rock ? game.rocks[hit.index].position
+                : hit.type == ItemTypeKind::Stick ? game.sticks[hit.index].position
+                : game.plants[hit.index].position;
+            MultiplayerLocalEvent(game, "PICK|" + std::to_string(kind) + "|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
+        }
+        return;
+    }
 
     if (hit.type == ItemTypeKind::Rock)
     {
@@ -397,6 +423,7 @@ static void TryPickupItem(Game& game)
         {
             Vector3 pos = game.rocks[hit.index].position;
             game.rocks.erase(game.rocks.begin() + hit.index);
+            AudioPlay(GameSound::Pickup);
             MultiplayerLocalEvent(game, "PICK|1|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
         }
     }
@@ -406,6 +433,7 @@ static void TryPickupItem(Game& game)
         {
             Vector3 pos = game.sticks[hit.index].position;
             game.sticks.erase(game.sticks.begin() + hit.index);
+            AudioPlay(GameSound::Pickup);
             MultiplayerLocalEvent(game, "PICK|2|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
         }
     }
@@ -415,24 +443,101 @@ static void TryPickupItem(Game& game)
         {
             Vector3 pos = game.plants[hit.index].position;
             game.plants.erase(game.plants.begin() + hit.index);
+            AudioPlay(GameSound::Pickup);
             MultiplayerLocalEvent(game, "PICK|3|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
         }
     }
 }
 
-// Where the selected item would spawn: resting exactly on the crosshair target
-// (its base sits on the hit surface), or a few units ahead in the air when
-// looking at the sky / nothing.
-static Vector3 GetDropSpawnPosition(const Game& game, ItemType dropType)
+struct AimHit
 {
-    Vector3 rayOrigin = { game.player.position.x, game.player.position.y + CAMERA_EYE_HEIGHT, game.player.position.z };
-    Vector3 rayDir = {
+    bool hit = false;
+    bool water = false;
+    Vector3 point = { 0.0f, 0.0f, 0.0f };
+    Vector3 normal = { 0.0f, 1.0f, 0.0f };
+    float distance = 0.0f;
+};
+
+static Vector3 PlayerEye(const Game& game)
+{
+    return { game.player.position.x, game.player.position.y + CAMERA_EYE_HEIGHT, game.player.position.z };
+}
+
+static Vector3 PlayerLookDir(const Game& game)
+{
+    return {
         std::cos(game.player.pitch) * std::sin(game.player.yaw),
         std::sin(game.player.pitch),
         std::cos(game.player.pitch) * std::cos(game.player.yaw)
     };
+}
 
-    ItemHit hit = RaycastItem(game);
+// Aim ray against the terrain, the water surface, boulders/trees and loose
+// items. This is the base for build mode, so the ghost matches the real spot.
+static AimHit RaycastAim(const Game& game, float maxDistance)
+{
+    AimHit best;
+    best.distance = maxDistance;
+    Vector3 origin = PlayerEye(game);
+    Vector3 dir = PlayerLookDir(game);
+    Ray ray = { origin, dir };
+
+    auto TestBox = [&](Vector3 center, Vector3 half)
+    {
+        BoundingBox box = {
+            { center.x - half.x, center.y - half.y, center.z - half.z },
+            { center.x + half.x, center.y + half.y, center.z + half.z }
+        };
+        RayCollision c = GetRayCollisionBox(ray, box);
+        if (c.hit && c.distance > 0.05f && c.distance < best.distance)
+        {
+            best.hit = true;
+            best.water = false;
+            best.distance = c.distance;
+            best.point = c.point;
+            best.normal = c.normal;
+        }
+    };
+
+    for (const auto& box : game.boulders) TestBox(box.center, box.halfSize);
+    for (const auto& item : game.rocks) TestBox(item.position, GetItemHalfExtents(ItemType::Rock));
+    for (const auto& item : game.sticks) TestBox(item.position, GetItemHalfExtents(ItemType::Stick));
+    for (const auto& item : game.plants) TestBox(item.position, GetItemHalfExtents(ItemType::Plant));
+
+    // Walk along the ray for terrain and water.
+    const float step = 0.05f;
+    for (float t = 0.1f; t <= best.distance; t += step)
+    {
+        Vector3 p = { origin.x + dir.x * t, origin.y + dir.y * t, origin.z + dir.z * t };
+        if (std::fabs(p.x) > Terrain::HalfSize || std::fabs(p.z) > Terrain::HalfSize)
+            break;
+        float ground = Terrain::Height(p.x, p.z);
+        if (p.y <= ground)
+        {
+            best.hit = true;
+            best.water = false;
+            best.distance = t;
+            best.point = p;
+            best.normal = Terrain::Normal(p.x, p.z);
+            break;
+        }
+        if (ground < Terrain::WaterLevel && p.y <= Terrain::WaterLevel)
+        {
+            best.hit = true;
+            best.water = true;
+            best.distance = t;
+            best.point = { p.x, Terrain::WaterLevel, p.z };
+            best.normal = { 0.0f, 1.0f, 0.0f };
+            break;
+        }
+    }
+    return best;
+}
+
+// Where a dropped item comes to rest: on the surface under the crosshair, or
+// three units ahead when looking at the sky.
+static Vector3 AimSpawnPosition(const Game& game, ItemType dropType, const AimHit& hit)
+{
     if (hit.hit)
     {
         Vector3 half = GetItemHalfExtents(dropType);
@@ -444,12 +549,9 @@ static Vector3 GetDropSpawnPosition(const Game& game, ItemType dropType)
         return { hit.point.x + offset.x, hit.point.y + offset.y, hit.point.z + offset.z };
     }
 
-    float forwardDist = 3.0f;
-    return {
-        rayOrigin.x + rayDir.x * forwardDist,
-        rayOrigin.y + rayDir.y * forwardDist,
-        rayOrigin.z + rayDir.z * forwardDist
-    };
+    Vector3 origin = PlayerEye(game);
+    Vector3 dir = PlayerLookDir(game);
+    return { origin.x + dir.x * 3.0f, origin.y + dir.y * 3.0f, origin.z + dir.z * 3.0f };
 }
 
 // Places a campfire on the ground under the crosshair target.
@@ -460,99 +562,178 @@ static std::string FmtCoord(float value)
     return buf;
 }
 
-static bool PlaceCampfire(Game& game, Vector3* outPos = nullptr)
+ItemType GetSelectedPlaceableType(const Game& game)
 {
-    Vector3 target = GetDropSpawnPosition(game, ItemType::Campfire);
-    if (std::fabs(target.x) > Terrain::Limit || std::fabs(target.z) > Terrain::Limit)
+    ItemType type = ItemType::Empty;
+    if (game.inventory.isHolding && game.inventory.heldItem.type != ItemType::Empty)
     {
-        ShowGameMessage(game, "You cannot build past the edge of the world.");
-        return false;
+        type = game.inventory.heldItem.type;
     }
-    float ground = Terrain::Height(target.x, target.z);
-    if (ground < Terrain::WaterLevel)
+    else
     {
-        ShowGameMessage(game, "You cannot place a campfire in water.");
-        return false;
+        int slotIdx = game.inventory.selectedSlot >= 0 ? game.inventory.selectedSlot : game.inventory.selectedHotbar;
+        if (slotIdx >= 0 && slotIdx < Inventory::SLOT_COUNT)
+            type = game.inventory.slots[slotIdx].type;
     }
-    Vector3 pos = { target.x, ground + 0.15f, target.z };
-    // Keep it clear of the player so you do not stand inside the fire.
-    if (std::fabs(pos.x - game.player.position.x) < 0.75f &&
-        std::fabs(pos.z - game.player.position.z) < 0.75f &&
-        std::fabs(pos.y - game.player.position.y) < 1.2f)
-    {
-        ShowGameMessage(game, "Too close. Aim a little farther away.");
-        return false;
-    }
-
-    Item fire;
-    fire.type = ItemType::Campfire;
-    fire.position = pos;
-    fire.velocity = { 0.0f, 0.0f, 0.0f };
-    fire.mass = 1.0f;
-    fire.onGround = true;
-    game.campfires.push_back(fire);
-    if (outPos) *outPos = pos;
-    ShowGameMessage(game, "Campfire placed");
-    return true;
+    if (type == ItemType::Pickaxe)
+        type = ItemType::Empty;
+    return type;
 }
 
-// Places a 1x1x1 stone block on a 1-unit grid so stacked blocks line up.
-static bool PlaceBlock(Game& game, Vector3* outPos = nullptr)
+// The one place that decides where an item goes. Build mode draws exactly
+// what this returns, and TryDropSelectedItem places exactly what this returns.
+PlacementPreview ComputePlacement(const Game& game, ItemType type)
 {
-    Vector3 target = GetDropSpawnPosition(game, ItemType::Block);
-    if (std::fabs(target.x) > Terrain::Limit - 1.0f || std::fabs(target.z) > Terrain::Limit - 1.0f)
+    PlacementPreview p;
+    p.type = type;
+    if (type == ItemType::Empty || type == ItemType::Pickaxe)
+        return p;
+    p.hasItem = true;
+
+    AimHit hit = RaycastAim(game, 12.0f);
+    Vector3 origin = PlayerEye(game);
+    Vector3 dir = PlayerLookDir(game);
+
+    if (type == ItemType::Campfire)
     {
-        ShowGameMessage(game, "You cannot build past the edge of the world.");
-        return false;
+        if (hit.hit && hit.water)
+        {
+            p.reason = "Cannot place a campfire in water";
+            return p;
+        }
+        Vector3 pos;
+        if (hit.hit)
+        {
+            pos = { hit.point.x, hit.point.y + 0.05f, hit.point.z };
+        }
+        else
+        {
+            float x = origin.x + dir.x * 3.0f;
+            float z = origin.z + dir.z * 3.0f;
+            pos = { x, Terrain::Height(x, z) + 0.05f, z };
+        }
+        if (std::fabs(pos.x) > Terrain::Limit - 0.5f || std::fabs(pos.z) > Terrain::Limit - 0.5f)
+        {
+            p.reason = "Past the edge of the world";
+            return p;
+        }
+        if (Terrain::Height(pos.x, pos.z) < Terrain::WaterLevel)
+        {
+            p.reason = "Cannot place a campfire in water";
+            return p;
+        }
+        if (std::fabs(pos.x - game.player.position.x) < 0.75f &&
+            std::fabs(pos.z - game.player.position.z) < 0.75f &&
+            std::fabs(pos.y - game.player.position.y) < 1.2f)
+        {
+            p.reason = "Too close. Aim farther away";
+            return p;
+        }
+        p.position = pos;
+        p.valid = true;
+        return p;
     }
 
-    Vector3 cell = { std::floor(target.x) + 0.5f, std::floor(target.y) + 0.5f, std::floor(target.z) + 0.5f };
-    float ground = Terrain::Height(cell.x, cell.z);
-    if (cell.y - 0.5f < ground - 0.6f)
-        cell.y = std::floor(ground) + 0.5f;
-
-    const Vector3 half = { 0.5f, 0.5f, 0.5f };
-    auto Free = [&](const Vector3& c) -> bool
+    if (type == ItemType::Block)
     {
-        if (AABBIntersects(c, half, game.player.position, PLAYER_HALF_SIZE))
-            return false;
-        for (const auto& box : game.boulders)
+        Vector3 target = AimSpawnPosition(game, ItemType::Block, hit);
+        if (std::fabs(target.x) > Terrain::Limit - 1.0f || std::fabs(target.z) > Terrain::Limit - 1.0f)
         {
-            if (AABBIntersects(c, half, box.center, box.halfSize))
-                return false;
+            p.reason = "Past the edge of the world";
+            return p;
         }
+
+        // 1x1x1 cell on a 1-unit grid, so stacked blocks line up.
+        Vector3 cell = { std::floor(target.x) + 0.5f, std::floor(target.y) + 0.5f, std::floor(target.z) + 0.5f };
+        float ground = Terrain::Height(cell.x, cell.z);
+        if (ground < Terrain::WaterLevel)
+        {
+            p.reason = "Cannot build in water";
+            return p;
+        }
+        if (cell.y - 0.5f < ground - 0.6f)
+            cell.y = std::floor(ground) + 0.5f;
+
+        const Vector3 half = { 0.5f, 0.5f, 0.5f };
+        auto Free = [&](const Vector3& c) -> bool
+        {
+            if (AABBIntersects(c, half, game.player.position, PLAYER_HALF_SIZE))
+                return false;
+            for (const auto& box : game.boulders)
+            {
+                if (AABBIntersects(c, half, box.center, box.halfSize))
+                    return false;
+            }
+            return true;
+        };
+
+        bool found = false;
+        for (int lift = 0; lift <= 2 && !found; lift++)
+        {
+            Vector3 candidate = { cell.x, cell.y + (float)lift, cell.z };
+            if (Free(candidate))
+            {
+                cell = candidate;
+                found = true;
+            }
+        }
+        if (!found)
+        {
+            p.reason = "No room here";
+            return p;
+        }
+        p.position = cell;
+        p.valid = true;
+        return p;
+    }
+
+    // Loose items (Rock, Stick, Plant): rest on the aim surface or drop ahead.
+    Vector3 spawn = AimSpawnPosition(game, type, hit);
+    Vector3 half = GetItemHalfExtents(type);
+    auto IsValid = [&](const Vector3& pos) -> bool {
+        if (std::fabs(pos.x) > Terrain::Limit - 0.25f || std::fabs(pos.z) > Terrain::Limit - 0.25f) return false;
+        if (AABBIntersects(pos, half, game.player.position, PLAYER_HALF_SIZE)) return false;
+        for (const auto& r : game.rocks)
+            if (AABBIntersects(pos, half, r.position, GetItemHalfExtents(ItemType::Rock))) return false;
+        for (const auto& s : game.sticks)
+            if (AABBIntersects(pos, half, s.position, GetItemHalfExtents(ItemType::Stick))) return false;
+        for (const auto& pl : game.plants)
+            if (AABBIntersects(pos, half, pl.position, GetItemHalfExtents(ItemType::Plant))) return false;
+        for (const auto& b : game.boulders)
+            if (AABBIntersects(pos, half, b.center, b.halfSize)) return false;
         return true;
     };
 
-    bool found = false;
-    for (int lift = 0; lift <= 2 && !found; lift++)
+    if (!IsValid(spawn))
     {
-        Vector3 candidate = { cell.x, cell.y + (float)lift, cell.z };
-        if (Free(candidate))
+        bool found = false;
+        const float step = 0.15f;
+        for (int ring = 1; ring <= 8 && !found; ring++)
         {
-            cell = candidate;
-            found = true;
+            float r = step * ring;
+            for (float dx = -r; dx <= r + 1e-3f && !found; dx += step)
+            {
+                for (float dz = -r; dz <= r + 1e-3f; dz += step)
+                {
+                    Vector3 cand = { spawn.x + dx, spawn.y, spawn.z + dz };
+                    if (IsValid(cand)) { spawn = cand; found = true; break; }
+                }
+            }
+        }
+        if (!found)
+        {
+            p.reason = "No room to drop here";
+            return p;
         }
     }
-    if (!found)
-    {
-        ShowGameMessage(game, "No room to place the block here.");
-        return false;
-    }
-
-    BoxCollider block;
-    block.center = cell;
-    block.halfSize = half;
-    block.placed = true;
-    game.boulders.push_back(block);
-    if (outPos) *outPos = cell;
-    ShowGameMessage(game, "Stone block placed");
-    return true;
+    p.position = spawn;
+    p.valid = true;
+    return p;
 }
 
 void TryDropSelectedItem(Game& game)
 {
-    if (!IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
+    if (!ActionPressed(GameAction::UseItem))
         return;
 
     int slotIdx = game.inventory.selectedSlot >= 0 ? game.inventory.selectedSlot : game.inventory.selectedHotbar;
@@ -576,6 +757,17 @@ void TryDropSelectedItem(Game& game)
         return;
     if (type == ItemType::Pickaxe)
         return; // Tools stay in the bag.
+
+    PlacementPreview plan = ComputePlacement(game, type);
+    if (!plan.valid)
+    {
+        if (plan.reason && plan.reason[0])
+        {
+            ShowGameMessage(game, plan.reason);
+            AudioPlay(GameSound::Deny);
+        }
+        return;
+    }
 
     // Takes one item from the held stack or from the selected slot.
     auto ConsumeOne = [&]() {
@@ -602,82 +794,68 @@ void TryDropSelectedItem(Game& game)
         }
     };
 
+    // A player in a joined world asks the host. The host applies the event and
+    // sends it to everyone (including the sender), so nothing is placed twice.
+    bool remoteClient = game.mpConnected && !game.hostingWorld;
+    Vector3 pos = plan.position;
+
     if (type == ItemType::Campfire)
     {
-        Vector3 pos{};
-        if (PlaceCampfire(game, &pos))
+        ConsumeOne();
+        if (!remoteClient)
         {
-            ConsumeOne();
-            MultiplayerLocalEvent(game, "PLACE|4|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
+            Item fire;
+            fire.type = ItemType::Campfire;
+            fire.position = pos;
+            fire.velocity = { 0.0f, 0.0f, 0.0f };
+            fire.mass = 1.0f;
+            fire.onGround = true;
+            game.campfires.push_back(fire);
+            ShowGameMessage(game, "Campfire placed");
+            AudioPlay(GameSound::Place);
         }
+        MultiplayerLocalEvent(game, "PLACE|4|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
         return;
     }
     if (type == ItemType::Block)
     {
-        Vector3 pos{};
-        if (PlaceBlock(game, &pos))
+        ConsumeOne();
+        if (!remoteClient)
         {
-            ConsumeOne();
-            MultiplayerLocalEvent(game, "PLACE|6|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
+            BoxCollider block;
+            block.center = pos;
+            block.halfSize = { 0.5f, 0.5f, 0.5f };
+            block.placed = true;
+            game.boulders.push_back(block);
+            ShowGameMessage(game, "Stone block placed");
+            AudioPlay(GameSound::Place);
         }
+        MultiplayerLocalEvent(game, "PLACE|6|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
         return;
     }
 
-    Vector3 spawn = GetDropSpawnPosition(game, type);
-    Vector3 half = GetItemHalfExtents(type);
-
-    // Re-use the same helper from game.h for cleaner overlap validation
-    auto IsValid = [&](Vector3 pos) -> bool {
-        if (AABBIntersects(pos, half, game.player.position, PLAYER_HALF_SIZE)) return false;
-        for (const auto& r : game.rocks)
-            if (AABBIntersects(pos, half, r.position, GetItemHalfExtents(ItemType::Rock))) return false;
-        for (const auto& s : game.sticks)
-            if (AABBIntersects(pos, half, s.position, GetItemHalfExtents(ItemType::Stick))) return false;
-        for (const auto& p : game.plants)
-            if (AABBIntersects(pos, half, p.position, GetItemHalfExtents(ItemType::Plant))) return false;
-        for (const auto& b : game.boulders)
-            if (AABBIntersects(pos, half, b.center, b.halfSize)) return false;
-        return true;
-    };
-
-    if (!IsValid(spawn))
-    {
-        bool found = false;
-        const float step = 0.15f;
-        for (int ring = 1; ring <= 8 && !found; ring++)
-        {
-            float r = step * ring;
-            for (float dx = -r; dx <= r + 1e-3f; dx += step)
-            {
-                for (float dz = -r; dz <= r + 1e-3f; dz += step)
-                {
-                    Vector3 cand = { spawn.x + dx, spawn.y, spawn.z + dz };
-                    if (IsValid(cand)) { spawn = cand; found = true; break; }
-                }
-                if (found) break;
-            }
-        }
-        if (!found) return;
-    }
-
-    Item item;
-    item.type = type;
-    item.position = spawn;
-    item.velocity = { 0.0f, 0.0f, 0.0f };
-    item.mass = (type == ItemType::Rock) ? 2.0f : (type == ItemType::Plant ? 1.0f : 0.5f);
-    item.onGround = false;
-
     int kind = 0;
-    if (type == ItemType::Rock) { game.rocks.push_back(item); kind = 1; }
-    else if (type == ItemType::Stick) { game.sticks.push_back(item); kind = 2; }
-    else if (type == ItemType::Plant) { game.plants.push_back(item); kind = 3; }
+    if (type == ItemType::Rock) kind = 1;
+    else if (type == ItemType::Stick) kind = 2;
+    else if (type == ItemType::Plant) kind = 3;
+    if (kind == 0)
+        return;
 
     ConsumeOne();
-    if (kind != 0)
+    if (!remoteClient)
     {
-        MultiplayerLocalEvent(game, "DROP|" + std::to_string(kind) + "|" + FmtCoord(spawn.x) + "|" +
-            FmtCoord(spawn.y) + "|" + FmtCoord(spawn.z));
+        Item item;
+        item.type = type;
+        item.position = pos;
+        item.velocity = { 0.0f, 0.0f, 0.0f };
+        item.mass = (type == ItemType::Rock) ? 2.0f : (type == ItemType::Plant ? 1.0f : 0.5f);
+        item.onGround = false;
+        if (kind == 1) game.rocks.push_back(item);
+        else if (kind == 2) game.sticks.push_back(item);
+        else game.plants.push_back(item);
+        AudioPlay(GameSound::Place);
     }
+    MultiplayerLocalEvent(game, "DROP|" + std::to_string(kind) + "|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
 }
 
 static void UpdateItemPhysics(Item& item, const std::vector<BoxCollider>& boxes, std::vector<Item>& allRocks, std::vector<Item>& allSticks, std::vector<Item>& allPlants, float dt)
@@ -808,8 +986,11 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
     UpdateInventoryInput(game.inventory, screenWidth, screenHeight);
     UpdateSelectedItemInput(game.inventory);
     TryPickupItem(game);
-    if (IsKeyPressed(KEY_B))
+    if (ActionPressed(GameAction::BuildPreview))
+    {
         game.inventory.showDropPreview = !game.inventory.showDropPreview;
+        AudioPlay(GameSound::Click);
+    }
     TryDropSelectedItem(game);
 
     if (game.messageTimer > 0.0f)
@@ -818,8 +999,8 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
         if (game.messageTimer < 0.0f) game.messageTimer = 0.0f;
     }
 
-    // Stone pickaxe: left-click a boulder to break it into rocks.
-    if (!game.inventory.storageOpen && !game.inventory.isHolding && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+    // Stone pickaxe: break a boulder or chop a tree with the break control.
+    if (!game.inventory.storageOpen && !game.inventory.isHolding && ActionPressed(GameAction::BreakItem))
     {
         int slotIdx = game.inventory.selectedSlot >= 0 ? game.inventory.selectedSlot : game.inventory.selectedHotbar;
         if (slotIdx >= 0 && game.inventory.slots[slotIdx].type == ItemType::Pickaxe)
@@ -829,6 +1010,19 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
             {
                 BoxCollider target = game.boulders[hit.index];
                 bool isTree = target.tree;
+                std::string event = "BREAK|" + FmtCoord(target.center.x) + "|" + FmtCoord(target.center.y) + "|" + FmtCoord(target.center.z);
+                bool remoteClient = game.mpConnected && !game.hostingWorld;
+                if (remoteClient)
+                {
+                    // The host removes the block and the event gives this player the reward.
+                    if (!InventoryHasRoom(game.inventory, 2))
+                    {
+                        ShowGameMessage(game, "Your bag is full.");
+                        return;
+                    }
+                    MultiplayerLocalEvent(game, event);
+                    return;
+                }
                 if (isTree ? TryAddStick(game.inventory, 2) : TryAddRock(game.inventory, 2))
                 {
                     game.boulders.erase(game.boulders.begin() + hit.index);
@@ -836,12 +1030,14 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
                     {
                         game.removedTrees.push_back(target.center);
                         ShowGameMessage(game, "Tree chopped: +2 Sticks");
+                        AudioPlay(GameSound::Chop);
                     }
                     else
                     {
                         ShowGameMessage(game, "Boulder broken: +2 Rocks");
+                        AudioPlay(GameSound::Break);
                     }
-                    MultiplayerLocalEvent(game, "BREAK|" + FmtCoord(target.center.x) + "|" + FmtCoord(target.center.y) + "|" + FmtCoord(target.center.z));
+                    MultiplayerLocalEvent(game, event);
                 }
                 else
                 {
@@ -850,7 +1046,7 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
             }
             else
             {
-                ShowGameMessage(game, "Look at a boulder to break it.");
+                ShowGameMessage(game, "Look at a boulder or tree to break it.");
             }
         }
     }
@@ -993,34 +1189,60 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
 
     if (game.inventory.showDropPreview)
     {
-        ItemType previewType = ItemType::Empty;
-        if (game.inventory.isHolding && game.inventory.heldItem.type != ItemType::Empty)
-            previewType = game.inventory.heldItem.type;
-        else
+        // Build mode: draw a ghost at the exact place the item will go. Green
+        // means the game will accept the move, red means it will refuse it.
+        ItemType previewType = GetSelectedPlaceableType(game);
+        PlacementPreview plan = ComputePlacement(game, previewType);
+        if (plan.hasItem && previewType != ItemType::Empty)
         {
-            int slotIdx = game.inventory.selectedSlot >= 0 ? game.inventory.selectedSlot : game.inventory.selectedHotbar;
-            if (slotIdx >= 0 && slotIdx < Inventory::SLOT_COUNT && game.inventory.slots[slotIdx].type != ItemType::Empty)
-                previewType = game.inventory.slots[slotIdx].type;
-        }
-        if (previewType == ItemType::Pickaxe)
-            previewType = ItemType::Empty;
-        if (previewType != ItemType::Empty)
-        {
-            Vector3 spawn = GetDropSpawnPosition(game, previewType);
-            if (previewType == ItemType::Rock)
-                DrawCube(spawn, ROCK_SIZE, ROCK_SIZE, ROCK_SIZE, Color{ 140, 140, 140, 100 });
-            else if (previewType == ItemType::Stick)
-                DrawCube(spawn, STICK_WIDTH, STICK_HEIGHT, STICK_DEPTH, Color{ 139, 69, 19, 100 });
-            else if (previewType == ItemType::Plant)
-                DrawCube(spawn, PLANT_SIZE, PLANT_SIZE, PLANT_SIZE, Color{ 34, 139, 34, 100 });
-            else if (previewType == ItemType::Block)
-                DrawCube(spawn, 1.0f, 1.0f, 1.0f, Color{ 150, 150, 155, 100 });
-            else if (previewType == ItemType::Campfire)
-                DrawCube(spawn, 0.7f, 0.3f, 0.7f, Color{ 255, 150, 40, 110 });
+            Vector3 pos = plan.position;
+            Color ghost = plan.valid ? Color{ 90, 230, 130, 135 } : Color{ 240, 90, 90, 135 };
+            Color wire = plan.valid ? Color{ 170, 255, 195, 255 } : Color{ 255, 150, 150, 255 };
+            float w = 1.0f, h = 1.0f, d = 1.0f;
+            if (previewType == ItemType::Rock) { w = h = d = ROCK_SIZE; ghost = plan.valid ? Color{ 190, 200, 210, 135 } : ghost; }
+            else if (previewType == ItemType::Stick) { w = STICK_WIDTH; h = STICK_HEIGHT; d = STICK_DEPTH; }
+            else if (previewType == ItemType::Plant) { w = h = d = PLANT_SIZE; ghost = plan.valid ? Color{ 90, 230, 130, 135 } : ghost; }
+            else if (previewType == ItemType::Campfire) { w = 0.7f; h = 0.3f; d = 0.7f; ghost = plan.valid ? Color{ 255, 165, 70, 150 } : ghost; }
+            DrawCube(pos, w, h, d, ghost);
+            DrawCubeWires(pos, w, h, d, wire);
+
+            // Ground marker: a ring on the terrain under the target and a thin
+            // line up to the ghost, so height and slope are easy to read.
+            float groundY = Terrain::Height(pos.x, pos.z);
+            if (groundY < Terrain::WaterLevel) groundY = Terrain::WaterLevel;
+            DrawCircle3D({ pos.x, groundY + 0.04f, pos.z }, 0.45f, { 1.0f, 0.0f, 0.0f }, 90.0f, wire);
+            DrawLine3D({ pos.x, groundY, pos.z }, { pos.x, pos.y, pos.z }, wire);
         }
     }
 
     EndMode3D();
+
+    if (game.inventory.showDropPreview)
+    {
+        ItemType previewType = GetSelectedPlaceableType(game);
+        PlacementPreview plan = ComputePlacement(game, previewType);
+        std::string label;
+        Color color = Color{ 225, 232, 248, 255 };
+        if (previewType == ItemType::Empty)
+        {
+            label = "Build mode ON - select an item (1-3)";
+        }
+        else if (plan.valid)
+        {
+            label = std::string(GetItemTypeName(previewType)) + (previewType == ItemType::Campfire || previewType == ItemType::Block ? " - ready to place" : " - ready to drop");
+            color = Color{ 160, 240, 180, 255 };
+        }
+        else
+        {
+            label = std::string(GetItemTypeName(previewType)) + " - " + (plan.reason ? plan.reason : "Cannot place here");
+            color = Color{ 255, 160, 160, 255 };
+        }
+        int tw = MeasureText(label.c_str(), 22);
+        int lx = screenWidth / 2 - tw / 2;
+        int ly = screenHeight / 2 + 28;
+        DrawText(label.c_str(), lx + 1, ly + 1, 22, Color{ 0, 0, 0, 200 });
+        DrawText(label.c_str(), lx, ly, 22, color);
+    }
 
     ItemHit hit = RaycastItem(game);
     if (hit.hit)

@@ -23,7 +23,7 @@ static std::string FitText(const std::string& text, int fontSize, int maxWidth);
 
 static bool DrawInputField(Rectangle box, const char* text, bool active, bool secret)
 {
-    Vector2 mouse = GetMousePosition();
+    Vector2 mouse = PointerPos();
     bool hovered = CheckCollisionPointRec(mouse, box);
     DrawRectangleRounded(box, 0.25f, 8, active ? Color{ 245, 250, 255, 255 } : Color{ 214, 222, 238, 255 });
     DrawRectangleRoundedLinesEx(box, 0.25f, 8, active ? 2.5f : 1.5f, active ? Color{ 90, 170, 255, 255 } : Color{ 100, 115, 150, 255 });
@@ -35,7 +35,7 @@ static bool DrawInputField(Rectangle box, const char* text, bool active, bool se
         int tw = MeasureText(shown.c_str(), 24);
         DrawText("|", (int)box.x + 14 + std::min(tw, (int)box.width - 28), (int)box.y + 14, 24, Color{ 18, 22, 34, 255 });
     }
-    return hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    return hovered && PointerPressed();
 }
 
 static void TypeInto(char* buffer, int capacity)
@@ -253,10 +253,10 @@ void DrawAccountPanel(Game& game, int screenWidth, int screenHeight)
             if (rowY + 46 > contentY + contentH - 10) break;
             Rectangle row = { (float)(contentX + 12), (float)rowY, (float)(listW - 24), 44.0f };
             bool chosen = (f.uid == selectedFriendUid);
-            bool hovered = CheckCollisionPointRec(GetMousePosition(), row);
+            bool hovered = CheckCollisionPointRec(PointerPos(), row);
             DrawRectangleRounded(row, 0.3f, 8, chosen ? Color{ 72, 108, 178, 255 } : (hovered ? Color{ 48, 60, 94, 255 } : Color{ 38, 47, 76, 255 }));
             DrawText(FitText(f.username, 22, listW - 70).c_str(), (int)row.x + 14, (int)row.y + 10, 22, RAYWHITE);
-            if (hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+            if (hovered && PointerPressed())
             {
                 selectedFriendUid = f.uid;
                 chatInput[0] = '\0';
@@ -326,7 +326,7 @@ void DrawAccountPanel(Game& game, int screenWidth, int screenHeight)
                 Rectangle bubble = { bx, (float)lineY, (float)boxW, 38.0f };
                 DrawRectangleRounded(bubble, 0.4f, 8, mine ? Color{ 66, 110, 186, 255 } : Color{ 52, 62, 94, 255 });
                 DrawText(FitText(body, 20, boxW - 24).c_str(), (int)bx + 12, lineY + 8, 20, RAYWHITE);
-                if (!mine && m.unread && CheckCollisionPointRec(GetMousePosition(), bubble) && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
+                if (!mine && m.unread && CheckCollisionPointRec(PointerPos(), bubble) && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
                     runOp(AccountOp::MarkRead, m.id);
                 lineY += lineH;
             }

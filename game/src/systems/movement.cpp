@@ -2,6 +2,9 @@
 #include "collision.h"
 #include "terrain.h"
 #include "raymath.h"
+#include "input.h"
+#include "settings.h"
+#include "audio.h"
 
 #include <algorithm>
 #include <cmath>
@@ -316,13 +319,24 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
     if (dt > MAX_STEP_TIME) dt = MAX_STEP_TIME;
 
     Vector2 mouseDelta = GetMouseDelta();
+    float sensitivity = MOUSE_SENSITIVITY * GetSettings().mouseSensitivity;
 
-    // Camera lock - skip mouse look when inventory is active
+    // Camera lock - skip look when inventory is active
     if (!lockCamera)
     {
         // Fixed: left/right no longer inverted
-        player.yaw -= mouseDelta.x * MOUSE_SENSITIVITY;
-        player.pitch -= mouseDelta.y * MOUSE_SENSITIVITY;
+        player.yaw -= mouseDelta.x * sensitivity;
+        player.pitch -= mouseDelta.y * sensitivity;
+
+        // Controller: right stick turns the camera.
+        float lookX = 0.0f, lookY = 0.0f;
+        if (PadLook(lookX, lookY))
+        {
+            const float PAD_LOOK_SPEED = 2.6f; // radians per second at full stick
+            float padSensitivity = PAD_LOOK_SPEED * GetSettings().mouseSensitivity;
+            player.yaw -= lookX * padSensitivity * dt;
+            player.pitch -= lookY * padSensitivity * dt;
+        }
         player.pitch = std::clamp(player.pitch, -PI/2.0f + 0.001f, PI/2.0f - 0.001f);
     }
 
@@ -335,16 +349,28 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
 
     Vector3 wish = { 0.0f, 0.0f, 0.0f };
 
-    if (IsKeyDown(KEY_W)) wish = Vector3Add(wish, forward);
-    if (IsKeyDown(KEY_S)) wish = Vector3Subtract(wish, forward);
-    if (IsKeyDown(KEY_D)) wish = Vector3Add(wish, right);
-    if (IsKeyDown(KEY_A)) wish = Vector3Subtract(wish, right);
+    if (ActionDown(GameAction::MoveForward)) wish = Vector3Add(wish, forward);
+    if (ActionDown(GameAction::MoveBack)) wish = Vector3Subtract(wish, forward);
+    if (ActionDown(GameAction::MoveRight)) wish = Vector3Add(wish, right);
+    if (ActionDown(GameAction::MoveLeft)) wish = Vector3Subtract(wish, right);
+
+    // Controller: left stick moves the player (stick up = forward).
+    float padMoveX = PadMoveX();
+    float padMoveY = PadMoveY();
+    if (padMoveX != 0.0f || padMoveY != 0.0f)
+    {
+        wish.x += forward.x * (-padMoveY) + right.x * padMoveX;
+        wish.z += forward.z * (-padMoveY) + right.z * padMoveX;
+    }
 
     wish.y = 0.0f;
     bool isMoving = false;
-    if (Vector3Length(wish) > 0.0f)
+    float wishLength = Vector3Length(wish);
+    if (wishLength > 0.001f)
     {
-        wish = Vector3Normalize(wish);
+        // Full tilt and keyboard diagonals are limited to speed 1; a lightly
+        // tilted stick walks slower.
+        if (wishLength > 1.0f) wish = Vector3Normalize(wish);
         isMoving = true;
     }
 
@@ -354,7 +380,7 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
         feetY <= Terrain::WaterLevel + 0.05f;
 
     // Check if sprinting (Shift + moving, not in water)
-    bool isSprinting = isMoving && IsKeyDown(KEY_LEFT_SHIFT) && player.stamina > 0.0f && !inWater;
+    bool isSprinting = isMoving && ActionDown(GameAction::Sprint) && player.stamina > 0.0f && !inWater;
 
     // Track sprint end time for delay
     if (isSprinting)
@@ -416,11 +442,12 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
     TryMoveZ(player, player.velocity.z * dt, boxes, rocks, sticks, plants);
 
     bool jumped = false;
-    if (IsKeyPressed(KEY_SPACE) && player.onGround)
+    if (ActionPressed(GameAction::Jump) && player.onGround)
     {
         player.velocity.y = JUMP_SPEED;
         player.onGround = false;
         jumped = true;
+        AudioPlay(GameSound::Jump);
     }
 
     // Walking down a slope: stick to the ground instead of briefly falling.
@@ -437,5 +464,22 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
     }
 
     player.velocity.y -= GRAVITY * dt;
+    float fallSpeed = player.velocity.y;
+    bool groundedBefore = player.onGround;
     TryMoveY(player, player.velocity.y * dt, boxes, rocks, sticks, plants);
+
+    // Sounds: a thump on landing, and soft steps while walking on the ground.
+    if (player.onGround && !groundedBefore && fallSpeed < -4.0f && !inWater)
+        AudioPlay(GameSound::Land);
+
+    static float stepDistance = 0.0f;
+    if (player.onGround && isMoving && !inWater)
+    {
+        stepDistance += std::sqrt(player.velocity.x * player.velocity.x + player.velocity.z * player.velocity.z) * dt;
+        if (stepDistance >= (isSprinting ? 2.6f : 2.1f))
+        {
+            stepDistance = 0.0f;
+            AudioPlay(GameSound::Step);
+        }
+    }
 }

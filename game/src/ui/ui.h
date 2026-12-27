@@ -1,6 +1,8 @@
 #pragma once
 #include "raylib.h"
 #include "styles.h"
+#include "../systems/input.h"
+#include "../systems/audio.h"
 
 inline Color DarkenColor(Color color, float factor)
 {
@@ -34,9 +36,9 @@ inline void DrawPanelBox(Rectangle rect, Color bg, Color border, float roundness
 
 inline bool DrawUiButton(Rectangle rect, const char* text, Color backgroundColor)
 {
-    Vector2 mouse = GetMousePosition();
+    Vector2 mouse = PointerPos();
     bool hovered = CheckCollisionPointRec(mouse, rect);
-    bool pressed = hovered && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+    bool pressed = hovered && PointerDown();
 
     Color bg = hovered ? LiftColor(backgroundColor, 26) : backgroundColor;
     Color outline = DarkenColor(bg, 0.62f);
@@ -57,7 +59,9 @@ inline bool DrawUiButton(Rectangle rect, const char* text, Color backgroundColor
         (int)(y + rect.height / 2 - fontSize / 2 - 2),
         fontSize, textColor);
 
-    return hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    bool clicked = hovered && PointerPressed();
+    if (clicked) AudioPlay(GameSound::Click);
+    return clicked;
 }
 
 inline bool DrawUiButton(Rectangle rect, const char* text)

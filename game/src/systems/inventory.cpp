@@ -53,6 +53,19 @@ bool TryAddItem(Inventory& inventory, ItemType type, int amount)
     return true;
 }
 
+bool InventoryHasRoom(const Inventory& inventory, int amount)
+{
+    if (amount <= 0)
+        return true;
+    int emptyCount = 0;
+    for (int i = 0; i < Inventory::SLOT_COUNT; i++)
+    {
+        if (IsSlotEmpty(inventory.slots[i]))
+            emptyCount++;
+    }
+    return emptyCount >= amount;
+}
+
 bool TryAddRock(Inventory& inventory, int amount)
 {
     return TryAddItem(inventory, ItemType::Rock, amount);

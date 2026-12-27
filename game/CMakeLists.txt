@@ -18,6 +18,9 @@ add_executable(XenoterraEngine
     src/systems/json.cpp
     src/systems/net.cpp
     src/systems/multiplayer.cpp
+    src/systems/settings.cpp
+    src/systems/input.cpp
+    src/systems/audio.cpp
     src/systems/collision.cpp
     src/systems/movement.cpp
     src/systems/camera.cpp
@@ -31,6 +34,7 @@ add_executable(XenoterraEngine
     src/ui/crafting.cpp
     src/ui/account_panel.cpp
     src/ui/multiplayer_ui.cpp
+    src/ui/settings_ui.cpp
 )
 
 target_link_libraries(XenoterraEngine PRIVATE raylib winhttp ws2_32)

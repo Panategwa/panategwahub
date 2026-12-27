@@ -144,15 +144,28 @@ void UpdateInventoryInput(Inventory& inventory, int screenWidth, int screenHeigh
         }
     }
 
-    if (IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE) && !inventory.isHolding)
+    if ((IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE) || ActionPressed(GameAction::Inventory)) && !inventory.isHolding)
     {
         inventory.storageOpen = !inventory.storageOpen;
+        AudioPlay(GameSound::Click);
     }
 
-    Vector2 mousePos = GetMousePosition();
+    // Controller: D-pad right/left cycles the hotbar slots.
+    if (ActionPressed(GameAction::HotbarNext))
+    {
+        inventory.selectedHotbar = (inventory.selectedHotbar + 1) % Inventory::HOTBAR_COUNT;
+        inventory.selectedSlot = -1;
+    }
+    if (ActionPressed(GameAction::HotbarPrev))
+    {
+        inventory.selectedHotbar = (inventory.selectedHotbar + Inventory::HOTBAR_COUNT - 1) % Inventory::HOTBAR_COUNT;
+        inventory.selectedSlot = -1;
+    }
+
+    Vector2 mousePos = PointerPos();
 
     // Pick up item on click - also select the clicked slot
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !inventory.isHolding)
+    if (PointerPressed() && !inventory.isHolding)
     {
         int slotIdx = GetSlotIndexAtMouse(mousePos, screenWidth, screenHeight, inventory.storageOpen);
         if (slotIdx >= 0 && inventory.slots[slotIdx].type != ItemType::Empty)
@@ -166,7 +179,7 @@ void UpdateInventoryInput(Inventory& inventory, int screenWidth, int screenHeigh
     }
 
     // Drop item on release
-    if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && inventory.isHolding)
+    if (PointerReleased() && inventory.isHolding)
     {
         int dropIdx = GetSlotIndexAtMouse(mousePos, screenWidth, screenHeight, inventory.storageOpen);
 
@@ -299,7 +312,7 @@ void DrawInventoryUI(const Inventory& inventory, int screenWidth, int screenHeig
     int hotbarX = screenWidth / 2 - hotbarWidth / 2;
     int hotbarY = screenHeight - slotSize - 24;
 
-    Vector2 mousePos = GetMousePosition();
+    Vector2 mousePos = PointerPos();
     int hoveredSlot = -1;
      
     // Determine hovered slot (for storage highlight)

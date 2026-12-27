@@ -42,6 +42,12 @@ public:
     void SetHostWorldText(const std::string& text);
     void Kick(const std::string& uid, const std::string& reason);
     void Send(const std::string& line);
+
+    // Host only: give the host role to another connected player when this
+    // host stops. The chosen player receives the world text and becomes the
+    // new host; the others are told to reconnect to that player.
+    // Pass an empty uid to choose the first connected player.
+    void Handoff(const std::string& newHostUid, const std::string& worldName, const std::string& worldText);
     std::vector<std::string> TakeInbox();
     std::string TakeStatus();
 
@@ -68,4 +74,13 @@ private:
     std::vector<std::string> outbox;
     std::vector<std::pair<std::string, std::string>> kicks;
     std::string status;
+
+    bool handoffPending = false;
+    std::string handoffUid;
+    std::string handoffWorldName;
+    std::string handoffWorldText;
 };
+
+// Test helper: when on, the host accepts the token "localdev" from 127.0.0.1
+// (used by the automated local multiplayer test only).
+void NetSetDevLocal(bool on);

@@ -19,6 +19,7 @@ enum class MainMenuAction
     Play,
     Account,
     Multiplayer,
+    Settings,
     CreateWorld,
     DeleteWorld,
     RenameWorld,
@@ -39,7 +40,8 @@ enum class PauseMenuAction
     ExitToMenu,
     Quit,
     ToggleFriends,
-    OpenMpPanel
+    OpenMpPanel,
+    OpenSettings
 };
 
 enum class ItemType
@@ -78,6 +80,16 @@ static const Vector3 PLAYER_HALF_SIZE = { 0.25f, 0.90f, 0.25f };
 
 // The explored map is a MAP_CELLS x MAP_CELLS grid over the whole world.
 static constexpr int MAP_CELLS = 64;
+
+// Where the selected item would go, and why the game would refuse the move.
+struct PlacementPreview
+{
+    bool hasItem = false; // an item is selected for placing
+    bool valid = false;   // the game would accept the move
+    ItemType type = ItemType::Empty;
+    Vector3 position = { 0.0f, 0.0f, 0.0f };
+    const char* reason = ""; // why it is not valid
+};
 
 struct Inventory
 {
@@ -187,6 +199,9 @@ struct Game
     std::string mpWorldName;
     bool chatTyping = false;
     bool mpPanelOpen = false;
+    bool mpKeepOpen = true;  // host setting: hand the world to another player on leave
+    bool mpPublic = true;    // host setting: show this world in the Open worlds list
+    bool settingsOpen = false;
     char chatInput[161] = "";
     std::vector<ChatEntry> chatLog;
 };
@@ -203,6 +218,12 @@ float GetTerrainHeight(float x, float z);
 
 // Unified drop/place: spawns the selected item where the player is looking.
 void TryDropSelectedItem(Game& game);
+
+// Works out the exact place the selected item would go (same rules as the
+// real placement). Used by build mode and by TryDropSelectedItem so the ghost
+// and the real item always match.
+PlacementPreview ComputePlacement(const Game& game, ItemType type);
+ItemType GetSelectedPlaceableType(const Game& game);
 
 // Shows the error toast in the main menu / world selection screens.
 void ShowMenuError(const char* message);

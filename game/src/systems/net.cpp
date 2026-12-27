@@ -14,6 +14,12 @@
 #pragma comment(lib, "ws2_32.lib")
 
 static const size_t MAX_LINE = 4u * 1024u * 1024u;
+static bool g_devLocal = false;
+
+void NetSetDevLocal(bool on)
+{
+    g_devLocal = on;
+}
 
 std::string NetEncode(const std::string& text)
 {
@@ -225,6 +231,15 @@ void NetSession::Kick(const std::string& uid, const std::string& reason)
     kicks.push_back({ uid, reason });
 }
 
+void NetSession::Handoff(const std::string& newHostUid, const std::string& worldName, const std::string& worldText)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    handoffPending = true;
+    handoffUid = newHostUid;
+    handoffWorldName = worldName;
+    handoffWorldText = worldText;
+}
+
 void NetSession::Stop()
 {
     stopRequested = true;
@@ -238,6 +253,10 @@ void NetSession::Stop()
     outbox.clear();
     kicks.clear();
     policy = NetPolicy();
+    handoffPending = false;
+    handoffUid.clear();
+    handoffWorldName.clear();
+    handoffWorldText.clear();
 }
 
 bool NetSession::StartHost(int port, const std::string& hostUid, const std::string& hostName,
@@ -279,6 +298,7 @@ struct HostClient
     std::string uid;
     std::string name;
     std::string lastP;
+    std::string peerIp; // address this client connects from, as seen by the host
 };
 
 void NetSession::HostLoop(int port, std::string hostUid, std::string hostName, std::string worldText)
@@ -312,9 +332,45 @@ void NetSession::HostLoop(int port, std::string hostUid, std::string hostName, s
 
     std::vector<HostClient> clients;
     bool closed = false;
+    bool handoffDone = false;
     (void)worldText;
-    while (!stopRequested && !closed)
+    while (!closed)
     {
+        // Handoff requested by the main thread: pass the world to one player
+        // and tell every client to reconnect to that player as the new host.
+        // It is handled before the stop flag, so leaving the world can still
+        // hand it over.
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (handoffPending)
+            {
+                handoffPending = false;
+                HostClient* target = nullptr;
+                for (auto& c : clients)
+                {
+                    if (c.sock == INVALID_SOCKET || !c.authed) continue;
+                    if (!handoffUid.empty() && c.uid != handoffUid) continue;
+                    target = &c;
+                    break;
+                }
+                if (target)
+                {
+                    std::string line = "MIGRATE|" + NetEncode(target->uid) + "|" + NetEncode(target->name) + "|" +
+                        NetEncode(target->peerIp) + "|" + std::to_string(port) + "|" +
+                        NetEncode(handoffWorldName) + "|" + NetEncode(handoffWorldText);
+                    for (auto& c : clients)
+                        if (c.sock != INVALID_SOCKET && c.authed)
+                            SendAll(c.sock, line + "\n");
+                    handoffDone = true;
+                    closed = true;
+                }
+            }
+        }
+        if (closed)
+            break;
+        if (stopRequested)
+            break;
+
         // Kicks requested by the main thread.
         std::vector<std::pair<std::string, std::string>> pendingKicks;
         std::vector<std::string> outgoing;
@@ -365,13 +421,18 @@ void NetSession::HostLoop(int port, std::string hostUid, std::string hostName, s
 
         if (ready > 0 && FD_ISSET(listener, &readSet))
         {
-            SOCKET incoming = accept(listener, nullptr, nullptr);
+            sockaddr_in peer{};
+            int peerLen = sizeof(peer);
+            SOCKET incoming = accept(listener, (sockaddr*)&peer, &peerLen);
             if (incoming != INVALID_SOCKET)
             {
                 u_long nb = 1;
                 ioctlsocket(incoming, FIONBIO, &nb);
                 HostClient client;
                 client.sock = incoming;
+                char ipText[64] = "";
+                if (inet_ntop(AF_INET, &peer.sin_addr, ipText, sizeof(ipText)))
+                    client.peerIp = ipText;
                 clients.push_back(client);
             }
         }
@@ -425,7 +486,16 @@ void NetSession::HostLoop(int port, std::string hostUid, std::string hostName, s
                     std::string uid, verifyName;
                     bool verified = false;
                     std::string reason;
-                    if (!AccountVerifyToken(token, uid, verifyName, verified) || uid.empty())
+                    bool devAccepted = false;
+                    if (g_devLocal && client.peerIp == "127.0.0.1" && token == "localdev")
+                    {
+                        // Local automated test only: two game windows on one PC.
+                        verifyName = wantedName.empty() ? std::string("Tester") : wantedName;
+                        uid = "dev-" + verifyName;
+                        verified = true;
+                        devAccepted = true;
+                    }
+                    if (!devAccepted && (!AccountVerifyToken(token, uid, verifyName, verified) || uid.empty()))
                     {
                         reason = "Could not verify your Panategwa Hub account. Sign in again.";
                     }
@@ -496,11 +566,17 @@ void NetSession::HostLoop(int port, std::string hostUid, std::string hostName, s
     for (auto& client : clients)
     {
         if (client.sock == INVALID_SOCKET) continue;
-        if (client.authed)
+        if (client.authed && !handoffDone)
             SendAll(client.sock, "KICK|" + NetEncode("Host closed the world.") + "\n");
         closesocket(client.sock);
     }
     closesocket(listener);
+    if (handoffDone)
+    {
+        std::string note = "MP: host handed over to " + handoffUid + "\n";
+        std::fputs(note.c_str(), stderr);
+        OutputDebugStringA(note.c_str());
+    }
     active = false;
     hosting = false;
     connected = false;

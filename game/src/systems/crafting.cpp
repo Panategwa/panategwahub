@@ -1,5 +1,6 @@
 #include "crafting.h"
 #include "inventory.h"
+#include "audio.h"
 
 #include <cstdio>
 #include <cstring>
@@ -65,6 +66,7 @@ bool CraftItem(Game& game, RecipeId id)
     char notice[96];
     std::snprintf(notice, sizeof(notice), "Crafted %s", recipe.name);
     ShowGameMessage(game, notice);
+    AudioPlay(GameSound::Craft);
     return true;
 }
 

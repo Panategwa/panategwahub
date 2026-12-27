@@ -3,14 +3,20 @@
 #include "src/systems/terrain.h"
 #include "src/systems/multiplayer.h"
 #include "src/systems/account.h"
+#include "src/systems/settings.h"
+#include "src/systems/input.h"
+#include "src/systems/audio.h"
 #include "src/ui/multiplayer_ui.h"
 #include "src/ui/inventory.h"
 #include "src/ui/map.h"
 #include "src/ui/crafting.h"
 #include "src/ui/account_panel.h"
+#include "src/ui/settings_ui.h"
 #include "src/ui/styles.h"
 
 #include <cmath>
+#include <cstdlib>
+#include <string>
 
 // The whole interface is laid out on a fixed 1920x1080 canvas. Every frame is
 // drawn into a render texture of that size and then scaled (with letterboxing)
@@ -84,26 +90,109 @@ static void SaveCurrentWorld(Game& game)
     }
 }
 
-int main()
+// Command line options used for automated local tests (two game windows on
+// one computer). Normal players start the game without any option.
+struct DevOptions
+{
+    bool windowed = false;
+    bool mute = false;
+    std::string devName;
+    std::string devHost;   // --dev-host <world>  or  --dev-create <new world>
+    bool devCreate = false;
+    std::string devJoin;   // --dev-join <ip:port>
+    int devJoinPort = 47777;
+    float devLeave = -1.0f; // --dev-leave <seconds>: host leaves the world, then quits
+};
+
+static DevOptions ParseDevOptions(int argc, char** argv)
+{
+    DevOptions o;
+    for (int i = 1; i < argc; i++)
+    {
+        std::string a = argv[i];
+        auto next = [&]() -> std::string { return (i + 1 < argc) ? argv[++i] : ""; };
+        if (a == "--windowed") o.windowed = true;
+        else if (a == "--mute") o.mute = true;
+        else if (a == "--dev-name") o.devName = next();
+        else if (a == "--dev-host") { o.devHost = next(); o.devCreate = false; }
+        else if (a == "--dev-create") { o.devHost = next(); o.devCreate = true; }
+        else if (a == "--dev-join")
+        {
+            std::string target = next();
+            size_t colon = target.rfind(':');
+            if (colon != std::string::npos)
+            {
+                o.devJoin = target.substr(0, colon);
+                o.devJoinPort = std::atoi(target.substr(colon + 1).c_str());
+            }
+            else
+            {
+                o.devJoin = target;
+                o.devJoinPort = 47777;
+            }
+        }
+        else if (a == "--dev-leave") o.devLeave = (float)std::atof(next().c_str());
+    }
+    return o;
+}
+
+int main(int argc, char** argv)
 {
     const int screenWidth = DESIGN_WIDTH;
     const int screenHeight = DESIGN_HEIGHT;
+    DevOptions dev = ParseDevOptions(argc, argv);
+    bool devLocal = !dev.devHost.empty() || !dev.devJoin.empty();
+
+    LoadSettings();
 
     std::string windowTitle = std::string("Xenoterra v") + Styles::GameVersion;
-    InitWindow(screenWidth, screenHeight, windowTitle.c_str());
-    ToggleFullscreen();
+    InitWindow(dev.windowed ? 1280 : screenWidth, dev.windowed ? 720 : screenHeight, windowTitle.c_str());
+    if (!dev.windowed)
+        ToggleFullscreen();
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);
+
+    AudioInit();
+    AudioSetVolumes(GetSettings().masterVolume, GetSettings().effectsVolume);
+    if (dev.mute)
+        AudioSetVolumes(0.0f, 0.0f);
 
     Game game;
     currentGame = &game;
     game.target = LoadRenderTexture(DESIGN_WIDTH, DESIGN_HEIGHT);
     SetTextureFilter(game.target.texture, TEXTURE_FILTER_BILINEAR);
     InitGame(game);
-    AccountStartup(game.account);
+    if (!devLocal)
+        AccountStartup(game.account);
+
+    // Local test start (loopback only, no account needed).
+    if (devLocal)
+    {
+        std::string devName = dev.devName.empty() ? (dev.devHost.empty() ? "Tester" : "Host") : dev.devName;
+        MultiplayerSetDevLocal(true, devName);
+        bool ok = true;
+        if (!dev.devHost.empty())
+        {
+            ok = MultiplayerDevHost(game, dev.devHost, dev.devCreate);
+            TraceLog(LOG_INFO, "DEV: host \"%s\" as %s -> %s", dev.devHost.c_str(), devName.c_str(), ok ? "started" : "FAILED");
+        }
+        else
+        {
+            ok = MultiplayerDevJoin(game, dev.devJoin, dev.devJoinPort);
+            TraceLog(LOG_INFO, "DEV: join %s:%d as %s -> %s", dev.devJoin.c_str(), dev.devJoinPort, devName.c_str(), ok ? "started" : "FAILED");
+        }
+        if (!ok)
+            game.running = false;
+    }
+
+    float devClock = 0.0f;
+    float devQuitClock = -1.0f;
 
     while (game.running && !WindowShouldClose())
     {
+        float frameTime = GetFrameTime();
+        if (frameTime > 0.1f) frameTime = 0.1f;
+
         if (IsKeyPressed(KEY_F11))
         {
             ToggleFullscreen();
@@ -111,44 +200,79 @@ int main()
 
         Viewport viewport = ComputeViewport();
         ApplyMouseTransform(viewport);
+        InputUpdate(frameTime, !game.cursorHidden);
+
+        // A test window started by a script can report Escape as held down.
+        // Never let that pause the automated test run.
+        if (devLocal && game.state == GameState::Paused && devQuitClock < 0.0f)
+            game.state = GameState::Playing;
+
+        // Automated local test: the host leaves the world (like Exit to Menu)
+        // after the given time, then the game quits.
+        if (dev.devLeave > 0.0f)
+        {
+            devClock += frameTime;
+            if (devQuitClock < 0.0f && devClock >= dev.devLeave && game.state == GameState::Playing && game.hostingWorld)
+            {
+                TraceLog(LOG_INFO, "DEV: host leaving the world now");
+                if (!game.currentWorldName.empty())
+                    SaveWorld(game, game.currentWorldName);
+                MultiplayerLeave(game);
+                ResetWorld(game);
+                game.state = GameState::Multiplayer;
+                devQuitClock = 0.0f;
+            }
+            if (devQuitClock >= 0.0f)
+            {
+                devQuitClock += frameTime;
+                if (devQuitClock >= 1.0f)
+                    game.running = false;
+            }
+        }
 
         if (game.saveToastTimer > 0.0f)
         {
-            game.saveToastTimer -= GetFrameTime();
+            game.saveToastTimer -= frameTime;
             if (game.saveToastTimer < 0.0f) game.saveToastTimer = 0.0f;
         }
 
-        AccountAutoSync(game.account, GetFrameTime());
+        if (!devLocal)
+            AccountAutoSync(game.account, frameTime);
 
         if (game.state == GameState::Playing || game.state == GameState::Multiplayer)
         {
-            MultiplayerUpdate(game, GetFrameTime());
+            MultiplayerUpdate(game, frameTime);
         }
 
         if (game.state == GameState::Playing)
         {
             bool busyPanel = game.mapOpen || game.craftingOpen || game.mpPanelOpen || game.chatTyping;
-            if (IsKeyPressed(KEY_M) && !game.craftingOpen && !game.mpPanelOpen && !game.chatTyping)
+            if (ActionPressed(GameAction::Map) && !game.craftingOpen && !game.mpPanelOpen && !game.chatTyping)
             {
                 game.mapOpen = !game.mapOpen;
+                AudioPlay(GameSound::Click);
             }
-            if (IsKeyPressed(KEY_C) && !game.mapOpen && !game.mpPanelOpen && !game.chatTyping && !game.inventory.storageOpen && !game.inventory.isHolding)
+            if (ActionPressed(GameAction::Craft) && !game.mapOpen && !game.mpPanelOpen && !game.chatTyping && !game.inventory.storageOpen && !game.inventory.isHolding)
             {
                 game.craftingOpen = !game.craftingOpen;
+                AudioPlay(GameSound::Click);
             }
-            if (IsKeyPressed(KEY_P) && !busyPanel && !game.inventory.storageOpen && !game.inventory.isHolding &&
+            if (ActionPressed(GameAction::Players) && !busyPanel && !game.inventory.storageOpen && !game.inventory.isHolding &&
                 (game.hostingWorld || game.mpConnected))
             {
                 game.mpPanelOpen = true;
             }
-            if (IsKeyPressed(KEY_T) && !busyPanel && !game.inventory.storageOpen && !game.inventory.isHolding &&
+            if (ActionPressed(GameAction::Chat) && !busyPanel && !game.inventory.storageOpen && !game.inventory.isHolding &&
                 (game.hostingWorld || game.mpConnected))
             {
                 game.chatTyping = true;
                 game.chatInput[0] = '\0';
             }
 
-            if (EscapePressedOnce())
+            // Local test: a freshly spawned test window can report a stray
+            // Escape on its first frames; ignore pause for the first second.
+            bool ignorePause = devLocal && devClock < 1.0f;
+            if (!ignorePause && (EscapePressedOnce() || PadPausePressed()))
             {
                 if (game.chatTyping)
                 {
@@ -187,14 +311,19 @@ int main()
         }
         else if (game.state == GameState::Paused)
         {
-            if (EscapePressedOnce())
+            if (game.settingsOpen)
+            {
+                if ((EscapePressedOnce() || PadPausePressed()) && !SettingsCapturingInput())
+                    game.settingsOpen = false;
+            }
+            else if (EscapePressedOnce() || PadPausePressed())
             {
                 game.state = GameState::Playing;
             }
         }
 
         // Determine cursor visibility: inventory active OR game not in Playing state
-        bool cursorShouldBeVisible = game.inventory.storageOpen || game.inventory.isHolding || game.mapOpen || game.craftingOpen || game.accountOpen || game.mpPanelOpen || game.chatTyping || (game.state != GameState::Playing);
+        bool cursorShouldBeVisible = game.inventory.storageOpen || game.inventory.isHolding || game.mapOpen || game.craftingOpen || game.accountOpen || game.mpPanelOpen || game.chatTyping || game.settingsOpen || (game.state != GameState::Playing);
 
         if (cursorShouldBeVisible && game.cursorHidden)
         {
@@ -214,7 +343,13 @@ int main()
         {
             MainMenuAction action = DrawMainMenu(screenWidth, screenHeight);
 
-            if (game.accountOpen)
+            if (game.settingsOpen)
+            {
+                DrawSettingsOverlay(game, screenWidth, screenHeight);
+                if ((EscapePressedOnce() || PadPausePressed()) && !SettingsCapturingInput())
+                    game.settingsOpen = false;
+            }
+            else if (game.accountOpen)
             {
                 DrawAccountPanel(game, screenWidth, screenHeight);
                 if (EscapePressedOnce())
@@ -225,6 +360,10 @@ int main()
             else if (action == MainMenuAction::Account)
             {
                 game.accountOpen = true;
+            }
+            else if (action == MainMenuAction::Settings)
+            {
+                game.settingsOpen = true;
             }
             else if (action == MainMenuAction::Multiplayer)
             {
@@ -347,39 +486,50 @@ int main()
 
             if (game.state == GameState::Paused)
             {
-                PauseMenuAction action = DrawPauseMenu(screenWidth, screenHeight);
+                if (game.settingsOpen)
+                {
+                    DrawSettingsOverlay(game, screenWidth, screenHeight);
+                }
+                else
+                {
+                    PauseMenuAction action = DrawPauseMenu(screenWidth, screenHeight);
 
-                if (action == PauseMenuAction::Resume)
-                {
-                    game.state = GameState::Playing;
-                }
-                else if (action == PauseMenuAction::ExitToMenu)
-                {
-                    // Save world before exiting (host saves its own world; a joined world is not saved here)
-                    if (!game.currentWorldName.empty() && (!game.mpConnected || game.hostingWorld))
+                    if (action == PauseMenuAction::Resume)
                     {
-                        SaveWorld(game, game.currentWorldName);
+                        game.state = GameState::Playing;
                     }
-                    MultiplayerLeave(game);
-                    ResetWorld(game);
-                    game.state = GameState::MainMenu;
-                    selectedWorldIndex = -1;
-                }
-                else if (action == PauseMenuAction::ToggleFriends)
-                {
-                    game.friendsAllowed = !game.friendsAllowed;
-                }
-                else if (action == PauseMenuAction::OpenMpPanel)
-                {
-                    game.mpPanelOpen = true;
-                    game.state = GameState::Playing;
-                }
-                else if (action == PauseMenuAction::Quit)
-                {
-                    // Save before quitting so progress is not lost.
-                    SaveCurrentWorld(game);
-                    MultiplayerLeave(game);
-                    game.running = false;
+                    else if (action == PauseMenuAction::OpenSettings)
+                    {
+                        game.settingsOpen = true;
+                    }
+                    else if (action == PauseMenuAction::ExitToMenu)
+                    {
+                        // Save world before exiting (host saves its own world; a joined world is not saved here)
+                        if (!game.currentWorldName.empty() && (!game.mpConnected || game.hostingWorld))
+                        {
+                            SaveWorld(game, game.currentWorldName);
+                        }
+                        MultiplayerLeave(game);
+                        ResetWorld(game);
+                        game.state = GameState::MainMenu;
+                        selectedWorldIndex = -1;
+                    }
+                    else if (action == PauseMenuAction::ToggleFriends)
+                    {
+                        game.friendsAllowed = !game.friendsAllowed;
+                    }
+                    else if (action == PauseMenuAction::OpenMpPanel)
+                    {
+                        game.mpPanelOpen = true;
+                        game.state = GameState::Playing;
+                    }
+                    else if (action == PauseMenuAction::Quit)
+                    {
+                        // Save before quitting so progress is not lost.
+                        SaveCurrentWorld(game);
+                        MultiplayerLeave(game);
+                        game.running = false;
+                    }
                 }
             }
         }
@@ -406,6 +556,8 @@ int main()
         };
         DrawTexturePro(game.target.texture, source, dest, Vector2{ 0.0f, 0.0f }, 0.0f, WHITE);
         EndDrawing();
+        if (devLocal)
+            std::fflush(stdout);
     }
 
     // Closing the window (or any quit path) while in a world must save it.
@@ -418,6 +570,7 @@ int main()
     MultiplayerLeave(game);
 
     AccountShutdown(game.account);
+    AudioShutdown();
     Terrain::Unload();
     UnloadRenderTexture(game.target);
     CloseWindow();

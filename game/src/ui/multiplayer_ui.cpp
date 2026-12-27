@@ -41,7 +41,7 @@ static std::string FindFriendName(const AccountView& view, const std::string& ui
 
 static bool DrawTextField(Rectangle box, const char* text, bool active, int fontSize = 22)
 {
-    Vector2 mouse = GetMousePosition();
+    Vector2 mouse = PointerPos();
     bool hovered = CheckCollisionPointRec(mouse, box);
     DrawRectangleRounded(box, 0.25f, 8, Color{ 240, 245, 255, 255 });
     DrawRectangleRoundedLinesEx(box, 0.25f, 8, active ? 2.5f : 1.5f, active ? Color{ 90, 170, 255, 255 } : Color{ 110, 126, 162, 255 });
@@ -51,7 +51,7 @@ static bool DrawTextField(Rectangle box, const char* text, bool active, int font
         int tw = MeasureText(text, fontSize);
         DrawText("|", (int)box.x + 12 + tw, (int)(box.y + box.height / 2 - fontSize / 2 - 1), fontSize, Color{ 18, 22, 34, 255 });
     }
-    return hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    return hovered && PointerPressed();
 }
 
 static void TypeChars(char* buffer, int capacity)
@@ -125,10 +125,11 @@ void DrawMultiplayerScreen(Game& game, int screenWidth, int screenHeight)
         DrawRectangleRounded(row, 0.3f, 8, chosen ? Color{ 66, 104, 176, 255 } : Color{ 38, 48, 78, 255 });
         DrawRectangleRoundedLinesEx(row, 0.3f, 8, 1.5f, chosen ? Color{ 150, 190, 255, 255 } : Color{ 66, 80, 118, 255 });
         DrawText(FitLabel(worlds[i].name, 24, panelW - 100).c_str(), (int)row.x + 16, (int)row.y + 9, 24, RAYWHITE);
-        if (CheckCollisionPointRec(GetMousePosition(), row) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+        if (CheckCollisionPointRec(PointerPos(), row) && PointerPressed())
         {
             selectedWorld = i;
             error.clear();
+            AudioPlay(GameSound::Click);
         }
     }
     if (worlds.size() > 6)
@@ -150,12 +151,14 @@ void DrawMultiplayerScreen(Game& game, int screenWidth, int screenHeight)
         error = !canPlay ? "Sign in with a verified account first." : "Select a world.";
     }
 
+    std::string portNote = std::string("Port ") + std::to_string(MultiplayerPort()) + " (change it in Settings).";
     const char* hostNote1 = "Keep the game open while you host: your computer runs the world.";
-    const char* hostNote2 = "Your public IP and port are shared in the Open worlds list.";
-    const char* hostNote3 = "Add friends to the whitelist, kick or ban players in game with P.";
-    DrawText(hostNote1, leftX + 28, panelY + panelH - 76, 18, Color{ 165, 182, 214, 255 });
-    DrawText(hostNote2, leftX + 28, panelY + panelH - 52, 18, Color{ 165, 182, 214, 255 });
-    DrawText(hostNote3, leftX + 28, panelY + panelH - 28, 18, Color{ 165, 182, 214, 255 });
+    const char* hostNote2 = "With handoff ON, another player becomes host when you leave.";
+    const char* hostNote3 = "In game press P for players, kick, ban, whitelist and handoff.";
+    DrawText(portNote.c_str(), leftX + 28, panelY + panelH - 100, 18, Color{ 165, 182, 214, 255 });
+    DrawText(hostNote1, leftX + 28, panelY + panelH - 78, 18, Color{ 165, 182, 214, 255 });
+    DrawText(hostNote2, leftX + 28, panelY + panelH - 54, 18, Color{ 165, 182, 214, 255 });
+    DrawText(hostNote3, leftX + 28, panelY + panelH - 30, 18, Color{ 165, 182, 214, 255 });
 
     // ---- Join column ----
     DrawPanelBox(Rectangle{ (float)rightX, (float)panelY, (float)panelW, (float)panelH }, Color{ 24, 31, 54, 238 }, Styles::PanelBorder);
@@ -283,6 +286,8 @@ void DrawMpPanel(Game& game, int screenWidth, int screenHeight)
         }
         if (game.remotePlayers.empty())
             DrawText("Nobody else is here right now.", (int)panel.x + 40, y, 22, Color{ 175, 190, 220, 255 });
+        if (MultiplayerIsRedirecting())
+            DrawText("The host left. Reconnecting to the new host...", (int)panel.x + 32, (int)panel.y + 100, 22, Color{ 255, 210, 140, 255 });
         Rectangle leaveBtn = { panel.x + 32, panel.y + panelH - 68, 240.0f, 46.0f };
         if (DrawUiButton(leaveBtn, "Leave World", Color{ 236, 150, 150, 255 }))
         {
@@ -294,20 +299,45 @@ void DrawMpPanel(Game& game, int screenWidth, int screenHeight)
         return;
     }
 
-    // Host: whitelist toggle + players with kick/ban + whitelist / banned lists.
-    Rectangle wlBtn = { panel.x + 32, panel.y + 82, 300.0f, 46.0f };
+    // Host settings: whitelist, handoff after leave, open-world list.
+    float topY = panel.y + 74.0f;
+    Rectangle wlBtn = { panel.x + 32, topY, 280.0f, 44.0f };
     if (DrawUiButton(wlBtn, game.mpWhitelistOnly ? "Whitelist only: ON" : "Whitelist only: OFF",
         game.mpWhitelistOnly ? Color{ 88, 190, 120, 255 } : Color{ 214, 224, 240, 255 }))
     {
         game.mpWhitelistOnly = !game.mpWhitelistOnly;
     }
+    Rectangle keepBtn = { panel.x + 324, topY, 300.0f, 44.0f };
+    if (DrawUiButton(keepBtn, game.mpKeepOpen ? "Keep open if I leave: ON" : "Keep open if I leave: OFF",
+        game.mpKeepOpen ? Color{ 88, 190, 120, 255 } : Color{ 214, 224, 240, 255 }))
+    {
+        game.mpKeepOpen = !game.mpKeepOpen;
+    }
+    Rectangle publicBtn = { panel.x + 636, topY, 290.0f, 44.0f };
+    if (DrawUiButton(publicBtn, game.mpPublic ? "Open worlds list: ON" : "Open worlds list: OFF",
+        game.mpPublic ? Color{ 88, 190, 120, 255 } : Color{ 214, 224, 240, 255 }))
+    {
+        game.mpPublic = !game.mpPublic;
+        if (!game.mpPublic)
+            AccountDeleteLobby(game.account);
+    }
+    if (!view.publicIp.empty())
+    {
+        std::string addr = "Your address: " + view.publicIp + ":" + std::to_string(MultiplayerPort());
+        DrawText(addr.c_str(), (int)(panel.x + panelW - 32 - MeasureText(addr.c_str(), 19)), (int)topY + 12, 19, Color{ 150, 225, 160, 255 });
+    }
+
     DrawText(game.mpWhitelistOnly ? "Only allowed players can join." : "Any verified account can join (unless banned).",
-        (int)panel.x + 350, (int)panel.y + 96, 20, Color{ 175, 190, 220, 255 });
+        (int)panel.x + 32, (int)panel.y + 128, 19, Color{ 175, 190, 220, 255 });
+    DrawText(game.mpKeepOpen ? "If you leave, another player becomes host and everyone stays connected." : "If you leave, the world closes for everyone.",
+        (int)panel.x + 32, (int)panel.y + 152, 19, Color{ 175, 190, 220, 255 });
+    DrawText(game.mpPublic ? "Your world is shown in the Open worlds list." : "Not listed. Others can still join with your IP and port.",
+        (int)panel.x + 32, (int)panel.y + 176, 19, Color{ 175, 190, 220, 255 });
 
     // Left: connected players and banned players.
     int leftX = (int)panel.x + 32;
     int colW = 560;
-    int y = (int)panel.y + 152;
+    int y = (int)panel.y + 216;
     DrawText("Connected players", leftX, y, 28, RAYWHITE);
     y += 44;
     if (game.remotePlayers.empty())
@@ -317,19 +347,26 @@ void DrawMpPanel(Game& game, int screenWidth, int screenHeight)
         Rectangle row = { (float)leftX, (float)y, (float)colW, 52.0f };
         DrawRectangleRounded(row, 0.25f, 8, Color{ 36, 46, 76, 255 });
         bool wl = std::find(game.mpWhitelist.begin(), game.mpWhitelist.end(), remote.uid) != game.mpWhitelist.end();
-        std::string label = remote.name + (wl ? "  [allowed]" : "");
-        DrawText(FitLabel(label, 22, 250).c_str(), leftX + 14, y + 14, 22, RAYWHITE);
-        Rectangle wlToggle = { row.x + 286, row.y + 8, 124.0f, 36.0f };
+        std::string label = remote.name + (wl ? " [ok]" : "");
+        DrawText(FitLabel(label, 21, 168).c_str(), leftX + 12, y + 15, 21, RAYWHITE);
+        Rectangle wlToggle = { row.x + 186, row.y + 8, 90.0f, 36.0f };
         if (DrawUiButton(wlToggle, wl ? "Remove" : "Allow", wl ? Color{ 214, 224, 240, 255 } : Color{ 88, 190, 120, 255 }))
         {
             if (wl) game.mpWhitelist.erase(std::remove(game.mpWhitelist.begin(), game.mpWhitelist.end(), remote.uid), game.mpWhitelist.end());
             else if (std::find(game.mpWhitelist.begin(), game.mpWhitelist.end(), remote.uid) == game.mpWhitelist.end())
                 game.mpWhitelist.push_back(remote.uid);
         }
-        Rectangle kickBtn = { row.x + 416, row.y + 8, 68.0f, 36.0f };
+        Rectangle hostBtn = { row.x + 282, row.y + 8, 104.0f, 36.0f };
+        if (DrawUiButton(hostBtn, "Make host", Color{ 150, 190, 250, 255 }))
+        {
+            std::string uid = remote.uid;
+            MultiplayerMakeHost(game, uid);
+            return;
+        }
+        Rectangle kickBtn = { row.x + 392, row.y + 8, 78.0f, 36.0f };
         if (DrawUiButton(kickBtn, "Kick", Color{ 245, 205, 130, 255 }))
             MultiplayerKick(game, remote.uid, false);
-        Rectangle banBtn = { row.x + 488, row.y + 8, 64.0f, 36.0f };
+        Rectangle banBtn = { row.x + 476, row.y + 8, 76.0f, 36.0f };
         if (DrawUiButton(banBtn, "Ban", Color{ 236, 150, 150, 255 }))
             MultiplayerKick(game, remote.uid, true);
         y += 58;
@@ -358,7 +395,7 @@ void DrawMpPanel(Game& game, int screenWidth, int screenHeight)
     // Right: whitelist. Friends first, then any extra allowed ids.
     int rightX = leftX + colW + 32;
     int rightW = (int)panel.x + panelW - 32 - rightX;
-    y = (int)panel.y + 152;
+    y = (int)panel.y + 216;
     DrawText("Whitelist", rightX, y, 28, RAYWHITE);
     y += 36;
     DrawText("Allow friends here so they can join a whitelisted world.", rightX, y, 18, Color{ 175, 190, 220, 255 });

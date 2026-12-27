@@ -31,12 +31,13 @@ namespace Styles
     inline const int MainMenuSubtitleY     = 190;
     inline const int MainMenuSubtitleSize  = 24;
     inline const int MainMenuPlayY         = 270;
-    inline const int MainMenuAccountY      = 342;
-    inline const int MainMenuMultiplayerY  = 414;
-    inline const int MainMenuQuitY         = 486;
+    inline const int MainMenuMultiplayerY  = 342;
+    inline const int MainMenuAccountY      = 414;
+    inline const int MainMenuSettingsY     = 486;
+    inline const int MainMenuQuitY         = 558;
     inline const int MainMenuBtnWidth      = 300;
     inline const int MainMenuBtnHeight     = 60;
-    inline const int MainMenuHelpTextY     = 590;
+    inline const int MainMenuHelpTextY     = 644;
 
     // ---- World selection layout ----
     inline const int  SelectionLeftX       = ScreenWidth / 2 - 420;
