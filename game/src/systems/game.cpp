@@ -5,6 +5,7 @@
 #include "../ui/stamina.h"
 #include "../ui/styles.h"
 #include "texture.h"
+#include "terrain.h"
 #include "movement.h"
 #include "camera.h"
 #include "collision.h"
@@ -119,87 +120,12 @@ void ResetPlayer(Player& player)
 // Very simple heightmap terrain: flat near spawn, one small hill near center.
 float GetTerrainHeight(float x, float z)
 {
-    float dist = std::sqrt(x * x + z * z);
-    float radius = 30.0f;
-    float height = 15.0f;
-    if (dist < radius)
-    {
-        float t = dist / radius;
-        return height * (1.0f - t * t * t);
-    }
-    return 0.0f;
-}
-
-Color TerrainColor(float h)
-{
-    float t = h / 15.0f;
-    if (t < 0.5f)
-    {
-        float s = t / 0.5f;
-        return Color{
-            (unsigned char)(34 + s * (100 - 34)),
-            (unsigned char)(139 + s * (180 - 139)),
-            (unsigned char)(34 + s * (60 - 34)),
-            255
-        };
-    }
-    float s = (t - 0.5f) / 0.5f;
-    return Color{
-        (unsigned char)(100 + s * (139 - 100)),
-        (unsigned char)(180 + s * (90 - 180)),
-        (unsigned char)(60 + s * (60 - 60)),
-        255
-    };
+    return Terrain::Height(x, z);
 }
 
 void DrawTerrainMesh()
 {
-    Texture_EnsureGrassLoaded();
-
-    const int size = (int)GRID_SIZE;
-    const float half = GRID_SIZE / 2.0f;
-
-    rlDisableBackfaceCulling();
-    rlEnableTexture(Texture_GetGrass().id);
-
-    const int CHUNK = 30; // 30*100*2 = 6000 tris, under default RL batch limit 8192
-
-    for (int z0 = 0; z0 < size; z0 += CHUNK)
-    {
-        int z1 = z0 + CHUNK;
-        if (z1 > size) z1 = size;
-
-        rlBegin(RL_TRIANGLES);
-        rlColor4ub(255, 255, 255, 255);
-
-        for (int z = z0; z < z1; z++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float wx0 = x - half;
-                float wx1 = wx0 + 1.0f;
-                float wz0 = z - half;
-                float wz1 = wz0 + 1.0f;
-
-                float h00 = GetTerrainHeight(wx0, wz0);
-                float h10 = GetTerrainHeight(wx1, wz0);
-                float h01 = GetTerrainHeight(wx0, wz1);
-                float h11 = GetTerrainHeight(wx1, wz1);
-
-                rlTexCoord2f(0.0f, 0.0f); rlVertex3f(wx0, h00, wz0);
-                rlTexCoord2f(1.0f, 0.0f); rlVertex3f(wx1, h10, wz0);
-                rlTexCoord2f(1.0f, 1.0f); rlVertex3f(wx1, h11, wz1);
-                rlTexCoord2f(0.0f, 0.0f); rlVertex3f(wx0, h00, wz0);
-                rlTexCoord2f(0.0f, 1.0f); rlVertex3f(wx0, h01, wz1);
-                rlTexCoord2f(1.0f, 1.0f); rlVertex3f(wx1, h11, wz1);
-            }
-        }
-
-        rlEnd();
-    }
-
-    rlDisableTexture();
-    rlEnableBackfaceCulling();
+    Terrain::Draw();
 }
 
 void ResetWorld(Game& game)
@@ -245,6 +171,7 @@ void InitGame(Game& game)
     game.running = true;
     game.cursorHidden = false;
 
+    Terrain::Generate(1337u);
     ResetWorld(game);
 }
 

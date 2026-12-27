@@ -1,5 +1,6 @@
 #include "movement.h"
 #include "collision.h"
+#include "terrain.h"
 #include "raymath.h"
 
 #include <algorithm>
@@ -19,9 +20,9 @@ static const float GRAVITY = 15.0f;
 static const float STAMINA_DEPLETION_RATE = 25.0f;
 static const float STAMINA_REGEN_RATE = 12.5f;
 static const float SPRINT_END_DELAY = 0.5f;
-// The drawn terrain is 100 x 100 units (from -50 to +50). Keep the player
-// inside it so you cannot walk off the edge of the world.
-static const float TERRAIN_LIMIT = 49.5f;
+// The terrain is a Terrain::Size square. Keep the player inside it so you
+// cannot walk off the edge of the world.
+static const float TERRAIN_LIMIT = Terrain::Limit;
 
 static bool CollidesWithAnySide(const Vector3& position, const std::vector<BoxCollider>& boxes)
 {

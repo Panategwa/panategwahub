@@ -1,5 +1,6 @@
 #include "raylib.h"
 #include "src/systems/game.h"
+#include "src/systems/terrain.h"
 #include "src/ui/inventory.h"
 #include "src/ui/styles.h"
 
@@ -306,6 +307,7 @@ int main()
         SaveWorld(game, game.currentWorldName);
     }
 
+    Terrain::Unload();
     UnloadRenderTexture(game.target);
     CloseWindow();
     return 0;

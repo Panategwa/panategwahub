@@ -10,6 +10,7 @@ add_subdirectory(raylib-5.5)
 add_executable(XenoterraEngine
     main.cpp
     src/systems/game.cpp
+    src/systems/terrain.cpp
     src/systems/texture.cpp
     src/systems/inventory.cpp
     src/systems/collision.cpp
