@@ -3,6 +3,8 @@
 #include "src/systems/terrain.h"
 #include "src/ui/inventory.h"
 #include "src/ui/map.h"
+#include "src/ui/crafting.h"
+#include "src/ui/account_panel.h"
 #include "src/ui/styles.h"
 
 #include <cmath>
@@ -93,6 +95,7 @@ int main()
     game.target = LoadRenderTexture(DESIGN_WIDTH, DESIGN_HEIGHT);
     SetTextureFilter(game.target.texture, TEXTURE_FILTER_BILINEAR);
     InitGame(game);
+    AccountStartup(game.account);
 
     while (game.running && !WindowShouldClose())
     {
@@ -110,16 +113,26 @@ int main()
             if (game.saveToastTimer < 0.0f) game.saveToastTimer = 0.0f;
         }
 
+        AccountAutoSync(game.account, GetFrameTime());
+
         if (game.state == GameState::Playing)
         {
-            if (IsKeyPressed(KEY_M))
+            if (IsKeyPressed(KEY_M) && !game.craftingOpen)
             {
                 game.mapOpen = !game.mapOpen;
+            }
+            if (IsKeyPressed(KEY_C) && !game.mapOpen && !game.inventory.storageOpen && !game.inventory.isHolding)
+            {
+                game.craftingOpen = !game.craftingOpen;
             }
 
             if (EscapePressedOnce())
             {
-                if (game.mapOpen)
+                if (game.craftingOpen)
+                {
+                    game.craftingOpen = false;
+                }
+                else if (game.mapOpen)
                 {
                     game.mapOpen = false;
                 }
@@ -134,8 +147,8 @@ int main()
                 {
                     SaveCurrentWorld(game);
                 }
-                // While the map is open the world is on hold.
-                if (!game.mapOpen)
+                // While the map or the crafting panel is open the world is on hold.
+                if (!game.mapOpen && !game.craftingOpen)
                 {
                     UpdateGameplay(game, screenWidth, screenHeight);
                 }
@@ -150,7 +163,7 @@ int main()
         }
 
         // Determine cursor visibility: inventory active OR game not in Playing state
-        bool cursorShouldBeVisible = game.inventory.storageOpen || game.inventory.isHolding || game.mapOpen || (game.state != GameState::Playing);
+        bool cursorShouldBeVisible = game.inventory.storageOpen || game.inventory.isHolding || game.mapOpen || game.craftingOpen || game.accountOpen || (game.state != GameState::Playing);
 
         if (cursorShouldBeVisible && game.cursorHidden)
         {
@@ -170,7 +183,19 @@ int main()
         {
             MainMenuAction action = DrawMainMenu(screenWidth, screenHeight);
 
-            if (action == MainMenuAction::Play)
+            if (game.accountOpen)
+            {
+                DrawAccountPanel(game, screenWidth, screenHeight);
+                if (EscapePressedOnce())
+                {
+                    game.accountOpen = false;
+                }
+            }
+            else if (action == MainMenuAction::Account)
+            {
+                game.accountOpen = true;
+            }
+            else if (action == MainMenuAction::Play)
             {
                 game.state = GameState::WorldSelection;
             }
@@ -266,6 +291,11 @@ int main()
                 DrawMapOverlay(game, screenWidth, screenHeight);
             }
 
+            if (game.craftingOpen && game.state == GameState::Playing)
+            {
+                DrawCraftingOverlay(game, screenWidth, screenHeight);
+            }
+
             if (game.state == GameState::Paused)
             {
                 PauseMenuAction action = DrawPauseMenu(screenWidth, screenHeight);
@@ -329,6 +359,7 @@ int main()
         SaveWorld(game, game.currentWorldName);
     }
 
+    AccountShutdown(game.account);
     Terrain::Unload();
     UnloadRenderTexture(game.target);
     CloseWindow();

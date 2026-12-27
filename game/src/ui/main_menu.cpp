@@ -78,6 +78,12 @@ MainMenuAction DrawMainMenu(int screenWidth, int screenHeight)
         (float)Styles::MainMenuBtnWidth,
         (float)Styles::MainMenuBtnHeight
     };
+    Rectangle accountBtn = {
+        screenWidth / 2.0f - Styles::MainMenuBtnWidth / 2.0f,
+        (float)Styles::MainMenuAccountY,
+        (float)Styles::MainMenuBtnWidth,
+        (float)Styles::MainMenuBtnHeight
+    };
     Rectangle quitBtn = {
         screenWidth / 2.0f - Styles::MainMenuBtnWidth / 2.0f,
         (float)Styles::MainMenuQuitY,
@@ -86,10 +92,11 @@ MainMenuAction DrawMainMenu(int screenWidth, int screenHeight)
     };
 
     if (DrawUiButton(playBtn, "Play")) return MainMenuAction::Play;
+    if (DrawUiButton(accountBtn, "Account")) return MainMenuAction::Account;
     if (DrawUiButton(quitBtn, "Quit")) return MainMenuAction::Quit;
 
-    DrawText("WASD = move   SPACE = jump   ESC = pause",
-        screenWidth / 2 - MeasureText("WASD = move   SPACE = jump   ESC = pause", 20) / 2,
+    DrawText("WASD = move   SPACE = jump   C = craft   M = map   ESC = pause",
+        screenWidth / 2 - MeasureText("WASD = move   SPACE = jump   C = craft   M = map   ESC = pause", 20) / 2,
         Styles::MainMenuHelpTextY, 20, Styles::HintTextColor);
 
     std::string ver = std::string("v") + Styles::GameVersion;

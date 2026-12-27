@@ -13,16 +13,35 @@ static const float STICK_HEIGHT = 0.35f;
 
 static const float PLANT_SIZE = 1.0f;
 static const float MOUSE_SENSITIVITY = 0.002f;
-static const float PLAYER_MOVE_SPEED = 3.0f;
-static const float SPRINT_SPEED = 6.0f;
-static const float JUMP_SPEED = 7.0f;
-static const float GRAVITY = 15.0f;
+
+// --- Movement feel (all speeds in units per second) ---
+static const float WALK_SPEED = 3.2f;      // target speed while walking
+static const float SPRINT_SPEED = 6.0f;    // target speed while sprinting
+static const float SWIM_SPEED = 1.8f;      // target speed in water
+static const float JUMP_SPEED = 7.0f;      // upward speed of a jump
+static const float GRAVITY = 15.0f;        // downward acceleration
+// Acceleration: the horizontal velocity eases toward the target speed at this
+// rate (per second). Bigger = quicker. The easing is frame-rate independent.
+static const float GROUND_ACCEL = 13.0f;   // speeding up on the ground
+static const float GROUND_STOP = 16.0f;    // slowing down on the ground
+static const float AIR_ACCEL = 3.0f;       // steering while in the air
+static const float WATER_ACCEL = 4.0f;     // speeding up in water
+static const float STEP_SNAP = 0.4f;       // max drop snapped when walking downhill
+
 static const float STAMINA_DEPLETION_RATE = 25.0f;
 static const float STAMINA_REGEN_RATE = 12.5f;
 static const float SPRINT_END_DELAY = 0.5f;
 // The terrain is a Terrain::Size square. Keep the player inside it so you
 // cannot walk off the edge of the world.
 static const float TERRAIN_LIMIT = Terrain::Limit;
+static const float MAX_STEP_TIME = 0.05f;  // clamp huge frame times (window drag, lag)
+
+// Moves a value toward its target with smooth exponential easing.
+static float EaseToward(float current, float target, float rate, float dt)
+{
+    float t = 1.0f - std::exp(-rate * dt);
+    return current + (target - current) * t;
+}
 
 static bool CollidesWithAnySide(const Vector3& position, const std::vector<BoxCollider>& boxes)
 {
@@ -126,13 +145,16 @@ static void TryMoveX(Player& player, float deltaX, const std::vector<BoxCollider
     if (player.position.x > TERRAIN_LIMIT || player.position.x < -TERRAIN_LIMIT)
     {
         player.position.x = oldX;
+        player.velocity.x = 0.0f;
         return;
     }
 
     float playerFeetY = player.position.y - PLAYER_HALF_SIZE.y;
     if (CollidesWithAnySide(player.position, boxes) || CollidesWithRocks(player.position, rocks, playerFeetY) || CollidesWithSticks(player.position, sticks, playerFeetY) || CollidesWithPlants(player.position, plants, playerFeetY))
     {
+        // Blocked by a wall: lose the horizontal speed in this direction.
         player.position.x = oldX;
+        player.velocity.x = 0.0f;
     }
 }
 
@@ -146,6 +168,7 @@ static void TryMoveZ(Player& player, float deltaZ, const std::vector<BoxCollider
     if (player.position.z > TERRAIN_LIMIT || player.position.z < -TERRAIN_LIMIT)
     {
         player.position.z = oldZ;
+        player.velocity.z = 0.0f;
         return;
     }
 
@@ -153,6 +176,7 @@ static void TryMoveZ(Player& player, float deltaZ, const std::vector<BoxCollider
     if (CollidesWithAnySide(player.position, boxes) || CollidesWithRocks(player.position, rocks, playerFeetY) || CollidesWithSticks(player.position, sticks, playerFeetY) || CollidesWithPlants(player.position, plants, playerFeetY))
     {
         player.position.z = oldZ;
+        player.velocity.z = 0.0f;
     }
 }
 
@@ -285,7 +309,11 @@ static void TryMoveY(Player& player, float deltaY, const std::vector<BoxCollider
 
 void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes, std::vector<Item>& rocks, std::vector<Item>& sticks, const std::vector<Item>& plants, bool lockCamera)
 {
+    // Clamp the step so a long frame (window drag, lag) cannot push the player
+    // through walls or launch them.
     float dt = GetFrameTime();
+    if (dt <= 0.0f) dt = 1.0f / 60.0f;
+    if (dt > MAX_STEP_TIME) dt = MAX_STEP_TIME;
 
     Vector2 mouseDelta = GetMouseDelta();
 
@@ -305,23 +333,28 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
     };
     Vector3 right = { -forward.z, 0.0f, forward.x };
 
-    Vector3 move = { 0.0f, 0.0f, 0.0f };
+    Vector3 wish = { 0.0f, 0.0f, 0.0f };
 
-    if (IsKeyDown(KEY_W)) move = Vector3Add(move, forward);
-    if (IsKeyDown(KEY_S)) move = Vector3Subtract(move, forward);
-    if (IsKeyDown(KEY_D)) move = Vector3Add(move, right);
-    if (IsKeyDown(KEY_A)) move = Vector3Subtract(move, right);
+    if (IsKeyDown(KEY_W)) wish = Vector3Add(wish, forward);
+    if (IsKeyDown(KEY_S)) wish = Vector3Subtract(wish, forward);
+    if (IsKeyDown(KEY_D)) wish = Vector3Add(wish, right);
+    if (IsKeyDown(KEY_A)) wish = Vector3Subtract(wish, right);
 
-    move.y = 0.0f;
+    wish.y = 0.0f;
     bool isMoving = false;
-    if (Vector3Length(move) > 0.0f)
+    if (Vector3Length(wish) > 0.0f)
     {
-        move = Vector3Normalize(move);
+        wish = Vector3Normalize(wish);
         isMoving = true;
     }
 
-    // Check if sprinting (Shift + moving)
-    bool isSprinting = isMoving && IsKeyDown(KEY_LEFT_SHIFT) && player.stamina > 0.0f;
+    // Floating in a lake: feet under the water surface.
+    float feetY = player.position.y - PLAYER_HALF_SIZE.y;
+    bool inWater = Terrain::IsWater(player.position.x, player.position.z) &&
+        feetY <= Terrain::WaterLevel + 0.05f;
+
+    // Check if sprinting (Shift + moving, not in water)
+    bool isSprinting = isMoving && IsKeyDown(KEY_LEFT_SHIFT) && player.stamina > 0.0f && !inWater;
 
     // Track sprint end time for delay
     if (isSprinting)
@@ -348,37 +381,59 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
         if (player.stamina > player.maxStamina) player.stamina = player.maxStamina;
     }
 
-    // Calculate speed based on sprinting and stamina
-    float currentMoveSpeed;
+    // Target speed based on sprinting, stamina and water
+    float targetSpeed;
     if (isSprinting)
     {
-        // Smoothly fade from sprint speed to walk speed as stamina depletes
+        // The sprint fades toward walk speed as stamina runs out.
         float staminaRatio = player.stamina / player.maxStamina;
-        float speedMultiplier = 0.5f + (0.5f * staminaRatio); // Minimum 50% of sprint speed
-        currentMoveSpeed = SPRINT_SPEED * speedMultiplier;
+        float speedMultiplier = 0.5f + (0.5f * staminaRatio);
+        targetSpeed = SPRINT_SPEED * speedMultiplier;
+    }
+    else if (inWater)
+    {
+        targetSpeed = SWIM_SPEED;
     }
     else
     {
-        currentMoveSpeed = PLAYER_MOVE_SPEED;
+        targetSpeed = WALK_SPEED;
     }
 
-    TryMoveX(player, move.x * currentMoveSpeed * dt, boxes, rocks, sticks, plants);
-    TryMoveZ(player, move.z * currentMoveSpeed * dt, boxes, rocks, sticks, plants);
+    // Ease the horizontal velocity toward the wanted velocity (acceleration).
+    Vector3 targetVelocity = { wish.x * targetSpeed, 0.0f, wish.z * targetSpeed };
+    float accelRate;
+    if (inWater) accelRate = WATER_ACCEL;
+    else if (player.onGround) accelRate = isMoving ? GROUND_ACCEL : GROUND_STOP;
+    else accelRate = AIR_ACCEL;
 
-    if (player.onGround)
-    {
-        float floorY = Terrain::FloorHeight(player.position.x, player.position.z);
-        if (player.position.y < floorY + PLAYER_HALF_SIZE.y)
-        {
-            player.position.y = floorY + PLAYER_HALF_SIZE.y;
-            player.velocity.y = 0.0f;
-        }
-    }
+    player.velocity.x = EaseToward(player.velocity.x, targetVelocity.x, accelRate, dt);
+    player.velocity.z = EaseToward(player.velocity.z, targetVelocity.z, accelRate, dt);
+    if (std::fabs(player.velocity.x) < 0.01f && !isMoving) player.velocity.x = 0.0f;
+    if (std::fabs(player.velocity.z) < 0.01f && !isMoving) player.velocity.z = 0.0f;
 
+    bool wasOnGround = player.onGround;
+    TryMoveX(player, player.velocity.x * dt, boxes, rocks, sticks, plants);
+    TryMoveZ(player, player.velocity.z * dt, boxes, rocks, sticks, plants);
+
+    bool jumped = false;
     if (IsKeyPressed(KEY_SPACE) && player.onGround)
     {
         player.velocity.y = JUMP_SPEED;
         player.onGround = false;
+        jumped = true;
+    }
+
+    // Walking down a slope: stick to the ground instead of briefly falling.
+    if (wasOnGround && !jumped && player.velocity.y <= 0.0f)
+    {
+        float floorY = Terrain::FloorHeight(player.position.x, player.position.z);
+        float feet = player.position.y - PLAYER_HALF_SIZE.y;
+        if (feet > floorY && feet - floorY <= STEP_SNAP)
+        {
+            player.position.y = floorY + PLAYER_HALF_SIZE.y;
+            player.velocity.y = 0.0f;
+            player.onGround = true;
+        }
     }
 
     player.velocity.y -= GRAVITY * dt;

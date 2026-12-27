@@ -20,6 +20,12 @@ static const char* GetItemDescription(ItemType type)
             return "A wooden stick. Light and easy to carry.";
         case ItemType::Plant:
             return "A leafy plant. Keep it for food or crafting.";
+        case ItemType::Campfire:
+            return "A warm fire. Aim at the ground and right-click to place it.";
+        case ItemType::Pickaxe:
+            return "Select it, look at a boulder and left-click to break it into rocks.";
+        case ItemType::Block:
+            return "A stone block. Aim and right-click to place it. Stack blocks to climb.";
         case ItemType::Empty:
         default:
             return "This slot is empty.";

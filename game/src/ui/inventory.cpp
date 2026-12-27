@@ -5,6 +5,34 @@
 
 extern Game* currentGame;
 
+static Color GetItemIconColor(ItemType type)
+{
+    switch (type)
+    {
+        case ItemType::Rock: return Color{ 140, 140, 140, 255 };
+        case ItemType::Stick: return Color{ 139, 69, 19, 255 };
+        case ItemType::Plant: return Color{ 34, 139, 34, 255 };
+        case ItemType::Campfire: return Color{ 255, 150, 40, 255 };
+        case ItemType::Pickaxe: return Color{ 120, 135, 160, 255 };
+        case ItemType::Block: return Color{ 175, 175, 182, 255 };
+        default: return Color{ 140, 140, 140, 255 };
+    }
+}
+
+static const char* GetItemIconLetter(ItemType type)
+{
+    switch (type)
+    {
+        case ItemType::Rock: return "R";
+        case ItemType::Stick: return "S";
+        case ItemType::Plant: return "P";
+        case ItemType::Campfire: return "C";
+        case ItemType::Pickaxe: return "K";
+        case ItemType::Block: return "B";
+        default: return "";
+    }
+}
+
 static void ClearSlot(ItemStack& slot)
 {
     slot.type = ItemType::Empty;
@@ -191,15 +219,7 @@ static void DrawItemIcon(float centerX, float centerY, const ItemStack& slot)
     
     if (slot.type != ItemType::Empty)
     {
-        Color itemColor = Color{ 140, 140, 140, 255 };
-        if (slot.type == ItemType::Stick)
-        {
-            itemColor = Color{ 139, 69, 19, 255 };
-        }
-        else if (slot.type == ItemType::Plant)
-        {
-            itemColor = Color{ 34, 139, 34, 255 };
-        }
+        Color itemColor = GetItemIconColor(slot.type);
         DrawRectangle(
             (int)rect.x + 8,
             (int)rect.y + 8,
@@ -208,17 +228,10 @@ static void DrawItemIcon(float centerX, float centerY, const ItemStack& slot)
             itemColor
         );
 
-        if (slot.type == ItemType::Rock)
+        const char* letter = GetItemIconLetter(slot.type);
+        if (letter[0] != '\0')
         {
-            DrawText("R", (int)rect.x + 18, (int)rect.y + 12, 24, BLACK);
-        }
-        else if (slot.type == ItemType::Stick)
-        {
-            DrawText("S", (int)rect.x + 18, (int)rect.y + 12, 24, BLACK);
-        }
-        else if (slot.type == ItemType::Plant)
-        {
-            DrawText("P", (int)rect.x + 18, (int)rect.y + 12, 24, BLACK);
+            DrawText(letter, (int)rect.x + 18, (int)rect.y + 12, 24, BLACK);
         }
 
         if (slot.count > 1)
@@ -251,15 +264,7 @@ static void DrawSlot(Rectangle rect, const ItemStack& slot, bool selected, bool 
 
     if (slot.type != ItemType::Empty)
     {
-        Color itemColor = Color{ 140, 140, 140, 255 };
-        if (slot.type == ItemType::Stick)
-        {
-            itemColor = Color{ 139, 69, 19, 255 };
-        }
-        else if (slot.type == ItemType::Plant)
-        {
-            itemColor = Color{ 34, 139, 34, 255 };
-        }
+        Color itemColor = GetItemIconColor(slot.type);
         DrawRectangle(
             (int)rect.x + 8,
             (int)rect.y + 8,
@@ -268,17 +273,10 @@ static void DrawSlot(Rectangle rect, const ItemStack& slot, bool selected, bool 
             itemColor
         );
 
-        if (slot.type == ItemType::Rock)
+        const char* letter = GetItemIconLetter(slot.type);
+        if (letter[0] != '\0')
         {
-            DrawText("R", (int)rect.x + 18, (int)rect.y + 12, 24, BLACK);
-        }
-        else if (slot.type == ItemType::Stick)
-        {
-            DrawText("S", (int)rect.x + 18, (int)rect.y + 12, 24, BLACK);
-        }
-        else if (slot.type == ItemType::Plant)
-        {
-            DrawText("P", (int)rect.x + 18, (int)rect.y + 12, 24, BLACK);
+            DrawText(letter, (int)rect.x + 18, (int)rect.y + 12, 24, BLACK);
         }
 
         if (slot.count > 1)

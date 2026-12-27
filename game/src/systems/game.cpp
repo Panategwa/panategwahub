@@ -1,5 +1,6 @@
 #include "game.h"
 #include "inventory.h"
+#include "crafting.h"
 #include "../ui/inventory.h"
 #include "../ui/selected_item.h"
 #include "../ui/stamina.h"
@@ -54,6 +55,9 @@ static Vector3 GetItemHalfExtents(ItemType type)
         case ItemType::Rock:  return { ROCK_SIZE / 2.0f, ROCK_SIZE / 2.0f, ROCK_SIZE / 2.0f };
         case ItemType::Stick: return { STICK_WIDTH / 2.0f, STICK_HEIGHT / 2.0f, STICK_DEPTH / 2.0f };
         case ItemType::Plant: return { PLANT_SIZE / 2.0f, PLANT_SIZE / 2.0f, PLANT_SIZE / 2.0f };
+        case ItemType::Campfire: return { 0.35f, 0.15f, 0.35f };
+        case ItemType::Pickaxe: return { 0.4f, 0.1f, 0.1f };
+        case ItemType::Block: return { 0.5f, 0.5f, 0.5f };
         default:              return { ROCK_SIZE / 2.0f, ROCK_SIZE / 2.0f, ROCK_SIZE / 2.0f };
     }
 }
@@ -167,6 +171,10 @@ void ResetWorld(Game& game)
     game.friendsAllowed = false;
     game.saveToastTimer = 0.0f;
     game.mapOpen = false;
+    game.craftingOpen = false;
+    game.campfires.clear();
+    game.message.clear();
+    game.messageTimer = 0.0f;
     game.explored.assign(MAP_CELLS * MAP_CELLS, 0);
     RevealExplored(game, game.player.position.x, game.player.position.z, EXPLORE_RADIUS);
 
@@ -381,6 +389,95 @@ static Vector3 GetDropSpawnPosition(const Game& game, ItemType dropType)
     };
 }
 
+// Places a campfire on the ground under the crosshair target.
+static bool PlaceCampfire(Game& game)
+{
+    Vector3 target = GetDropSpawnPosition(game, ItemType::Campfire);
+    if (std::fabs(target.x) > Terrain::Limit || std::fabs(target.z) > Terrain::Limit)
+    {
+        ShowGameMessage(game, "You cannot build past the edge of the world.");
+        return false;
+    }
+    float ground = Terrain::Height(target.x, target.z);
+    if (ground < Terrain::WaterLevel)
+    {
+        ShowGameMessage(game, "You cannot place a campfire in water.");
+        return false;
+    }
+    Vector3 pos = { target.x, ground + 0.15f, target.z };
+    // Keep it clear of the player so you do not stand inside the fire.
+    if (std::fabs(pos.x - game.player.position.x) < 0.75f &&
+        std::fabs(pos.z - game.player.position.z) < 0.75f &&
+        std::fabs(pos.y - game.player.position.y) < 1.2f)
+    {
+        ShowGameMessage(game, "Too close. Aim a little farther away.");
+        return false;
+    }
+
+    Item fire;
+    fire.type = ItemType::Campfire;
+    fire.position = pos;
+    fire.velocity = { 0.0f, 0.0f, 0.0f };
+    fire.mass = 1.0f;
+    fire.onGround = true;
+    game.campfires.push_back(fire);
+    ShowGameMessage(game, "Campfire placed");
+    return true;
+}
+
+// Places a 1x1x1 stone block on a 1-unit grid so stacked blocks line up.
+static bool PlaceBlock(Game& game)
+{
+    Vector3 target = GetDropSpawnPosition(game, ItemType::Block);
+    if (std::fabs(target.x) > Terrain::Limit - 1.0f || std::fabs(target.z) > Terrain::Limit - 1.0f)
+    {
+        ShowGameMessage(game, "You cannot build past the edge of the world.");
+        return false;
+    }
+
+    Vector3 cell = { std::floor(target.x) + 0.5f, std::floor(target.y) + 0.5f, std::floor(target.z) + 0.5f };
+    float ground = Terrain::Height(cell.x, cell.z);
+    if (cell.y - 0.5f < ground - 0.6f)
+        cell.y = std::floor(ground) + 0.5f;
+
+    const Vector3 half = { 0.5f, 0.5f, 0.5f };
+    auto Free = [&](const Vector3& c) -> bool
+    {
+        if (AABBIntersects(c, half, game.player.position, PLAYER_HALF_SIZE))
+            return false;
+        for (const auto& box : game.boulders)
+        {
+            if (AABBIntersects(c, half, box.center, box.halfSize))
+                return false;
+        }
+        return true;
+    };
+
+    bool found = false;
+    for (int lift = 0; lift <= 2 && !found; lift++)
+    {
+        Vector3 candidate = { cell.x, cell.y + (float)lift, cell.z };
+        if (Free(candidate))
+        {
+            cell = candidate;
+            found = true;
+        }
+    }
+    if (!found)
+    {
+        ShowGameMessage(game, "No room to place the block here.");
+        return false;
+    }
+
+    BoxCollider block;
+    block.center = cell;
+    block.halfSize = half;
+    block.placed = true;
+    game.boulders.push_back(block);
+    ShowGameMessage(game, "Stone block placed");
+    return true;
+}
+
 void TryDropSelectedItem(Game& game)
 {
     if (!IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
@@ -405,6 +502,46 @@ void TryDropSelectedItem(Game& game)
     }
     if (type == ItemType::Empty || count <= 0)
         return;
+    if (type == ItemType::Pickaxe)
+        return; // Tools stay in the bag.
+
+    // Takes one item from the held stack or from the selected slot.
+    auto ConsumeOne = [&]() {
+        if (game.inventory.isHolding)
+        {
+            game.inventory.heldItem.count--;
+            if (game.inventory.heldItem.count <= 0)
+            {
+                game.inventory.heldItem.type = ItemType::Empty;
+                game.inventory.heldItem.count = 0;
+                game.inventory.isHolding = false;
+            }
+        }
+        else
+        {
+            slotIdx = game.inventory.selectedSlot >= 0 ? game.inventory.selectedSlot : game.inventory.selectedHotbar;
+            ItemStack& slot = game.inventory.slots[slotIdx];
+            slot.count--;
+            if (slot.count <= 0)
+            {
+                slot.type = ItemType::Empty;
+                slot.count = 0;
+            }
+        }
+    };
+
+    if (type == ItemType::Campfire)
+    {
+        if (PlaceCampfire(game))
+            ConsumeOne();
+        return;
+    }
+    if (type == ItemType::Block)
+    {
+        if (PlaceBlock(game))
+            ConsumeOne();
+        return;
+    }
 
     Vector3 spawn = GetDropSpawnPosition(game, type);
     Vector3 half = GetItemHalfExtents(type);
@@ -457,27 +594,7 @@ void TryDropSelectedItem(Game& game)
     else if (type == ItemType::Plant)
         game.plants.push_back(item);
 
-    if (game.inventory.isHolding)
-    {
-        game.inventory.heldItem.count--;
-        if (game.inventory.heldItem.count <= 0)
-        {
-            game.inventory.heldItem.type = ItemType::Empty;
-            game.inventory.heldItem.count = 0;
-            game.inventory.isHolding = false;
-        }
-    }
-    else
-    {
-        slotIdx = game.inventory.selectedSlot >= 0 ? game.inventory.selectedSlot : game.inventory.selectedHotbar;
-        ItemStack& slot = game.inventory.slots[slotIdx];
-        slot.count--;
-        if (slot.count <= 0)
-        {
-            slot.type = ItemType::Empty;
-            slot.count = 0;
-        }
-    }
+    ConsumeOne();
 }
 
 static void UpdateItemPhysics(Item& item, const std::vector<BoxCollider>& boxes, std::vector<Item>& allRocks, std::vector<Item>& allSticks, std::vector<Item>& allPlants, float dt)
@@ -612,6 +729,38 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
         game.inventory.showDropPreview = !game.inventory.showDropPreview;
     TryDropSelectedItem(game);
 
+    if (game.messageTimer > 0.0f)
+    {
+        game.messageTimer -= dt;
+        if (game.messageTimer < 0.0f) game.messageTimer = 0.0f;
+    }
+
+    // Stone pickaxe: left-click a boulder to break it into rocks.
+    if (!game.inventory.storageOpen && !game.inventory.isHolding && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+    {
+        int slotIdx = game.inventory.selectedSlot >= 0 ? game.inventory.selectedSlot : game.inventory.selectedHotbar;
+        if (slotIdx >= 0 && game.inventory.slots[slotIdx].type == ItemType::Pickaxe)
+        {
+            ItemHit hit = RaycastItem(game);
+            if (hit.hit && hit.type == ItemTypeKind::Boulder)
+            {
+                if (TryAddRock(game.inventory, 2))
+                {
+                    game.boulders.erase(game.boulders.begin() + hit.index);
+                    ShowGameMessage(game, "Boulder broken: +2 Rocks");
+                }
+                else
+                {
+                    ShowGameMessage(game, "Your bag is full.");
+                }
+            }
+            else
+            {
+                ShowGameMessage(game, "Look at a boulder to break it.");
+            }
+        }
+    }
+
     // Update item physics (gravity and collision)
     for (auto& rock : game.rocks)
     {
@@ -655,12 +804,37 @@ static void DrawPlant(const Item& item)
     DrawCubeWires(leafPos, 0.6f, 0.6f, 0.6f, PLANT_LEAF_OUTLINE);
 }
 
+static void DrawCampfire(const Item& fire)
+{
+    Vector3 p = fire.position;
+    Color log = Color{ 110, 70, 35, 255 };
+    DrawCube({ p.x, p.y + 0.05f, p.z }, 0.9f, 0.14f, 0.14f, log);
+    DrawCube({ p.x, p.y + 0.12f, p.z }, 0.14f, 0.14f, 0.9f, log);
+
+    float flicker = 0.85f + 0.15f * std::sin((float)GetTime() * 11.0f + p.x * 1.7f + p.z);
+    float flameH = 0.6f * flicker;
+    DrawCube({ p.x, p.y + 0.2f + flameH * 0.5f, p.z }, 0.34f, flameH, 0.34f, Color{ 255, 150, 40, 255 });
+    DrawCube({ p.x, p.y + 0.28f + flameH * 0.5f, p.z }, 0.18f, flameH * 0.7f, 0.18f, Color{ 255, 228, 120, 255 });
+
+    // Soft warm glow around the fire.
+    BeginBlendMode(BLEND_ALPHA);
+    DrawSphere({ p.x, p.y + 0.5f, p.z }, 2.0f, Color{ 255, 165, 70, 34 });
+    EndBlendMode();
+}
+
 static void DrawWorld(const Game& game)
 {
     for (const auto& box : game.boulders)
     {
-        DrawCube(box.center, box.halfSize.x * 2.0f, box.halfSize.y * 2.0f, box.halfSize.z * 2.0f, Styles::BoulderColor);
-        DrawCubeWires(box.center, box.halfSize.x * 2.0f, box.halfSize.y * 2.0f, box.halfSize.z * 2.0f, Styles::BoulderOutline);
+        Color fill = box.placed ? Color{ 150, 150, 155, 255 } : Styles::BoulderColor;
+        Color outline = box.placed ? Color{ 85, 85, 92, 255 } : Styles::BoulderOutline;
+        DrawCube(box.center, box.halfSize.x * 2.0f, box.halfSize.y * 2.0f, box.halfSize.z * 2.0f, fill);
+        DrawCubeWires(box.center, box.halfSize.x * 2.0f, box.halfSize.y * 2.0f, box.halfSize.z * 2.0f, outline);
+    }
+
+    for (const auto& fire : game.campfires)
+    {
+        DrawCampfire(fire);
     }
 
     for (const auto& rock : game.rocks)
@@ -703,16 +877,21 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
             if (slotIdx >= 0 && slotIdx < Inventory::SLOT_COUNT && game.inventory.slots[slotIdx].type != ItemType::Empty)
                 previewType = game.inventory.slots[slotIdx].type;
         }
+        if (previewType == ItemType::Pickaxe)
+            previewType = ItemType::Empty;
         if (previewType != ItemType::Empty)
         {
             Vector3 spawn = GetDropSpawnPosition(game, previewType);
-            Vector3 half = GetItemHalfExtents(previewType);
             if (previewType == ItemType::Rock)
                 DrawCube(spawn, ROCK_SIZE, ROCK_SIZE, ROCK_SIZE, Color{ 140, 140, 140, 100 });
             else if (previewType == ItemType::Stick)
                 DrawCube(spawn, STICK_WIDTH, STICK_HEIGHT, STICK_DEPTH, Color{ 139, 69, 19, 100 });
             else if (previewType == ItemType::Plant)
                 DrawCube(spawn, PLANT_SIZE, PLANT_SIZE, PLANT_SIZE, Color{ 34, 139, 34, 100 });
+            else if (previewType == ItemType::Block)
+                DrawCube(spawn, 1.0f, 1.0f, 1.0f, Color{ 150, 150, 155, 100 });
+            else if (previewType == ItemType::Campfire)
+                DrawCube(spawn, 0.7f, 0.3f, 0.7f, Color{ 255, 150, 40, 110 });
         }
     }
 
@@ -740,6 +919,16 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
     DrawSelectedItemPanel(game.inventory, screenWidth, screenHeight);
     DrawHeldItemText(game.inventory, screenWidth, screenHeight);
     DrawStaminaBar(game.player, screenWidth, screenHeight);
+
+    if (game.messageTimer > 0.0f && !game.message.empty())
+    {
+        int textWidth = MeasureText(game.message.c_str(), 26);
+        int boxX = screenWidth / 2 - textWidth / 2 - 18;
+        int boxY = 96;
+        DrawRectangle(boxX, boxY, textWidth + 36, 44, Color{ 20, 26, 44, 210 });
+        DrawRectangleLines(boxX, boxY, textWidth + 36, 44, Color{ 120, 150, 210, 255 });
+        DrawText(game.message.c_str(), screenWidth / 2 - textWidth / 2, boxY + 9, 26, RAYWHITE);
+    }
 
     DrawCrosshair(screenWidth, screenHeight, WHITE);
 }
@@ -918,6 +1107,26 @@ bool SaveWorld(const Game& game, const std::string& worldName)
             file << "\n";
     }
 
+    // Placed campfires
+    file << "campfires " << game.campfires.size() << "\n";
+    for (const auto& fire : game.campfires)
+    {
+        file << "  campfire " << fire.position.x << " " << fire.position.y << " " << fire.position.z << "\n";
+    }
+
+    // Stone blocks placed by the player (world boulders are rebuilt on load)
+    int placedBlocks = 0;
+    for (const auto& box : game.boulders)
+    {
+        if (box.placed) placedBlocks++;
+    }
+    file << "blocks " << placedBlocks << "\n";
+    for (const auto& box : game.boulders)
+    {
+        if (box.placed)
+            file << "  block " << box.center.x << " " << box.center.y << " " << box.center.z << "\n";
+    }
+
     file.close();
     return true;
 }
@@ -967,7 +1176,7 @@ bool LoadWorld(Game& game, const std::string& worldName)
         {
             int index, typeInt, count;
             iss >> index >> typeInt >> count;
-            if (index >= 0 && index < Inventory::SLOT_COUNT && typeInt >= (int)ItemType::Empty && typeInt <= (int)ItemType::Plant && count >= 0)
+            if (index >= 0 && index < Inventory::SLOT_COUNT && typeInt >= (int)ItemType::Empty && typeInt <= (int)ItemType::Block && count >= 0)
             {
                 game.inventory.slots[index].type = (ItemType)typeInt;
                 game.inventory.slots[index].count = typeInt == (int)ItemType::Empty ? 0 : count;
@@ -1046,6 +1255,51 @@ bool LoadWorld(Game& game, const std::string& worldName)
                 plant.mass = 1.0f;
                 plant.onGround = true;
                 game.plants.push_back(plant);
+            }
+        }
+        else if (type == "campfires")
+        {
+            int count = 0;
+            if (!(iss >> count) || count < 0) count = 0;
+            if (count > MAX_SAVED_ITEMS) count = MAX_SAVED_ITEMS;
+            game.campfires.clear();
+            for (int i = 0; i < count; i++)
+            {
+                if (!std::getline(file, line)) break;
+                std::istringstream fireIss(line);
+                std::string fireType;
+                float x, y, z;
+                if (!(fireIss >> fireType >> x >> y >> z)) continue;
+                if (fireType != "campfire") continue;
+                if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
+                Item fire;
+                fire.type = ItemType::Campfire;
+                fire.position = { x, y, z };
+                fire.velocity = { 0, 0, 0 };
+                fire.mass = 1.0f;
+                fire.onGround = true;
+                game.campfires.push_back(fire);
+            }
+        }
+        else if (type == "blocks")
+        {
+            int count = 0;
+            if (!(iss >> count) || count < 0) count = 0;
+            if (count > MAX_SAVED_ITEMS) count = MAX_SAVED_ITEMS;
+            for (int i = 0; i < count; i++)
+            {
+                if (!std::getline(file, line)) break;
+                std::istringstream blockIss(line);
+                std::string blockType;
+                float x, y, z;
+                if (!(blockIss >> blockType >> x >> y >> z)) continue;
+                if (blockType != "block") continue;
+                if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
+                BoxCollider block;
+                block.center = { x, y, z };
+                block.halfSize = { 0.5f, 0.5f, 0.5f };
+                block.placed = true;
+                game.boulders.push_back(block);
             }
         }
         else if (type == "explored")

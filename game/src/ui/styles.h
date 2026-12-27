@@ -13,7 +13,7 @@ namespace Styles
     inline const int ScreenHeight = 1080;
 
     // ---- Version ----
-    inline const char* GameVersion = "17";
+    inline const char* GameVersion = "18";
 
     // ---- Background ----
     inline const Color AppBg       = Color{ 245, 245, 250, 255 };
@@ -30,11 +30,12 @@ namespace Styles
     inline const int MainMenuTitleSize     = 52;
     inline const int MainMenuSubtitleY     = 190;
     inline const int MainMenuSubtitleSize  = 24;
-    inline const int MainMenuPlayY         = 290;
-    inline const int MainMenuQuitY         = 370;
+    inline const int MainMenuPlayY         = 280;
+    inline const int MainMenuAccountY      = 350;
+    inline const int MainMenuQuitY         = 420;
     inline const int MainMenuBtnWidth      = 280;
     inline const int MainMenuBtnHeight     = 60;
-    inline const int MainMenuHelpTextY     = 470;
+    inline const int MainMenuHelpTextY     = 530;
 
     // ---- World selection layout ----
     inline const int  SelectionLeftX       = ScreenWidth / 2 - 420;

@@ -1,0 +1,75 @@
+#include "crafting.h"
+#include "inventory.h"
+
+#include <cstdio>
+#include <cstring>
+
+static const Recipe RECIPES[] =
+{
+    {
+        RecipeId::Campfire, "Campfire",
+        "Place it with right-click. A warm light to rest by.",
+        { { ItemType::Rock, 3 }, { ItemType::Stick, 2 } }, 2,
+        ItemType::Campfire, 1
+    },
+    {
+        RecipeId::Pickaxe, "Stone Pickaxe",
+        "Select it, look at a boulder and left-click to break it into rocks.",
+        { { ItemType::Rock, 4 }, { ItemType::Stick, 2 } }, 2,
+        ItemType::Pickaxe, 1
+    },
+    {
+        RecipeId::Block, "Stone Block",
+        "Place it with right-click. Stack blocks to build and climb.",
+        { { ItemType::Rock, 2 }, { ItemType::Empty, 0 } }, 1,
+        ItemType::Block, 2
+    },
+};
+
+const Recipe& GetRecipe(RecipeId id)
+{
+    return RECIPES[(int)id];
+}
+
+bool CanCraft(const Inventory& inventory, RecipeId id)
+{
+    const Recipe& recipe = GetRecipe(id);
+    for (int i = 0; i < recipe.inputCount; i++)
+    {
+        if (CountItem(inventory, recipe.inputs[i].type) < recipe.inputs[i].count)
+            return false;
+    }
+    return true;
+}
+
+bool CraftItem(Game& game, RecipeId id)
+{
+    const Recipe& recipe = GetRecipe(id);
+    if (!CanCraft(game.inventory, id))
+    {
+        ShowGameMessage(game, "Not enough materials.");
+        return false;
+    }
+    for (int i = 0; i < recipe.inputCount; i++)
+        RemoveItem(game.inventory, recipe.inputs[i].type, recipe.inputs[i].count);
+
+    if (!TryAddItem(game.inventory, recipe.output, recipe.outputCount))
+    {
+        // Give the materials back when the bag has no room for the result.
+        for (int i = 0; i < recipe.inputCount; i++)
+            TryAddItem(game.inventory, recipe.inputs[i].type, recipe.inputs[i].count);
+        ShowGameMessage(game, "Your bag is full.");
+        return false;
+    }
+
+    char notice[96];
+    std::snprintf(notice, sizeof(notice), "Crafted %s", recipe.name);
+    ShowGameMessage(game, notice);
+    return true;
+}
+
+void ShowGameMessage(Game& game, const char* text)
+{
+    game.message = text ? text : "";
+    game.messageTimer = 2.5f;
+}

@@ -2,6 +2,7 @@
 #include "raylib.h"
 #include <vector>
 #include <string>
+#include "account.h"
 
 enum class GameState
 {
@@ -15,6 +16,7 @@ enum class MainMenuAction
 {
     None,
     Play,
+    Account,
     CreateWorld,
     DeleteWorld,
     RenameWorld,
@@ -42,7 +44,10 @@ enum class ItemType
     Empty,
     Rock,
     Stick,
-    Plant
+    Plant,
+    Campfire,   // crafted: placeable fire
+    Pickaxe,    // crafted: breaks boulders
+    Block       // crafted: placeable stone block
 };
 
 inline const char* GetItemTypeName(ItemType type)
@@ -52,6 +57,9 @@ inline const char* GetItemTypeName(ItemType type)
         case ItemType::Rock: return "Rock";
         case ItemType::Stick: return "Stick";
         case ItemType::Plant: return "Plant";
+        case ItemType::Campfire: return "Campfire";
+        case ItemType::Pickaxe: return "Stone Pickaxe";
+        case ItemType::Block: return "Stone Block";
         case ItemType::Empty:
         default: return "None";
     }
@@ -88,6 +96,7 @@ struct BoxCollider
 {
     Vector3 center;
     Vector3 halfSize;
+    bool placed = false; // true for stone blocks placed by the player
 };
 
 struct Item
@@ -131,6 +140,18 @@ struct Game
 
     std::vector<unsigned char> explored; // MAP_CELLS*MAP_CELLS, 1 = seen by the player
     bool mapOpen = false;                // true while the M map overlay is shown
+
+    // Crafting
+    std::vector<Item> campfires;         // placed campfires (position = base center)
+    bool craftingOpen = false;           // true while the C crafting overlay is shown
+
+    // Short notice shown in the game ("Crafted Campfire", "+2 Rocks", ...)
+    std::string message;
+    float messageTimer = 0.0f;
+
+    // Panategwa Hub account (sign in, friends and messages)
+    Account account;
+    bool accountOpen = false;
 };
 
 void InitGame(Game& game);

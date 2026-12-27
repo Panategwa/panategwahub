@@ -35,7 +35,7 @@ void InitInventory(Inventory& inventory)
 }
 
 // Adds items to the first matching stack with room, then to empty slots.
-static bool TryAddItem(Inventory& inventory, ItemType type, int amount)
+bool TryAddItem(Inventory& inventory, ItemType type, int amount)
 {
     if (amount <= 0 || type == ItemType::Empty)
         return false;
@@ -95,4 +95,41 @@ bool TryAddStick(Inventory& inventory, int amount)
 bool TryAddPlant(Inventory& inventory, int amount)
 {
     return TryAddItem(inventory, ItemType::Plant, amount);
+}
+
+int CountItem(const Inventory& inventory, ItemType type)
+{
+    int total = 0;
+    for (int i = 0; i < Inventory::SLOT_COUNT; i++)
+    {
+        if (inventory.slots[i].type == type && inventory.slots[i].count > 0)
+            total += inventory.slots[i].count;
+    }
+    return total;
+}
+
+// Removes items from any stack of that type. Returns false (and removes
+// nothing) when there are not enough items.
+bool RemoveItem(Inventory& inventory, ItemType type, int amount)
+{
+    if (amount <= 0 || type == ItemType::Empty)
+        return false;
+    if (CountItem(inventory, type) < amount)
+        return false;
+
+    for (int i = 0; i < Inventory::SLOT_COUNT && amount > 0; i++)
+    {
+        ItemStack& slot = inventory.slots[i];
+        if (slot.type != type || slot.count <= 0)
+            continue;
+        int take = amount < slot.count ? amount : slot.count;
+        slot.count -= take;
+        amount -= take;
+        if (slot.count <= 0)
+        {
+            slot.type = ItemType::Empty;
+            slot.count = 0;
+        }
+    }
+    return true;
 }
