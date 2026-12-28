@@ -35,7 +35,8 @@ void SettingsResetDefaults()
     SetDefaultKey(GameAction::MoveLeft, KEY_A);
     SetDefaultKey(GameAction::MoveRight, KEY_D);
     SetDefaultKey(GameAction::Jump, KEY_SPACE);
-    SetDefaultKey(GameAction::Sprint, KEY_LEFT_SHIFT);
+    SetDefaultKey(GameAction::Sprint, KEY_LEFT_CONTROL);
+    SetDefaultKey(GameAction::Crouch, KEY_LEFT_SHIFT);
     SetDefaultKey(GameAction::Interact, KEY_E);
     SetDefaultKey(GameAction::BuildPreview, KEY_B);
     SetDefaultKey(GameAction::Craft, KEY_C);
@@ -54,6 +55,7 @@ void SettingsResetDefaults()
     SetDefaultPad(GameAction::BreakItem, GAMEPAD_BUTTON_LEFT_TRIGGER_1);
     SetDefaultPad(GameAction::Eat, GAMEPAD_BUTTON_RIGHT_THUMB);
     SetDefaultPad(GameAction::Sprint, GAMEPAD_BUTTON_RIGHT_TRIGGER_1);
+    SetDefaultPad(GameAction::Crouch, GAMEPAD_BUTTON_LEFT_THUMB);
     SetDefaultPad(GameAction::BuildPreview, GAMEPAD_BUTTON_LEFT_TRIGGER_2);
     SetDefaultPad(GameAction::Craft, GAMEPAD_BUTTON_RIGHT_TRIGGER_2);
     SetDefaultPad(GameAction::Map, GAMEPAD_BUTTON_MIDDLE_LEFT);
@@ -169,6 +171,7 @@ const char* ActionLabel(GameAction action)
         case GameAction::MoveRight: return "Move right";
         case GameAction::Jump: return "Jump";
         case GameAction::Sprint: return "Sprint";
+        case GameAction::Crouch: return "Crouch / slide";
         case GameAction::Interact: return "Interact / gather / drink";
         case GameAction::BuildPreview: return "Build preview";
         case GameAction::Craft: return "Crafting";

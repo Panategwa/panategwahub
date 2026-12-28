@@ -41,6 +41,7 @@ static const float PLANT_SIZE = 1.0f;
 static const float PLAYER_MODEL_WIDTH = 0.3f;
 static const float PLAYER_MODEL_HEIGHT = 1.8f;
 static const float PLAYER_MODEL_DEPTH = 0.3f;
+static const float STAND_MODEL_HALF_HEIGHT = 0.90f;
 static std::string FmtCoord(float value);
 
 // Boulders are large static world obstacles (bigger rocks, not pickable)
@@ -227,6 +228,8 @@ static void PopulateWorld(Game& game)
         for (int attempt = 0; attempt < 4000 && placed < mix.count; attempt++)
         {
             Vector2 p = randPos();
+            if (std::fabs(p.x) < 2.5f && std::fabs(p.y - 40.0f) < 2.5f)
+                continue; // keep the spawn point clear
             if (Terrain::Height(p.x, p.y) < Terrain::WaterLevel + 0.15f)
                 continue;
             if (NearAnyBoulder(game, p.x, p.y, 1.8f))
@@ -241,12 +244,22 @@ static void PopulateWorld(Game& game)
 
 void ResetPlayer(Player& player)
 {
-    float startY = GetTerrainHeight(0.0f, 40.0f) + 1.0f;
+    // Feet rest on the ground: the center is one half height above it.
+    float startY = GetTerrainHeight(0.0f, 40.0f) + PLAYER_HALF_SIZE.y;
     player.position = { 0.0f, startY, 40.0f };
     player.velocity = { 0.0f, 0.0f, 0.0f };
     player.yaw = PI;
     player.pitch = 0.0f;
     player.onGround = true;
+    player.halfHeight = PLAYER_HALF_SIZE.y;
+    player.sliding = false;
+    player.slideSpeed = 0.0f;
+    player.slideCooldown = 0.0f;
+    player.slideDirX = 0.0f;
+    player.slideDirZ = 0.0f;
+    player.jumpCharging = false;
+    player.jumpHold = 0.0f;
+    player.jumpCharge = 0.0f;
     player.stamina = player.maxStamina;
     player.timeSinceSprintEnded = 0.0f;
     player.mass = 1.0f;
@@ -351,6 +364,17 @@ void ResetWorld(Game& game)
     };
 
     PopulateWorld(game);
+
+    // Never spawn the player inside an item: clear loose items at the spawn.
+    auto ClearAtSpawn = [&](std::vector<Item>& items) {
+        items.erase(std::remove_if(items.begin(), items.end(), [](const Item& item) {
+            return std::fabs(item.position.x) < 1.4f && std::fabs(item.position.z - 40.0f) < 1.4f;
+        }), items.end());
+    };
+    ClearAtSpawn(game.rocks);
+    ClearAtSpawn(game.sticks);
+    ClearAtSpawn(game.plants);
+    ClearAtSpawn(game.foods);
 }
 
 void InitGame(Game& game)
@@ -381,7 +405,7 @@ static ItemHit RaycastItem(const Game& game)
     ItemHit result;
     float closestDistance = PICKUP_RANGE;
 
-    Vector3 rayOrigin = { game.player.position.x, game.player.position.y + CAMERA_EYE_HEIGHT, game.player.position.z };
+    Vector3 rayOrigin = { game.player.position.x, game.player.position.y + PlayerEyeHeight(game.player), game.player.position.z };
     Vector3 rayDir = {
         std::cos(game.player.pitch) * std::sin(game.player.yaw),
         std::sin(game.player.pitch),
@@ -617,7 +641,7 @@ static void TryPickupItem(Game& game)
 
 static Vector3 PlayerEye(const Game& game)
 {
-    return { game.player.position.x, game.player.position.y + CAMERA_EYE_HEIGHT, game.player.position.z };
+    return { game.player.position.x, game.player.position.y + PlayerEyeHeight(game.player), game.player.position.z };
 }
 
 static Vector3 PlayerLookDir(const Game& game)
@@ -1410,9 +1434,12 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
 
 static void DrawPlayerModel(const Player& player)
 {
+    // The model gets shorter and a little wider when the player crouches or slides.
+    float height = player.halfHeight * 2.0f;
+    float width = PLAYER_MODEL_WIDTH + (STAND_MODEL_HALF_HEIGHT - player.halfHeight) * 0.5f;
     Vector3 bodyPos = { player.position.x, player.position.y, player.position.z };
-    DrawCube(bodyPos, PLAYER_MODEL_WIDTH, PLAYER_MODEL_HEIGHT, PLAYER_MODEL_DEPTH, Color{ 70, 120, 220, 255 });
-    DrawCubeWires(bodyPos, PLAYER_MODEL_WIDTH, PLAYER_MODEL_HEIGHT, PLAYER_MODEL_DEPTH, BLUE);
+    DrawCube(bodyPos, width, height, width, Color{ 70, 120, 220, 255 });
+    DrawCubeWires(bodyPos, width, height, width, BLUE);
 }
 
 static void DrawRockItem(const Item& item)
@@ -1692,7 +1719,7 @@ static void DrawWorld(const Game& game, const Camera3D& camera, float aspect)
 void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
 {
     Camera3D camera = { 0 };
-    UpdateCamera(game.player.yaw, game.player.pitch, game.player.position, camera);
+    UpdateCamera(game.player.yaw, game.player.pitch, game.player.position, camera, PlayerEyeHeight(game.player));
 
     float aspect = (float)screenWidth / (float)screenHeight;
     BeginMode3D(camera);

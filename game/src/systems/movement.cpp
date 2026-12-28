@@ -20,8 +20,8 @@ static const float MOUSE_SENSITIVITY = 0.002f;
 // --- Movement feel (all speeds in units per second) ---
 static const float WALK_SPEED = 3.2f;      // target speed while walking
 static const float SPRINT_SPEED = 6.0f;    // target speed while sprinting
+static const float CROUCH_SPEED = 1.6f;    // target speed while crouching
 static const float SWIM_SPEED = 1.8f;      // target speed in water
-static const float JUMP_SPEED = 7.0f;      // upward speed of a jump
 static const float GRAVITY = 15.0f;        // downward acceleration
 // Acceleration: the horizontal velocity eases toward the target speed at this
 // rate (per second). Bigger = quicker. The easing is frame-rate independent.
@@ -31,9 +31,37 @@ static const float AIR_ACCEL = 3.0f;       // steering while in the air
 static const float WATER_ACCEL = 4.0f;     // speeding up in water
 static const float STEP_SNAP = 0.4f;       // max drop snapped when walking downhill
 
-static const float STAMINA_DEPLETION_RATE = 25.0f;
-static const float STAMINA_REGEN_RATE = 12.5f;
-static const float SPRINT_END_DELAY = 0.5f;
+// --- Body height ---
+static const float STAND_HALF_HEIGHT = 0.90f;  // PLAYER_HALF_SIZE.y
+static const float CROUCH_HALF_HEIGHT = 0.55f; // head drops when crouching
+static const float SLIDE_HALF_HEIGHT = 0.40f;  // lower than crouching
+static const float HEIGHT_RATE = 16.0f;        // how fast the body lowers/raises
+
+// --- Stamina ---
+static const float SPRINT_STAMINA_RATE = 2.0f;   // per second of sprinting
+static const float SLIDE_STAMINA_RATE = 5.0f;    // per second of sliding
+static const float JUMP_STAMINA_RATE = 5.0f;     // 1 stamina per 0.2 s of charging
+static const float STAMINA_REGEN_RATE = 12.5f;   // per second when resting
+static const float SPRINT_END_DELAY = 0.5f;      // wait before stamina comes back
+
+// --- Sliding ---
+static const float SLIDE_MIN_SPEED = 4.2f;    // must be moving this fast to slide
+static const float SLIDE_START_SPEED = 6.9f;  // a little faster than sprinting
+static const float SLIDE_END_SPEED = 3.0f;    // slide stops below this speed
+static const float SLIDE_DECEL = 2.2f;        // speed lost per second
+static const float SLIDE_COOLDOWN = 5.0f;     // wait after a slide ends
+
+// --- Charged jump ---
+static const float JUMP_HOLD_MAX = 2.0f;      // longest charge in seconds
+static const float JUMP_SPEED_MIN = 3.8f;     // short tap
+static const float JUMP_SPEED_MAX = 8.0f;     // full 2 second charge
+static const float JUMP_CHARGE_DROP = 0.35f;  // body lowers up to this while charging
+static const float JUMP_CHARGE_SLOW = 0.65f;  // move speed factor while charging
+
+// --- Fall damage ---
+static const float FALL_SAFE_SPEED = 9.0f;      // hitting the ground slower is safe
+static const float FALL_DAMAGE_PER_SPEED = 4.0f; // health lost per unit of extra speed
+
 // The terrain is a Terrain::Size square. Keep the player inside it so you
 // cannot walk off the edge of the world.
 static const float TERRAIN_LIMIT = Terrain::Limit;
@@ -46,11 +74,17 @@ static float EaseToward(float current, float target, float rate, float dt)
     return current + (target - current) * t;
 }
 
-static bool CollidesWithAnySide(const Vector3& position, const std::vector<BoxCollider>& boxes)
+static Vector3 PlayerHalf(const Player& player)
 {
+    return { PLAYER_HALF_SIZE.x, player.halfHeight, PLAYER_HALF_SIZE.z };
+}
+
+static bool CollidesWithAnySide(const Player& player, const std::vector<BoxCollider>& boxes)
+{
+    Vector3 half = PlayerHalf(player);
     for (const auto& box : boxes)
     {
-        if (PlayerSideTouchesBox(position, PLAYER_HALF_SIZE, box))
+        if (PlayerSideTouchesBox(player.position, half, box))
         {
             return true;
         }
@@ -61,32 +95,82 @@ static bool CollidesWithAnySide(const Vector3& position, const std::vector<BoxCo
 
 // Solid ground items block the player. Small things such as twigs, flowers,
 // herbs and fruit can be walked through (see IsSolidWorldItem).
-static bool CollidesWithSolidItem(const Vector3& position, const Vector3& itemPos, ItemType type, float playerFeetY)
+static bool CollidesWithSolidItem(const Player& player, const Vector3& itemPos, ItemType type)
 {
     if (!IsSolidWorldItem(type))
         return false;
     Vector3 half = GetItemHalfExtents(type);
     float itemTop = itemPos.y + half.y;
+    float playerFeetY = player.position.y - player.halfHeight;
 
     // Allow horizontal movement if the player stands on top of the item or is
     // above it (jumping over).
-    if (playerFeetY >= itemTop - 0.1f && playerFeetY <= itemTop + 0.8f)
-        return false;
-    if (playerFeetY > itemTop + 0.2f)
+    if (playerFeetY >= itemTop - 0.1f)
         return false;
 
-    return PlayerIntersectsItem(position, PLAYER_HALF_SIZE, itemPos, half);
+    return PlayerIntersectsItem(player.position, PlayerHalf(player), itemPos, half);
 }
 
-static bool CollidesWithItems(const Vector3& position, const std::vector<Item>& rocks, const std::vector<Item>& sticks, const std::vector<Item>& plants, float playerFeetY)
+static bool CollidesWithItems(const Player& player, const std::vector<Item>& rocks, const std::vector<Item>& sticks, const std::vector<Item>& plants)
 {
     for (const auto& item : rocks)
-        if (CollidesWithSolidItem(position, item.position, item.type, playerFeetY)) return true;
+        if (CollidesWithSolidItem(player, item.position, item.type)) return true;
     for (const auto& item : sticks)
-        if (CollidesWithSolidItem(position, item.position, item.type, playerFeetY)) return true;
+        if (CollidesWithSolidItem(player, item.position, item.type)) return true;
     for (const auto& item : plants)
-        if (CollidesWithSolidItem(position, item.position, item.type, playerFeetY)) return true;
+        if (CollidesWithSolidItem(player, item.position, item.type)) return true;
     return false;
+}
+
+// Pushes the player out of solid items after movement. If the feet are close to
+// the top of the item, the player steps up on top of it. Otherwise the player
+// is pushed out sideways. This keeps the player from getting stuck inside an
+// item when spawning on one or landing on its edge.
+static void ResolveItemOverlap(Player& player, const std::vector<Item>& rocks, const std::vector<Item>& sticks, const std::vector<Item>& plants)
+{
+    auto Fix = [&](const std::vector<Item>& items) {
+        for (const auto& item : items)
+        {
+            if (!IsSolidWorldItem(item.type))
+                continue;
+            Vector3 half = GetItemHalfExtents(item.type);
+            Vector3 playerHalf = PlayerHalf(player);
+            if (!AABBIntersects(player.position, playerHalf, item.position, half))
+                continue;
+
+            float top = item.position.y + half.y;
+            float feet = player.position.y - player.halfHeight;
+            if (feet >= top - 0.55f && player.velocity.y <= 0.01f)
+            {
+                // Step up onto the item.
+                player.position.y = top + player.halfHeight;
+                player.velocity.y = 0.0f;
+                player.onGround = true;
+                continue;
+            }
+
+            // Push out on the axis with the smallest overlap.
+            float dx = player.position.x - item.position.x;
+            float dz = player.position.z - item.position.z;
+            float overlapX = (playerHalf.x + half.x) - std::fabs(dx);
+            float overlapZ = (playerHalf.z + half.z) - std::fabs(dz);
+            if (overlapX < overlapZ)
+            {
+                float dir = (dx >= 0.0f) ? 1.0f : -1.0f;
+                player.position.x += dir * (overlapX + 0.001f);
+                player.velocity.x = 0.0f;
+            }
+            else
+            {
+                float dir = (dz >= 0.0f) ? 1.0f : -1.0f;
+                player.position.z += dir * (overlapZ + 0.001f);
+                player.velocity.z = 0.0f;
+            }
+        }
+    };
+    Fix(rocks);
+    Fix(sticks);
+    Fix(plants);
 }
 
 static void TryMoveX(Player& player, float deltaX, const std::vector<BoxCollider>& boxes, const std::vector<Item>& rocks, const std::vector<Item>& sticks, const std::vector<Item>& plants)
@@ -103,8 +187,7 @@ static void TryMoveX(Player& player, float deltaX, const std::vector<BoxCollider
         return;
     }
 
-    float playerFeetY = player.position.y - PLAYER_HALF_SIZE.y;
-    if (CollidesWithAnySide(player.position, boxes) || CollidesWithItems(player.position, rocks, sticks, plants, playerFeetY))
+    if (CollidesWithAnySide(player, boxes) || CollidesWithItems(player, rocks, sticks, plants))
     {
         // Blocked by a wall: lose the horizontal speed in this direction.
         player.position.x = oldX;
@@ -126,8 +209,7 @@ static void TryMoveZ(Player& player, float deltaZ, const std::vector<BoxCollider
         return;
     }
 
-    float playerFeetY = player.position.y - PLAYER_HALF_SIZE.y;
-    if (CollidesWithAnySide(player.position, boxes) || CollidesWithItems(player.position, rocks, sticks, plants, playerFeetY))
+    if (CollidesWithAnySide(player, boxes) || CollidesWithItems(player, rocks, sticks, plants))
     {
         player.position.z = oldZ;
         player.velocity.z = 0.0f;
@@ -138,15 +220,18 @@ static void TryMoveY(Player& player, float deltaY, const std::vector<BoxCollider
 {
     if (deltaY == 0.0f) return;
 
+    float halfH = player.halfHeight;
+    Vector3 half = PlayerHalf(player);
+
     float oldY = player.position.y;
     player.position.y += deltaY;
     player.onGround = false;
 
     // Ground or water surface: the player floats on lakes.
     float floorY = Terrain::FloorHeight(player.position.x, player.position.z);
-    if (player.position.y - PLAYER_HALF_SIZE.y <= floorY)
+    if (player.position.y - halfH <= floorY)
     {
-        player.position.y = floorY + PLAYER_HALF_SIZE.y;
+        player.position.y = floorY + halfH;
         player.velocity.y = 0.0f;
         player.onGround = true;
         return;
@@ -154,7 +239,7 @@ static void TryMoveY(Player& player, float deltaY, const std::vector<BoxCollider
 
     for (const auto& box : boxes)
     {
-        if (!AABBIntersects(player.position, PLAYER_HALF_SIZE, box.center, box.halfSize))
+        if (!AABBIntersects(player.position, half, box.center, box.halfSize))
         {
             continue;
         }
@@ -162,14 +247,14 @@ static void TryMoveY(Player& player, float deltaY, const std::vector<BoxCollider
         float boxTop = box.center.y + box.halfSize.y;
         float boxBottom = box.center.y - box.halfSize.y;
 
-        float playerBottomOld = oldY - PLAYER_HALF_SIZE.y;
-        float playerTopOld = oldY + PLAYER_HALF_SIZE.y;
-        float playerBottomNew = player.position.y - PLAYER_HALF_SIZE.y;
-        float playerTopNew = player.position.y + PLAYER_HALF_SIZE.y;
+        float playerBottomOld = oldY - halfH;
+        float playerTopOld = oldY + halfH;
+        float playerBottomNew = player.position.y - halfH;
+        float playerTopNew = player.position.y + halfH;
 
         if (deltaY < 0.0f && playerBottomOld >= boxTop && playerBottomNew <= boxTop)
         {
-            player.position.y = boxTop + PLAYER_HALF_SIZE.y;
+            player.position.y = boxTop + halfH;
             player.velocity.y = 0.0f;
             player.onGround = true;
             return;
@@ -177,7 +262,7 @@ static void TryMoveY(Player& player, float deltaY, const std::vector<BoxCollider
 
         if (deltaY > 0.0f && playerTopOld <= boxBottom && playerTopNew >= boxBottom)
         {
-            player.position.y = boxBottom - PLAYER_HALF_SIZE.y;
+            player.position.y = boxBottom - halfH;
             player.velocity.y = 0.0f;
             return;
         }
@@ -188,24 +273,25 @@ static void TryMoveY(Player& player, float deltaY, const std::vector<BoxCollider
     }
 
     // Check item collisions for vertical movement
-    float playerFeetY = player.position.y - PLAYER_HALF_SIZE.y;
-    float playerFeetOld = oldY - PLAYER_HALF_SIZE.y;
+    float playerFeetY = player.position.y - halfH;
+    float playerFeetOld = oldY - halfH;
 
     // Check landing on top of solid items (rocks, branches, bushes ...).
+    // The small tolerance lets a player who sank a hair into the top land on it.
     auto TryLandOn = [&](const std::vector<Item>& items) -> bool
     {
         for (const auto& item : items)
         {
             if (!IsSolidWorldItem(item.type))
                 continue;
-            Vector3 half = GetItemHalfExtents(item.type);
-            float top = item.position.y + half.y;
-            if (deltaY < 0.0f && playerFeetOld >= top && playerFeetY <= top)
+            Vector3 itemHalf = GetItemHalfExtents(item.type);
+            float top = item.position.y + itemHalf.y;
+            if (deltaY < 0.0f && playerFeetOld >= top - 0.06f && playerFeetY <= top)
             {
-                if (std::fabs(player.position.x - item.position.x) < (PLAYER_HALF_SIZE.x + half.x) &&
-                    std::fabs(player.position.z - item.position.z) < (PLAYER_HALF_SIZE.z + half.z))
+                if (std::fabs(player.position.x - item.position.x) < (half.x + itemHalf.x) &&
+                    std::fabs(player.position.z - item.position.z) < (half.z + itemHalf.z))
                 {
-                    player.position.y = top + PLAYER_HALF_SIZE.y;
+                    player.position.y = top + halfH;
                     player.velocity.y = 0.0f;
                     player.onGround = true;
                     return true;
@@ -218,7 +304,7 @@ static void TryMoveY(Player& player, float deltaY, const std::vector<BoxCollider
         return;
 
     // Check side collision with items (block movement into items)
-    if (CollidesWithItems(player.position, rocks, sticks, plants, playerFeetY))
+    if (CollidesWithItems(player, rocks, sticks, plants))
     {
         player.position.y = oldY;
         player.velocity.y = 0.0f;
@@ -240,7 +326,6 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
     // Camera lock - skip look when inventory is active
     if (!lockCamera)
     {
-        // Fixed: left/right no longer inverted
         player.yaw -= mouseDelta.x * sensitivity;
         player.pitch -= mouseDelta.y * sensitivity;
 
@@ -291,89 +376,182 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
     }
 
     // Floating in a lake: feet under the water surface.
-    float feetY = player.position.y - PLAYER_HALF_SIZE.y;
+    float feetY = player.position.y - player.halfHeight;
     bool inWater = Terrain::IsWater(player.position.x, player.position.z) &&
         feetY <= Terrain::WaterLevel + 0.05f;
 
-    // Check if sprinting (Shift + moving, not in water)
-    bool isSprinting = isMoving && ActionDown(GameAction::Sprint) && player.stamina > 0.0f && !inWater;
+    float horizSpeed = std::sqrt(player.velocity.x * player.velocity.x + player.velocity.z * player.velocity.z);
 
-    // Track sprint end time for delay
-    if (isSprinting)
+    // Cooldown counts down all the time, even in the air.
+    if (player.slideCooldown > 0.0f)
     {
+        player.slideCooldown -= dt;
+        if (player.slideCooldown < 0.0f) player.slideCooldown = 0.0f;
+    }
+
+    bool crouchHeld = ActionDown(GameAction::Crouch);
+
+    // Start a slide: crouch key pressed while moving fast on the ground.
+    if (ActionPressed(GameAction::Crouch) && player.onGround && !inWater && !player.sliding &&
+        player.slideCooldown <= 0.0f && player.stamina > 0.0f && horizSpeed >= SLIDE_MIN_SPEED)
+    {
+        player.sliding = true;
+        player.slideDirX = player.velocity.x / horizSpeed;
+        player.slideDirZ = player.velocity.z / horizSpeed;
+        player.slideSpeed = std::max(horizSpeed, SLIDE_START_SPEED);
+        player.jumpCharging = false;
+        player.jumpHold = 0.0f;
+        player.jumpCharge = 0.0f;
+    }
+
+    // A slide ends when the key is released, the speed drops, the player
+    // leaves the ground or the stamina runs out. Then the cooldown starts.
+    if (player.sliding)
+    {
+        player.slideSpeed -= SLIDE_DECEL * dt;
+        bool keepSliding = crouchHeld && player.onGround && !inWater &&
+            player.slideSpeed > SLIDE_END_SPEED && player.stamina > 0.0f;
+        if (!keepSliding)
+        {
+            player.sliding = false;
+            player.slideSpeed = 0.0f;
+            player.slideCooldown = SLIDE_COOLDOWN;
+        }
+    }
+
+    bool isCrouching = crouchHeld && !player.sliding;
+
+    // Charged jump: hold Space on the ground. The longer the hold, the lower
+    // the body gets and the stronger the jump when Space is released.
+    bool jumpHeld = ActionDown(GameAction::Jump);
+    bool jumped = false;
+    if (jumpHeld && player.onGround && !inWater)
+    {
+        if (!player.jumpCharging)
+        {
+            player.jumpCharging = true;
+            player.jumpHold = 0.0f;
+            player.jumpCharge = 0.0f;
+        }
+        if (player.jumpHold < JUMP_HOLD_MAX && player.stamina > 0.0f)
+        {
+            float step = std::min(dt, JUMP_HOLD_MAX - player.jumpHold);
+            float cost = step * JUMP_STAMINA_RATE;
+            if (cost > player.stamina)
+            {
+                cost = player.stamina;
+                step = cost / JUMP_STAMINA_RATE;
+            }
+            player.stamina -= cost;
+            player.jumpHold += step;
+        }
+        player.jumpCharge = player.jumpHold / JUMP_HOLD_MAX;
+    }
+    else if (player.jumpCharging)
+    {
+        // Space was let go (and the player is still on the ground): jump now.
+        if (!jumpHeld && player.onGround && !inWater)
+        {
+            float power = JUMP_SPEED_MIN + (JUMP_SPEED_MAX - JUMP_SPEED_MIN) * player.jumpCharge;
+            player.velocity.y = power;
+            player.onGround = false;
+            jumped = true;
+            AudioPlay(GameSound::Jump);
+        }
+        player.jumpCharging = false;
+        player.jumpHold = 0.0f;
+        player.jumpCharge = 0.0f;
+    }
+
+    // Sprint: Ctrl + moving. No sprint while crouching, sliding, charging a
+    // jump or in water.
+    bool isSprinting = isMoving && ActionDown(GameAction::Sprint) && !crouchHeld && !player.sliding &&
+        !player.jumpCharging && !inWater && player.stamina > 0.0f;
+
+    // Track sprint end time for the regen delay.
+    if (isSprinting || player.sliding)
         player.timeSinceSprintEnded = 0.0f;
-    }
     else if (player.timeSinceSprintEnded < SPRINT_END_DELAY)
-    {
         player.timeSinceSprintEnded += dt;
-    }
-
-    // Check if regen delay is over
     bool canRegen = player.timeSinceSprintEnded >= SPRINT_END_DELAY;
 
-    // Stamina system (no fading)
-    if (isSprinting && player.stamina > 0.0f)
-    {
-        player.stamina -= STAMINA_DEPLETION_RATE * dt;
-        if (player.stamina < 0.0f) player.stamina = 0.0f;
-    }
-    else if (!isSprinting && canRegen && player.stamina < player.maxStamina)
+    // Stamina costs. Jump charging already paid for itself above.
+    if (isSprinting)
+        player.stamina -= SPRINT_STAMINA_RATE * dt;
+    if (player.sliding)
+        player.stamina -= SLIDE_STAMINA_RATE * dt;
+    if (player.stamina < 0.0f) player.stamina = 0.0f;
+
+    if (!isSprinting && !player.sliding && !player.jumpCharging && canRegen && player.stamina < player.maxStamina)
     {
         player.stamina += STAMINA_REGEN_RATE * dt;
         if (player.stamina > player.maxStamina) player.stamina = player.maxStamina;
     }
 
-    // Target speed based on sprinting, stamina and water
+    // --- Body height ---
+    // Crouching, sliding and jump charging all lower the body. The center
+    // moves with the height so the feet stay on the ground.
+    float targetHalf = STAND_HALF_HEIGHT;
+    if (player.sliding)
+        targetHalf = SLIDE_HALF_HEIGHT;
+    else if (isCrouching)
+        targetHalf = CROUCH_HALF_HEIGHT;
+    if (player.jumpCharging)
+        targetHalf = std::min(targetHalf, STAND_HALF_HEIGHT - JUMP_CHARGE_DROP * player.jumpCharge);
+
+    float oldHalf = player.halfHeight;
+    player.halfHeight = EaseToward(oldHalf, targetHalf, HEIGHT_RATE, dt);
+    if (std::fabs(player.halfHeight - oldHalf) > 0.00001f)
+        player.position.y += player.halfHeight - oldHalf;
+
+    // Target speed based on sliding, sprinting, crouching and water.
     float targetSpeed;
-    if (isSprinting)
-    {
-        // The sprint fades toward walk speed as stamina runs out.
-        float staminaRatio = player.stamina / player.maxStamina;
-        float speedMultiplier = 0.5f + (0.5f * staminaRatio);
-        targetSpeed = SPRINT_SPEED * speedMultiplier;
-    }
+    if (player.sliding)
+        targetSpeed = player.slideSpeed;
+    else if (isSprinting)
+        targetSpeed = SPRINT_SPEED;
     else if (inWater)
-    {
         targetSpeed = SWIM_SPEED;
+    else if (isCrouching)
+        targetSpeed = CROUCH_SPEED;
+    else
+        targetSpeed = WALK_SPEED;
+    if (player.jumpCharging)
+        targetSpeed *= JUMP_CHARGE_SLOW;
+
+    if (player.sliding)
+    {
+        // A slide keeps its direction and eases down with slideSpeed.
+        player.velocity.x = player.slideDirX * player.slideSpeed;
+        player.velocity.z = player.slideDirZ * player.slideSpeed;
     }
     else
     {
-        targetSpeed = WALK_SPEED;
+        // Ease the horizontal velocity toward the wanted velocity (acceleration).
+        Vector3 targetVelocity = { wish.x * targetSpeed, 0.0f, wish.z * targetSpeed };
+        float accelRate;
+        if (inWater) accelRate = WATER_ACCEL;
+        else if (player.onGround) accelRate = isMoving ? GROUND_ACCEL : GROUND_STOP;
+        else accelRate = AIR_ACCEL;
+
+        player.velocity.x = EaseToward(player.velocity.x, targetVelocity.x, accelRate, dt);
+        player.velocity.z = EaseToward(player.velocity.z, targetVelocity.z, accelRate, dt);
+        if (std::fabs(player.velocity.x) < 0.01f && !isMoving) player.velocity.x = 0.0f;
+        if (std::fabs(player.velocity.z) < 0.01f && !isMoving) player.velocity.z = 0.0f;
     }
-
-    // Ease the horizontal velocity toward the wanted velocity (acceleration).
-    Vector3 targetVelocity = { wish.x * targetSpeed, 0.0f, wish.z * targetSpeed };
-    float accelRate;
-    if (inWater) accelRate = WATER_ACCEL;
-    else if (player.onGround) accelRate = isMoving ? GROUND_ACCEL : GROUND_STOP;
-    else accelRate = AIR_ACCEL;
-
-    player.velocity.x = EaseToward(player.velocity.x, targetVelocity.x, accelRate, dt);
-    player.velocity.z = EaseToward(player.velocity.z, targetVelocity.z, accelRate, dt);
-    if (std::fabs(player.velocity.x) < 0.01f && !isMoving) player.velocity.x = 0.0f;
-    if (std::fabs(player.velocity.z) < 0.01f && !isMoving) player.velocity.z = 0.0f;
 
     bool wasOnGround = player.onGround;
     TryMoveX(player, player.velocity.x * dt, boxes, rocks, sticks, plants);
     TryMoveZ(player, player.velocity.z * dt, boxes, rocks, sticks, plants);
 
-    bool jumped = false;
-    if (ActionPressed(GameAction::Jump) && player.onGround)
-    {
-        player.velocity.y = JUMP_SPEED;
-        player.onGround = false;
-        jumped = true;
-        AudioPlay(GameSound::Jump);
-    }
-
     // Walking down a slope: stick to the ground instead of briefly falling.
     if (wasOnGround && !jumped && player.velocity.y <= 0.0f)
     {
         float floorY = Terrain::FloorHeight(player.position.x, player.position.z);
-        float feet = player.position.y - PLAYER_HALF_SIZE.y;
+        float feet = player.position.y - player.halfHeight;
         if (feet > floorY && feet - floorY <= STEP_SNAP)
         {
-            player.position.y = floorY + PLAYER_HALF_SIZE.y;
+            player.position.y = floorY + player.halfHeight;
             player.velocity.y = 0.0f;
             player.onGround = true;
         }
@@ -384,14 +562,28 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
     bool groundedBefore = player.onGround;
     TryMoveY(player, player.velocity.y * dt, boxes, rocks, sticks, plants);
 
-    // Sounds: a thump on landing, and soft steps while walking on the ground.
-    if (player.onGround && !groundedBefore && fallSpeed < -4.0f && !inWater)
-        AudioPlay(GameSound::Land);
+    // Never leave the player stuck inside a solid item.
+    ResolveItemOverlap(player, rocks, sticks, plants);
 
+    // Landing: a thump, and fall damage from a fast or long fall.
+    if (player.onGround && !groundedBefore && !jumped && !inWater)
+    {
+        float impact = -fallSpeed;
+        if (impact > 4.0f)
+            AudioPlay(GameSound::Land);
+        if (impact > FALL_SAFE_SPEED)
+        {
+            float damage = (impact - FALL_SAFE_SPEED) * FALL_DAMAGE_PER_SPEED;
+            player.health = std::max(0.0f, player.health - damage);
+            AudioPlay(GameSound::Hurt);
+        }
+    }
+
+    // Soft steps while walking on the ground.
     static float stepDistance = 0.0f;
     if (player.onGround && isMoving && !inWater)
     {
-        stepDistance += std::sqrt(player.velocity.x * player.velocity.x + player.velocity.z * player.velocity.z) * dt;
+        stepDistance += horizSpeed * dt;
         if (stepDistance >= (isSprinting ? 2.6f : 2.1f))
         {
             stepDistance = 0.0f;

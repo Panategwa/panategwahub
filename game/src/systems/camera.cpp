@@ -6,7 +6,7 @@
 
 static const float CAMERA_DISTANCE = 10.0f;
 
-void UpdateCamera(float yaw, float pitch, Vector3 position, Camera3D& camera)
+void UpdateCamera(float yaw, float pitch, Vector3 position, Camera3D& camera, float eyeHeight)
 {
     Vector3 forward;
     forward.x = std::cos(pitch) * std::sin(yaw);
@@ -15,7 +15,7 @@ void UpdateCamera(float yaw, float pitch, Vector3 position, Camera3D& camera)
     
     camera.position = {
         position.x,
-        position.y + CAMERA_EYE_HEIGHT,
+        position.y + eyeHeight,
         position.z
     };
     camera.target = {

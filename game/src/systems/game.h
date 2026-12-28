@@ -245,6 +245,17 @@ struct Player
     float yaw;
     float pitch;
     bool onGround;
+    // Current half height of the body box. Crouching and sliding lower it,
+    // and position.y moves with it so the feet stay on the ground.
+    float halfHeight = 0.90f;
+    bool sliding = false;
+    float slideSpeed = 0.0f;
+    float slideCooldown = 0.0f; // seconds until the next slide is allowed
+    float slideDirX = 0.0f;
+    float slideDirZ = 0.0f;
+    bool jumpCharging = false;  // Space is held down on the ground
+    float jumpHold = 0.0f;      // seconds Space has been held (max 2)
+    float jumpCharge = 0.0f;    // jumpHold / 2, from 0 to 1
     float stamina = 100.0f;
     float maxStamina = 100.0f;
     float timeSinceSprintEnded = 0.0f; // Timer for regen delay
@@ -256,6 +267,13 @@ struct Player
     float health = 100.0f;
     float maxHealth = 100.0f;
 };
+
+// Eye height above the feet. The eye stays 0.6 above the top of the body box,
+// so it drops when the player crouches or slides.
+inline float PlayerEyeHeight(const Player& player)
+{
+    return player.halfHeight + 0.6f;
+}
 
 struct Game
 {

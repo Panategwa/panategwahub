@@ -23,6 +23,7 @@ enum class GameAction
     Eat,
     HotbarNext,
     HotbarPrev,
+    Crouch,
     Count
 };
 
