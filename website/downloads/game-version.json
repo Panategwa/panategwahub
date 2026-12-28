@@ -1,8 +1,8 @@
 {
-    "version":  "20",
-    "url":  "https://panategwa.github.io/panategwahub/website/downloads/XenoTerra-Windows-v20-c9e81176.zip",
-    "size":  1232146,
-    "sha256":  "c9e81176ab4d108a6caaed9fd494c2f3b45e354ba9345c6346da1ef959e834f2",
+    "version":  "21",
+    "url":  "https://panategwa.github.io/panategwahub/website/downloads/XenoTerra-Windows-v21-1c06aa94.zip",
+    "size":  1237089,
+    "sha256":  "1c06aa94c5aa04dfb2cf395983a34900bab5e91952d2b7e46ee2af730d06aef3",
     "released":  "2026-12-28",
-    "notes":  "Windows 64-bit build 20."
+    "notes":  "Windows 64-bit build 21."
 }

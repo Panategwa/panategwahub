@@ -16,6 +16,7 @@
 #include "src/ui/styles.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 
@@ -146,11 +147,18 @@ int main(int argc, char** argv)
 
     LoadSettings();
 
+    // VSync can only be set before the window is created, so this setting
+    // applies on the next launch.
+    if (GetSettings().vsync)
+        SetConfigFlags(FLAG_VSYNC_HINT);
+
     std::string windowTitle = std::string("Xenoterra v") + Styles::GameVersion;
     InitWindow(dev.windowed ? 1280 : screenWidth, dev.windowed ? 720 : screenHeight, windowTitle.c_str());
     if (!dev.windowed)
         ToggleFullscreen();
-    SetTargetFPS(60);
+    SetTargetFPS(GetSettings().maxFps);
+    int appliedMaxFps = GetSettings().maxFps;
+    bool showFps = false;
     SetExitKey(KEY_NULL);
 
     AudioInit();
@@ -197,6 +205,19 @@ int main(int argc, char** argv)
         if (IsKeyPressed(KEY_F11))
         {
             ToggleFullscreen();
+        }
+
+        // F3 turns the frames-per-second counter on and off.
+        if (IsKeyPressed(KEY_F3))
+        {
+            showFps = !showFps;
+        }
+
+        // A new frame limit from Settings applies at once.
+        if (GetSettings().maxFps != appliedMaxFps)
+        {
+            appliedMaxFps = GetSettings().maxFps;
+            SetTargetFPS(appliedMaxFps);
         }
 
         Viewport viewport = ComputeViewport();
@@ -536,6 +557,25 @@ int main(int argc, char** argv)
                     }
                 }
             }
+        }
+
+        // F3 performance panel (shown on top of every screen).
+        if (showFps)
+        {
+            int fps = GetFPS();
+            const Settings& perf = GetSettings();
+            char limitText[24];
+            if (perf.maxFps > 0)
+                std::snprintf(limitText, sizeof(limitText), "%d", perf.maxFps);
+            else
+                std::snprintf(limitText, sizeof(limitText), "Unlimited");
+            char fpsText[128];
+            std::snprintf(fpsText, sizeof(fpsText), "FPS %d  |  %.1f ms  |  Limit %s  |  VSync %s",
+                fps, frameTime * 1000.0f, limitText, perf.vsync ? "ON" : "OFF");
+            int fpsW = MeasureText(fpsText, 22);
+            DrawRectangle(16, 16, fpsW + 24, 40, Color{ 12, 16, 30, 190 });
+            DrawRectangleLines(16, 16, fpsW + 24, 40, Color{ 120, 150, 210, 220 });
+            DrawText(fpsText, 28, 25, 22, fps >= 30 ? Color{ 160, 240, 180, 255 } : Color{ 255, 170, 140, 255 });
         }
 
         if (game.saveToastTimer > 0.0f)

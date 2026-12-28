@@ -38,7 +38,19 @@ struct Settings
     float effectsVolume = 0.8f;    // 0 .. 1
     int hostPort = 47777;          // TCP port used when hosting a world
     bool keepOpenAfterLeave = true; // hand the world to another player on leave
+    int maxFps = 60;               // frame limit: 30, 60, 144, 240, 360 or 0 = unlimited
+    bool vsync = false;            // sync frames to the monitor (applies on next launch)
 };
+
+// Frame limit choices shown in Settings. 0 means unlimited.
+inline const int FpsOptions[] = { 30, 60, 144, 240, 360, 0 };
+inline const int FpsOptionCount = 6;
+inline bool IsValidFpsOption(int fps)
+{
+    for (int i = 0; i < FpsOptionCount; i++)
+        if (FpsOptions[i] == fps) return true;
+    return false;
+}
 
 Settings& GetSettings();
 void SettingsResetDefaults();

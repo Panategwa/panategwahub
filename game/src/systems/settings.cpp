@@ -65,6 +65,8 @@ void SettingsResetDefaults()
     g_settings.effectsVolume = 0.8f;
     g_settings.hostPort = 47777;
     g_settings.keepOpenAfterLeave = true;
+    g_settings.maxFps = 60;
+    g_settings.vsync = false;
 }
 
 Settings& GetSettings()
@@ -81,6 +83,8 @@ void SettingsResetControls()
     g_settings.effectsVolume = kept.effectsVolume;
     g_settings.hostPort = kept.hostPort;
     g_settings.keepOpenAfterLeave = kept.keepOpenAfterLeave;
+    g_settings.maxFps = kept.maxFps;
+    g_settings.vsync = kept.vsync;
 }
 
 static std::string GetSettingsPath()
@@ -115,6 +119,12 @@ void LoadSettings()
         else if (name == "effectsVolume") g_settings.effectsVolume = std::clamp(AsFloat(), 0.0f, 1.0f);
         else if (name == "hostPort") g_settings.hostPort = std::clamp(AsInt(), 1024, 65535);
         else if (name == "keepOpenAfterLeave") g_settings.keepOpenAfterLeave = (AsInt() != 0);
+        else if (name == "maxFps")
+        {
+            int fps = AsInt();
+            g_settings.maxFps = IsValidFpsOption(fps) ? fps : 60;
+        }
+        else if (name == "vsync") g_settings.vsync = (AsInt() != 0);
         else if (name.rfind("key.", 0) == 0)
         {
             int index = std::atoi(name.substr(4).c_str());
@@ -139,6 +149,8 @@ void SaveSettings()
     out << "effectsVolume=" << g_settings.effectsVolume << "\n";
     out << "hostPort=" << g_settings.hostPort << "\n";
     out << "keepOpenAfterLeave=" << (g_settings.keepOpenAfterLeave ? 1 : 0) << "\n";
+    out << "maxFps=" << g_settings.maxFps << "\n";
+    out << "vsync=" << (g_settings.vsync ? 1 : 0) << "\n";
     for (int i = 0; i < (int)GameAction::Count; i++)
     {
         out << "key." << i << "=" << g_settings.key[i] << "\n";

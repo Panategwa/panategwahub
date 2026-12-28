@@ -1,5 +1,6 @@
 #include "sky.h"
 #include "raymath.h"
+#include "rlgl.h"
 
 #include <cmath>
 #include <cstdio>
@@ -8,6 +9,9 @@
 namespace
 {
     const float PI2 = 6.28318530718f;
+
+    // The sun and moons sit this far from the camera (the world is only 360 wide).
+    const float BodyDistance = 700.0f;
 
     float Clamp01(float v)
     {
@@ -51,8 +55,6 @@ namespace
         float daylight;
         float night;
         float dusk;
-        float smallPhase;
-        float bigPhase;
     };
 
     SkyState ComputeState(double worldTime)
@@ -71,13 +73,11 @@ namespace
         double smallTurns = worldTime / ((double)Sky::SmallMoonDays * Sky::DayLength);
         float smallAngle = (float)(smallTurns - std::floor(smallTurns)) * PI2 + 1.1f;
         s.smallMoonDir = Vector3Normalize(Vector3{ std::cos(smallAngle), std::sin(smallAngle) * 0.85f, 0.30f });
-        s.smallPhase = smallAngle - sunAngle;
 
         // Big moon: one orbit every 46 days.
         double bigTurns = worldTime / ((double)Sky::BigMoonDays * Sky::DayLength);
         float bigAngle = (float)(bigTurns - std::floor(bigTurns)) * PI2 + 2.4f;
         s.bigMoonDir = Vector3Normalize(Vector3{ std::cos(bigAngle), std::sin(bigAngle) * 0.90f, 0.25f });
-        s.bigPhase = bigAngle - sunAngle;
 
         s.daylight = Smooth(-0.12f, 0.18f, s.sunDir.y);
         s.night = 1.0f - s.daylight;
@@ -103,12 +103,79 @@ namespace
         float tanHalfX = tanHalfY * aspect;
         sx = (float)sw * 0.5f + (std::tan(rel) / tanHalfX) * ((float)sw * 0.5f);
         sy = (float)sh * 0.5f - (std::tan(relY) / tanHalfY) * ((float)sh * 0.5f);
-        return sx > -220.0f && sx < (float)sw + 220.0f && sy > -220.0f && sy < (float)sh + 220.0f;
+        return sx > -120.0f && sx < (float)sw + 120.0f && sy > -120.0f && sy < (float)sh + 120.0f;
     }
 
-    void DrawDisc(float x, float y, float radius, Color color)
+    // True when a body at the given sky direction can be seen by the camera.
+    // cornerAngle is the angle from the view center to a screen corner, bodyAngle
+    // is the half angle the body covers. Anything outside the view is skipped.
+    bool BodyInView(const Camera3D& camera, Vector3 dir, float bodyAngle, float aspect)
     {
-        DrawCircleV(Vector2{ x, y }, radius, color);
+        Vector3 forward = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
+        float cornerAngle = std::atan(std::sqrt(1.0f + aspect * aspect)) * RAD2DEG;
+        float limit = cornerAngle + bodyAngle * RAD2DEG + 2.0f;
+        if (limit >= 179.0f) return true;
+        return Vector3DotProduct(forward, dir) >= std::cos(limit * DEG2RAD);
+    }
+
+    // A body cannot be seen when the ground is in the way more than this.
+    bool BodyAboveHorizon(Vector3 dir)
+    {
+        return dir.y > -0.12f;
+    }
+
+    Vector3 BodyPosition(const Camera3D& camera, Vector3 dir)
+    {
+        return Vector3Add(camera.position, Vector3Scale(dir, BodyDistance));
+    }
+
+    Color ShadeColor(Color lit, Color dark, float light)
+    {
+        float t = Clamp01((light + 0.08f) / 0.16f);
+        return Color{ MixByte(dark.r, lit.r, t), MixByte(dark.g, lit.g, t), MixByte(dark.b, lit.b, t), 255 };
+    }
+
+    // A sphere whose colour follows the sun: the half that faces the sun is
+    // lit and the other half is dark. This gives real moon phases in 3D.
+    void DrawLitSphere(Vector3 center, float radius, Color lit, Color dark, Vector3 sunDir, int rings, int slices, unsigned char alpha)
+    {
+        rlBegin(RL_TRIANGLES);
+        for (int i = 0; i < rings; i++)
+        {
+            float lat0 = PI * (float)i / rings;
+            float lat1 = PI * (float)(i + 1) / rings;
+            for (int j = 0; j < slices; j++)
+            {
+                float lon0 = PI2 * (float)j / slices;
+                float lon1 = PI2 * (float)(j + 1) / slices;
+                auto vertex = [&](float lat, float lon) {
+                    Vector3 n = { std::sin(lat) * std::cos(lon), std::cos(lat), std::sin(lat) * std::sin(lon) };
+                    Color c = ShadeColor(lit, dark, Vector3DotProduct(n, sunDir));
+                    rlColor4ub(c.r, c.g, c.b, alpha);
+                    rlVertex3f(center.x + n.x * radius, center.y + n.y * radius, center.z + n.z * radius);
+                };
+                vertex(lat0, lon0); vertex(lat1, lon1); vertex(lat1, lon0);
+                vertex(lat0, lon0); vertex(lat0, lon1); vertex(lat1, lon1);
+            }
+        }
+        rlEnd();
+    }
+
+    // Direction on a moon that faces the camera, for craters. a = left/right,
+    // b = up/down, measured in moon radii.
+    Vector3 CraterDir(Vector3 moonDir, float a, float b)
+    {
+        Vector3 toCam = Vector3Scale(moonDir, -1.0f);
+        Vector3 right = Vector3Normalize(Vector3CrossProduct(Vector3{ 0.0f, 1.0f, 0.0f }, toCam));
+        Vector3 up = Vector3CrossProduct(toCam, right);
+        return Vector3Normalize(Vector3Add(Vector3Scale(toCam, 0.86f), Vector3Add(Vector3Scale(right, a), Vector3Scale(up, b))));
+    }
+
+    void DrawCrater(Vector3 moonPos, float moonR, Vector3 moonDir, float a, float b, float craterR, Color lit, Color dark, Vector3 sunDir, unsigned char alpha)
+    {
+        Vector3 d = CraterDir(moonDir, a, b);
+        Color c = ShadeColor(lit, dark, Vector3DotProduct(d, sunDir));
+        DrawSphereEx(Vector3Add(moonPos, Vector3Scale(d, moonR)), moonR * craterR, 8, 8, Color{ c.r, c.g, c.b, alpha });
     }
 }
 
@@ -125,7 +192,7 @@ namespace Sky
         return c;
     }
 
-    void Draw(const Player& player, double worldTime, int sw, int sh)
+    void DrawOverlay(const Player& player, double worldTime, int sw, int sh)
     {
         SkyState s = ComputeState(worldTime);
 
@@ -141,72 +208,96 @@ namespace Sky
             DrawRectangle(0, 0, sw, sh, Color{ 255, 128, 62, (unsigned char)(a > 255 ? 255 : a) });
         }
 
-        // 2. Stars: more visible in the middle of the night.
+        // 2. Stars: fixed places in the sky. Only stars in the view are drawn.
         if (s.night > 0.05f)
         {
             double now = GetTime();
-            for (int i = 0; i < 170; i++)
+            for (int i = 0; i < 220; i++)
             {
-                float x = Hash01(i * 3 + 1, 17u) * (float)sw;
-                float y = Hash01(i * 3 + 2, 53u) * (float)sh * 0.78f;
+                float az = Hash01(i * 3 + 1, 17u) * PI2 - PI;
+                float el = std::asinf(Hash01(i * 3 + 2, 53u) * 2.0f - 1.0f);
+                if (el < 0.04f) continue; // below the horizon
+                Vector3 dir = { std::cos(el) * std::sin(az), std::sin(el), std::cos(el) * std::cos(az) };
+                float x, y;
+                if (!ProjectDirection(dir, player, sw, sh, x, y)) continue;
+
                 float twinkle = 0.55f + 0.45f * std::sin((float)now * 1.6f + (float)i * 1.7f);
                 int a = (int)(215.0f * s.night * twinkle);
                 int size = (Hash01(i * 3 + 3, 91u) > 0.85f) ? 3 : 2;
                 DrawRectangle((int)x, (int)y, size, size, Color{ 235, 240, 255, (unsigned char)(a > 255 ? 255 : a) });
             }
         }
+    }
 
-        // 3. Sun.
-        if (s.sunDir.y > -0.05f)
+    void DrawBodies(const Camera3D& camera, double worldTime, int sw, int sh)
+    {
+        SkyState s = ComputeState(worldTime);
+        float aspect = (float)sw / (float)sh;
+
+        // 1. Sun: a 3D sphere with two hollow-looking glow spheres around it.
+        if (BodyAboveHorizon(s.sunDir))
         {
-            float x, y;
-            if (ProjectDirection(s.sunDir, player, sw, sh, x, y))
+            float vis = Clamp01((s.sunDir.y + 0.12f) / 0.14f);
+            float bodyAngle = std::atan(72.0f / BodyDistance);
+            if (BodyInView(camera, s.sunDir, bodyAngle, aspect))
             {
-                int vis = (int)(255.0f * Clamp01((s.sunDir.y + 0.05f) / 0.10f));
+                Vector3 p = BodyPosition(camera, s.sunDir);
                 Color sunColor = MixColor(Color{ 255, 178, 96, 255 }, Color{ 255, 245, 205, 255 }, s.daylight);
-                DrawDisc(x, y, 104.0f, Color{ 255, 214, 130, (unsigned char)(28 * vis / 255) });
-                DrawDisc(x, y, 74.0f, Color{ 255, 226, 150, (unsigned char)(52 * vis / 255) });
-                DrawDisc(x, y, 46.0f, Color{ sunColor.r, sunColor.g, sunColor.b, (unsigned char)vis });
+                // The glow spheres do not write depth, so they never hide the sun.
+                rlDisableDepthMask();
+                DrawSphereEx(p, 72.0f, 12, 12, Color{ 255, 214, 130, (unsigned char)(30 * vis) });
+                DrawSphereEx(p, 58.0f, 14, 14, Color{ 255, 226, 150, (unsigned char)(66 * vis) });
+                rlDrawRenderBatchActive(); // draw the glow now, with no depth write
+                rlEnableDepthMask();
+                DrawSphereEx(p, 46.0f, 20, 20, Color{ sunColor.r, sunColor.g, sunColor.b, (unsigned char)(255 * vis) });
             }
         }
 
-        // 4. Small moon (17-day orbit).
-        if (s.smallMoonDir.y > -0.03f)
+        // 2. Small moon (17-day orbit).
+        if (BodyAboveHorizon(s.smallMoonDir))
         {
-            float x, y;
-            if (ProjectDirection(s.smallMoonDir, player, sw, sh, x, y))
+            float vis = Clamp01((s.smallMoonDir.y + 0.12f) / 0.15f) * (1.0f - 0.55f * s.daylight);
+            float r = 27.0f;
+            if (BodyInView(camera, s.smallMoonDir, std::atan(r * 1.9f / BodyDistance), aspect))
             {
-                float vis = Clamp01((s.smallMoonDir.y + 0.03f) / 0.12f) * (1.0f - 0.55f * s.daylight);
-                int a = (int)(245.0f * vis);
-                float r = 21.0f;
-                DrawDisc(x, y, r * 2.2f, Color{ 170, 200, 255, (unsigned char)(24 * a / 255) });
-                DrawDisc(x, y, r, Color{ 206, 216, 234, (unsigned char)a });
-                DrawDisc(x - r * 0.32f, y - r * 0.22f, r * 0.20f, Color{ 160, 172, 196, (unsigned char)(a * 0.7f) });
-                DrawDisc(x + r * 0.28f, y + r * 0.26f, r * 0.15f, Color{ 160, 172, 196, (unsigned char)(a * 0.6f) });
-                // Shadow disc makes a moon phase.
-                float ox = std::cos(s.smallPhase) * r * 1.05f;
-                float oy = std::sin(s.smallPhase) * r * 0.28f;
-                DrawDisc(x + ox, y + oy, r * 0.98f, Color{ 8, 12, 26, (unsigned char)(215 * a / 255) });
+                Vector3 p = BodyPosition(camera, s.smallMoonDir);
+                unsigned char a = (unsigned char)(245 * vis);
+                rlDisableDepthMask();
+                DrawSphereEx(p, r * 1.9f, 12, 12, Color{ 170, 200, 255, (unsigned char)(24 * vis) });
+                rlDrawRenderBatchActive(); // draw the glow now, with no depth write
+                rlEnableDepthMask();
+
+                // The lit and dark halves follow the sun, so the phase is real.
+                Color moonLit = { 206, 216, 234, 255 };
+                Color moonDark = { 12, 16, 30, 255 };
+                DrawLitSphere(p, r, moonLit, moonDark, s.sunDir, 10, 20, a);
+                // Craters: darker bumps on the near face.
+                Color craterLit = { 160, 172, 196, 255 };
+                DrawCrater(p, r, s.smallMoonDir, -0.34f, 0.24f, 0.20f, craterLit, moonDark, s.sunDir, a);
+                DrawCrater(p, r, s.smallMoonDir, 0.30f, -0.28f, 0.15f, craterLit, moonDark, s.sunDir, a);
             }
         }
 
-        // 5. Big moon (46-day orbit).
-        if (s.bigMoonDir.y > -0.03f)
+        // 3. Big moon (46-day orbit).
+        if (BodyAboveHorizon(s.bigMoonDir))
         {
-            float x, y;
-            if (ProjectDirection(s.bigMoonDir, player, sw, sh, x, y))
+            float vis = Clamp01((s.bigMoonDir.y + 0.12f) / 0.15f) * (1.0f - 0.5f * s.daylight);
+            float r = 60.0f;
+            if (BodyInView(camera, s.bigMoonDir, std::atan(r * 1.8f / BodyDistance), aspect))
             {
-                float vis = Clamp01((s.bigMoonDir.y + 0.03f) / 0.12f) * (1.0f - 0.5f * s.daylight);
-                int a = (int)(250.0f * vis);
-                float r = 47.0f;
-                DrawDisc(x, y, r * 1.9f, Color{ 190, 210, 255, (unsigned char)(26 * a / 255) });
-                DrawDisc(x, y, r, Color{ 236, 226, 198, (unsigned char)a });
-                DrawDisc(x - r * 0.30f, y - r * 0.24f, r * 0.22f, Color{ 196, 184, 158, (unsigned char)(a * 0.75f) });
-                DrawDisc(x + r * 0.26f, y + r * 0.20f, r * 0.16f, Color{ 196, 184, 158, (unsigned char)(a * 0.7f) });
-                DrawDisc(x + r * 0.06f, y - r * 0.48f, r * 0.11f, Color{ 196, 184, 158, (unsigned char)(a * 0.6f) });
-                float ox = std::cos(s.bigPhase) * r * 1.05f;
-                float oy = std::sin(s.bigPhase) * r * 0.26f;
-                DrawDisc(x + ox, y + oy, r * 0.98f, Color{ 8, 12, 26, (unsigned char)(220 * a / 255) });
+                Vector3 p = BodyPosition(camera, s.bigMoonDir);
+                unsigned char a = (unsigned char)(250 * vis);
+                rlDisableDepthMask();
+                DrawSphereEx(p, r * 1.8f, 14, 14, Color{ 190, 210, 255, (unsigned char)(26 * vis) });
+                rlDrawRenderBatchActive(); // draw the glow now, with no depth write
+                rlEnableDepthMask();
+                Color moonLit = { 236, 226, 198, 255 };
+                Color moonDark = { 12, 16, 30, 255 };
+                DrawLitSphere(p, r, moonLit, moonDark, s.sunDir, 12, 24, a);
+                Color craterLit = { 196, 184, 158, 255 };
+                DrawCrater(p, r, s.bigMoonDir, -0.32f, 0.26f, 0.22f, craterLit, moonDark, s.sunDir, a);
+                DrawCrater(p, r, s.bigMoonDir, 0.28f, -0.20f, 0.16f, craterLit, moonDark, s.sunDir, a);
+                DrawCrater(p, r, s.bigMoonDir, 0.06f, 0.50f, 0.11f, craterLit, moonDark, s.sunDir, a);
             }
         }
     }

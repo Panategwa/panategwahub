@@ -1617,11 +1617,14 @@ static void DrawTree(const BoxCollider& tree)
     }
 }
 
-static void DrawWorld(const Game& game)
+static void DrawWorld(const Game& game, const Camera3D& camera, float aspect)
 {
-    (void)0;
+    // View culling: a thing behind the player or off screen is not drawn until
+    // the player looks at it again. Each radius covers the whole model.
     for (const auto& box : game.boulders)
     {
+        if (!InViewCone(camera, box.center, box.tree ? 5.0f : Vector3Length(box.halfSize) + 0.5f, aspect))
+            continue;
         if (box.tree)
         {
             DrawTree(box);
@@ -1640,6 +1643,8 @@ static void DrawWorld(const Game& game)
         for (unsigned char c : remote.uid) h = (h ^ c) * 16777619u;
         Color body = Color{ (unsigned char)(80 + (h & 127)), (unsigned char)(90 + ((h >> 8) & 127)), (unsigned char)(110 + ((h >> 16) & 127)), 255 };
         Vector3 p = remote.position;
+        if (!InViewCone(camera, { p.x, p.y + 0.3f, p.z }, 1.8f, aspect))
+            continue;
         DrawCube({ p.x, p.y, p.z }, 0.5f, 0.9f, 0.4f, body);
         DrawCubeWires({ p.x, p.y, p.z }, 0.5f, 0.9f, 0.4f, RAYWHITE);
         DrawCube({ p.x, p.y + 0.68f, p.z }, 0.46f, 0.46f, 0.46f, Color{ 238, 205, 175, 255 });
@@ -1648,26 +1653,36 @@ static void DrawWorld(const Game& game)
 
     for (const auto& fire : game.campfires)
     {
+        if (!InViewCone(camera, fire.position, 2.5f, aspect))
+            continue;
         DrawCampfire(fire);
     }
 
     for (const auto& rock : game.rocks)
     {
+        if (!InViewCone(camera, rock.position, 1.6f, aspect))
+            continue;
         DrawRockItem(rock);
     }
 
     for (const auto& stick : game.sticks)
     {
+        if (!InViewCone(camera, stick.position, 2.4f, aspect))
+            continue;
         DrawStickItem(stick);
     }
 
     for (const auto& plant : game.plants)
     {
+        if (!InViewCone(camera, plant.position, 2.2f, aspect))
+            continue;
         DrawPlantItem(plant);
     }
 
     for (const auto& food : game.foods)
     {
+        if (!InViewCone(camera, food.position, 1.2f, aspect))
+            continue;
         DrawFoodItem(food);
     }
 
@@ -1679,9 +1694,10 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
     Camera3D camera = { 0 };
     UpdateCamera(game.player.yaw, game.player.pitch, game.player.position, camera);
 
+    float aspect = (float)screenWidth / (float)screenHeight;
     BeginMode3D(camera);
 
-    DrawWorld(game);
+    DrawWorld(game, camera, aspect);
 
     DrawTerrainMesh();
 
@@ -1713,8 +1729,14 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
 
     EndMode3D();
 
-    // Night tint, stars, sun and the two moons. Drawn before the HUD.
-    Sky::Draw(game.player, game.worldTime, screenWidth, screenHeight);
+    // Night tint and stars in 2D (before the HUD, so the HUD stays bright).
+    Sky::DrawOverlay(game.player, game.worldTime, screenWidth, screenHeight);
+
+    // Sun and the two moons: 3D spheres far from the camera, drawn after the
+    // night tint so they stay bright.
+    BeginMode3D(camera);
+    Sky::DrawBodies(camera, game.worldTime, screenWidth, screenHeight);
+    EndMode3D();
 
     if (game.inventory.showDropPreview)
     {

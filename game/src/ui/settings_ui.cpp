@@ -72,8 +72,8 @@ void DrawSettingsOverlay(Game& game, int screenWidth, int screenHeight)
 
     DrawRectangle(0, 0, screenWidth, screenHeight, Color{ 4, 8, 20, 205 });
 
-    const int panelW = 1620;
-    const int panelH = 940;
+    const int panelW = 1700;
+    const int panelH = 980;
     Rectangle panel = { (float)((screenWidth - panelW) / 2), (float)((screenHeight - panelH) / 2), (float)panelW, (float)panelH };
     DrawPanelBox(panel, Color{ 22, 28, 48, 252 }, Styles::PanelBorder, 0.03f, 3.0f);
 
@@ -207,6 +207,40 @@ void DrawSettingsOverlay(Game& game, int screenWidth, int screenHeight)
 
     ry += 6;
 
+    // Video: frame limit and VSync.
+    DrawText("Max FPS", rightX, ry, 22, RAYWHITE);
+    ry += 32;
+    {
+        const char* fpsLabels[FpsOptionCount] = { "30", "60", "144", "240", "360", "Unlimited" };
+        int fx = rightX;
+        for (int i = 0; i < FpsOptionCount; i++)
+        {
+            bool selected = (settings.maxFps == FpsOptions[i]);
+            int w = (FpsOptions[i] == 0) ? 150 : 84;
+            Rectangle btn = { (float)fx, (float)ry, (float)w, 40.0f };
+            Color col = selected ? Color{ 88, 190, 120, 255 } : Color{ 204, 220, 246, 255 };
+            if (DrawUiButton(btn, fpsLabels[i], col))
+            {
+                settings.maxFps = FpsOptions[i];
+                SaveSettings();
+            }
+            fx += w + 8;
+        }
+    }
+    ry += 48;
+    {
+        Rectangle vsyncBtn = { (float)rightX, (float)ry, 380.0f, 40.0f };
+        const char* vsyncLabel = settings.vsync ? "VSync: ON" : "VSync: OFF";
+        if (DrawUiButton(vsyncBtn, vsyncLabel, settings.vsync ? Color{ 88, 190, 120, 255 } : Color{ 204, 220, 246, 255 }))
+        {
+            settings.vsync = !settings.vsync;
+            SaveSettings();
+        }
+        ry += 48;
+        DrawText("VSync matches the screen. Turn it on, restart the game, then it is active.", rightX, ry, 16, Color{ 165, 182, 214, 255 });
+        ry += 40;
+    }
+
     // Host port.
     DrawText("Host port", rightX, ry, 22, RAYWHITE);
     char portText[32];
@@ -249,13 +283,13 @@ void DrawSettingsOverlay(Game& game, int screenWidth, int screenHeight)
     DrawText("OFF: the world closes when you leave.", rightX, ry, 17, Color{ 165, 182, 214, 255 });
     ry += 34;
 
-    Rectangle resetBtn = { (float)rightX, (float)ry, 250.0f, 42.0f };
+    Rectangle resetBtn = { (float)rightX, (float)ry, 240.0f, 42.0f };
     if (DrawUiButton(resetBtn, "Reset controls", Color{ 240, 220, 170, 255 }))
     {
         SettingsResetControls();
         SaveSettings();
     }
-    Rectangle resetAllBtn = { (float)(rightX + 264), (float)ry, 220.0f, 42.0f };
+    Rectangle resetAllBtn = { (float)(rightX + 254), (float)ry, 210.0f, 42.0f };
     if (DrawUiButton(resetAllBtn, "Reset everything", Color{ 240, 190, 170, 255 }))
     {
         SettingsResetDefaults();

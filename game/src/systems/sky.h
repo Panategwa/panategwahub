@@ -6,6 +6,8 @@
 //   - One day is 33 real minutes (1980 seconds).
 //   - The small moon goes around the sky every 17 days.
 //   - The big moon goes around the sky every 46 days.
+//   - The sun and both moons are 3D spheres placed very far from the camera.
+//     Each one is only drawn when it is in the player's view.
 namespace Sky
 {
     constexpr float DayLength = 33.0f * 60.0f;
@@ -16,9 +18,13 @@ namespace Sky
     // Sky color behind the 3D world (night blue, day blue, warm at dawn and dusk).
     Color BackgroundColor(double worldTime);
 
-    // Draws the night tint, stars, sun and the two moons. Call in 2D right after
-    // EndMode3D and before the HUD, so the HUD stays bright.
-    void Draw(const Player& player, double worldTime, int screenWidth, int screenHeight);
+    // Draws the night tint and the stars. Call in 2D right after EndMode3D.
+    // Stars outside the view are not drawn.
+    void DrawOverlay(const Player& player, double worldTime, int screenWidth, int screenHeight);
+
+    // Draws the sun and the two moons as 3D spheres far from the camera.
+    // Call inside BeginMode3D with the world camera. Bodies out of view are skipped.
+    void DrawBodies(const Camera3D& camera, double worldTime, int screenWidth, int screenHeight);
 
     // Writes the clock text, for example "Day 3  14:05".
     void FormatClock(double worldTime, char* out, int outSize);
