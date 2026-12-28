@@ -481,8 +481,9 @@ static bool ApplyEvent(Game& game, const std::string& payload, const std::string
                 {
                     if (isTree)
                     {
-                        TryAddStick(game.inventory, 2);
-                        ShowGameMessage(game, "Tree chopped: +2 Sticks");
+                        TryAddItem(game.inventory, ItemType::Branch, 1);
+                        TryAddItem(game.inventory, ItemType::Stick, 1);
+                        ShowGameMessage(game, "Tree chopped: +1 Branch, +1 Stick");
                     }
                     else
                     {
@@ -498,11 +499,23 @@ static bool ApplyEvent(Game& game, const std::string& payload, const std::string
 
     if (f[0] == "PICK" && f.size() >= 5)
     {
+        // kind is the ItemType number of the item that was picked up.
         int kind = std::atoi(f[1].c_str());
+        if (kind <= 0 || kind >= (int)ItemType::Count)
+            return false;
+        ItemType picked = (ItemType)kind;
         float x = (float)std::atof(f[2].c_str());
         float y = (float)std::atof(f[3].c_str());
         float z = (float)std::atof(f[4].c_str());
-        std::vector<Item>* items = (kind == 1) ? &game.rocks : (kind == 2) ? &game.sticks : (kind == 3) ? &game.plants : nullptr;
+        std::vector<Item>* items = nullptr;
+        switch (GetItemFamily(picked))
+        {
+            case ItemFamily::Rock: items = &game.rocks; break;
+            case ItemFamily::Stick: items = &game.sticks; break;
+            case ItemFamily::Plant: items = &game.plants; break;
+            case ItemFamily::Food: items = &game.foods; break;
+            default: break;
+        }
         if (!items)
             return false;
         int best = -1;
@@ -519,7 +532,6 @@ static bool ApplyEvent(Game& game, const std::string& payload, const std::string
         items->erase(items->begin() + best);
         if (self)
         {
-            ItemType picked = (kind == 1) ? ItemType::Rock : (kind == 2) ? ItemType::Stick : ItemType::Plant;
             if (TryAddItem(game.inventory, picked, 1))
             {
                 ShowGameMessage(game, (std::string("+1 ") + GetItemTypeName(picked)).c_str());
@@ -531,8 +543,14 @@ static bool ApplyEvent(Game& game, const std::string& payload, const std::string
 
     if (f[0] == "DROP" && f.size() >= 5)
     {
+        // kind is the ItemType number; it must be a loose world item.
         int kind = std::atoi(f[1].c_str());
-        if (kind < 1 || kind > 3)
+        if (kind <= 0 || kind >= (int)ItemType::Count)
+            return false;
+        ItemType type = (ItemType)kind;
+        ItemFamily family = GetItemFamily(type);
+        if (family != ItemFamily::Rock && family != ItemFamily::Stick &&
+            family != ItemFamily::Plant && family != ItemFamily::Food)
             return false;
         float x = (float)std::atof(f[2].c_str());
         float y = (float)std::atof(f[3].c_str());
@@ -540,16 +558,79 @@ static bool ApplyEvent(Game& game, const std::string& payload, const std::string
         if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
             return false;
         Item item;
-        item.type = (kind == 1) ? ItemType::Rock : (kind == 2) ? ItemType::Stick : ItemType::Plant;
+        item.type = type;
         item.position = { x, y, z };
         item.velocity = { 0, 0, 0 };
-        item.mass = (kind == 1) ? 2.0f : (kind == 3 ? 1.0f : 0.5f);
+        item.mass = GetItemMass(type);
         item.onGround = false;
-        if (kind == 1) game.rocks.push_back(item);
-        else if (kind == 2) game.sticks.push_back(item);
-        else game.plants.push_back(item);
+        if (family == ItemFamily::Rock) game.rocks.push_back(item);
+        else if (family == ItemFamily::Stick) game.sticks.push_back(item);
+        else if (family == ItemFamily::Plant) game.plants.push_back(item);
+        else game.foods.push_back(item);
         if (self)
             AudioPlay(GameSound::Place);
+        return true;
+    }
+
+    if (f[0] == "FRUIT" && f.size() >= 4)
+    {
+        // Pick one apple from an apple tree.
+        float x = (float)std::atof(f[1].c_str());
+        float y = (float)std::atof(f[2].c_str());
+        float z = (float)std::atof(f[3].c_str());
+        for (auto& box : game.boulders)
+        {
+            if (!box.tree || box.treeKind != (int)TreeKind::Apple)
+                continue;
+            if (std::fabs(box.center.x - x) < 0.3f && std::fabs(box.center.y - y) < 0.3f && std::fabs(box.center.z - z) < 0.3f)
+            {
+                if (box.fruit <= 0)
+                    return false;
+                box.fruit--;
+                if (self)
+                {
+                    TryAddItem(game.inventory, ItemType::Apple, 1);
+                    ShowGameMessage(game, "Picked an Apple");
+                    AudioPlay(GameSound::Pickup);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    if (f[0] == "BUSH" && f.size() >= 4)
+    {
+        // Harvest a berry bush. The bush stays and grows more later.
+        float x = (float)std::atof(f[1].c_str());
+        float y = (float)std::atof(f[2].c_str());
+        float z = (float)std::atof(f[3].c_str());
+        for (auto& plant : game.plants)
+        {
+            if (plant.type != ItemType::Bush)
+                continue;
+            if (std::fabs(plant.position.x - x) < 0.3f && std::fabs(plant.position.y - y) < 0.3f && std::fabs(plant.position.z - z) < 0.3f)
+            {
+                if (plant.variant != 0)
+                    return false;
+                plant.variant = 1;
+                if (self)
+                {
+                    TryAddItem(game.inventory, ItemType::Berries, 1);
+                    ShowGameMessage(game, "Picked Berries");
+                    AudioPlay(GameSound::Pickup);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    if (f[0] == "BUSHGROW")
+    {
+        for (auto& plant : game.plants)
+            if (plant.type == ItemType::Bush && plant.variant != 0)
+                plant.variant = 0;
         return true;
     }
     return false;
@@ -721,8 +802,15 @@ void MultiplayerUpdate(Game& game, float dt)
             g_hostName = NetDecode(f[3]);
             bool rejoin = g_redirecting;
             g_redirecting = false;
+            // Each player keeps their own bag and survival stats; the world
+            // text carries the host's.
+            float savedHunger = game.player.hunger;
+            float savedThirst = game.player.thirst;
+            float savedHealth = game.player.health;
             LoadWorldFromText(game, worldText, "Multiplayer");
-            // Each player keeps their own bag; the world text carries the host's.
+            game.player.hunger = savedHunger;
+            game.player.thirst = savedThirst;
+            game.player.health = savedHealth;
             InitInventory(game.inventory);
             game.player.position.x += 1.5f;
             game.player.position.z += 1.5f;

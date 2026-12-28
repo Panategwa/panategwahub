@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
@@ -11,15 +12,15 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("XenoTerra Setup")]
 [assembly: AssemblyProduct("XenoTerra")]
 [assembly: AssemblyCompany("Panategwa")]
-[assembly: AssemblyDescription("Installs the XenoTerra Launcher. The launcher downloads the game.")]
-[assembly: AssemblyVersion("10.3.0.0")]
-[assembly: AssemblyFileVersion("10.3.0.0")]
+[assembly: AssemblyDescription("Installs XenoTerra: the game, the launcher and the uninstaller.")]
+[assembly: AssemblyVersion("10.4.0.0")]
+[assembly: AssemblyFileVersion("10.4.0.0")]
 
 namespace XenoTerraSetup
 {
     internal static class Program
     {
-        internal const string LauncherVersion = "10.3";
+        internal const string LauncherVersion = "10.4";
 
         [STAThread]
         private static int Main(string[] args)
@@ -70,7 +71,11 @@ namespace XenoTerraSetup
         public static InstallOptions Parse(string[] args)
         {
             InstallOptions options = new InstallOptions();
-            options.RootDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "XenoTerra");
+            // Install into a visible XenoTerra folder in the user's home folder.
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (string.IsNullOrEmpty(home)) home = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
+            if (string.IsNullOrEmpty(home)) home = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            options.RootDir = Path.Combine(home, "XenoTerra");
             if (args == null) return options;
 
             foreach (string raw in args)
@@ -97,47 +102,6 @@ namespace XenoTerraSetup
 
     internal static class Installer
     {
-        private const string UninstallerScript =
-            "@echo off\r\n" +
-            "setlocal\r\n" +
-            "title XenoTerra Uninstall\r\n" +
-            "set \"ROOT=%~dp0\"\r\n" +
-            "if \"%ROOT:~-1%\"==\"\\\" set \"ROOT=%ROOT:~0,-1%\"\r\n" +
-            "echo.\r\n" +
-            "echo  XenoTerra uninstaller\r\n" +
-            "echo  ----------------------\r\n" +
-            "echo.\r\n" +
-            "echo  This removes the XenoTerra Launcher and its game files.\r\n" +
-            "echo.\r\n" +
-            "set \"DELSAVES=N\"\r\n" +
-            "set /p \"DELSAVES=Delete saved worlds too? [Y/N]: \"\r\n" +
-            "echo.\r\n" +
-            "echo  Removing shortcuts...\r\n" +
-            "if exist \"%USERPROFILE%\\Desktop\\XenoTerra.lnk\" del /f /q \"%USERPROFILE%\\Desktop\\XenoTerra.lnk\"\r\n" +
-            "if exist \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\XenoTerra.lnk\" del /f /q \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\XenoTerra.lnk\"\r\n" +
-            "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\XenoTerra\" /f >nul 2>&1\r\n" +
-            "if /i \"%DELSAVES%\"==\"Y\" goto deletesaves\r\n" +
-            "echo  Removing launcher and game files. Saved worlds are kept.\r\n" +
-            "if exist \"%ROOT%\\Launcher\" rmdir /s /q \"%ROOT%\\Launcher\"\r\n" +
-            "if exist \"%ROOT%\\Game\\XenoterraEngine.exe\" del /f /q \"%ROOT%\\Game\\XenoterraEngine.exe\"\r\n" +
-            "if exist \"%ROOT%\\Game\\textures\" rmdir /s /q \"%ROOT%\\Game\\textures\"\r\n" +
-            "if exist \"%ROOT%\\Game\\installed-version.txt\" del /f /q \"%ROOT%\\Game\\installed-version.txt\"\r\n" +
-            "echo.\r\n" +
-            "echo  XenoTerra was removed.\r\n" +
-            "if exist \"%ROOT%\\Game\\worlds\" echo  Your saved worlds are still in \"%ROOT%\\Game\\worlds\".\r\n" +
-            "echo.\r\n" +
-            "pause\r\n" +
-            "start \"\" /b powershell.exe -NoProfile -WindowStyle Hidden -Command \"Start-Sleep -Seconds 1; Remove-Item -LiteralPath '%ROOT%\\Uninstall XenoTerra.bat' -Force -ErrorAction SilentlyContinue\"\r\n" +
-            "exit /b 0\r\n" +
-            ":deletesaves\r\n" +
-            "echo  Removing all XenoTerra files...\r\n" +
-            "cd /d \"%TEMP%\"\r\n" +
-            "start \"\" /b powershell.exe -NoProfile -WindowStyle Hidden -Command \"Start-Sleep -Seconds 2; Remove-Item -LiteralPath '%ROOT%' -Recurse -Force -ErrorAction SilentlyContinue\"\r\n" +
-            "echo.\r\n" +
-            "echo  XenoTerra was removed.\r\n" +
-            "echo.\r\n" +
-            "exit /b 0\r\n";
-
         internal static void Run(InstallOptions options, BackgroundWorker worker)
         {
             string rootDir = (options.RootDir ?? "").Trim().Trim('"');
@@ -160,7 +124,7 @@ namespace XenoTerraSetup
             string htaPath = Path.Combine(launcherDir, "XenoTerraLauncher.hta");
             string downloadScriptPath = Path.Combine(launcherDir, "DownloadGame.ps1");
             string iconPath = Path.Combine(launcherDir, "xenoterra.ico");
-            string uninstallerPath = Path.Combine(rootDir, "Uninstall XenoTerra.bat");
+            string uninstallerPath = Path.Combine(rootDir, "Uninstall XenoTerra.exe");
 
             Report(worker, 10, "Creating folders...");
             Directory.CreateDirectory(launcherDir);
@@ -182,10 +146,13 @@ namespace XenoTerraSetup
             ExtractResource("DownloadGame.ps1", downloadScriptPath);
             ExtractResource("xenoterra.ico", iconPath);
 
-            Report(worker, 55, "Writing the uninstaller...");
-            File.WriteAllText(uninstallerPath, UninstallerScript, Encoding.ASCII);
+            Report(worker, 45, "Installing the uninstaller...");
+            ExtractResource("XenoTerraUninstaller.exe", uninstallerPath);
 
-            Report(worker, 70, "Creating shortcuts...");
+            Report(worker, 55, "Installing the game...");
+            ExtractGamePackage(gameDir, worker);
+
+            Report(worker, 80, "Creating shortcuts...");
             string mshtaPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "mshta.exe");
             string shortcutArguments = "\"" + htaPath + "\"";
             if (options.DesktopShortcut)
@@ -241,6 +208,46 @@ namespace XenoTerraSetup
                     while ((read = source.Read(buffer, 0, buffer.Length)) > 0) target.Write(buffer, 0, read);
                 }
             }
+        }
+
+        // Unpacks the game package that is stored inside this setup file into the
+        // Game folder. Saved worlds in Game\worlds are never overwritten or removed.
+        private static void ExtractGamePackage(string gameDir, BackgroundWorker worker)
+        {
+            Assembly assembly = Assembly.GetExecutingAssembly();
+            using (Stream source = assembly.GetManifestResourceStream("XenoTerra-Game.zip"))
+            {
+                if (source == null) throw new InvalidOperationException("The setup file is missing the game package.");
+                string oldExe = Path.Combine(gameDir, "XenoterraEngine.exe");
+                if (File.Exists(oldExe)) File.Delete(oldExe);
+                string oldTextures = Path.Combine(gameDir, "textures");
+                if (Directory.Exists(oldTextures)) Directory.Delete(oldTextures, true);
+                using (ZipArchive archive = new ZipArchive(source, ZipArchiveMode.Read))
+                {
+                    foreach (ZipArchiveEntry entry in archive.Entries)
+                    {
+                        string name = entry.FullName.Replace('\\', '/');
+                        // The package has one top-level XenoTerra folder. Drop it.
+                        int slash = name.IndexOf('/');
+                        if (slash >= 0) name = name.Substring(slash + 1);
+                        if (name.Length == 0) continue;
+                        if (name.Equals("worlds", StringComparison.OrdinalIgnoreCase) || name.StartsWith("worlds/", StringComparison.OrdinalIgnoreCase)) continue;
+                        string target = Path.Combine(gameDir, name.Replace('/', '\\'));
+                        if (name.EndsWith("/"))
+                        {
+                            Directory.CreateDirectory(target);
+                            continue;
+                        }
+                        Directory.CreateDirectory(Path.GetDirectoryName(target));
+                        using (Stream input = entry.Open())
+                        using (FileStream output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None))
+                        {
+                            input.CopyTo(output);
+                        }
+                    }
+                }
+            }
+            if (worker != null) worker.ReportProgress(72, "Game files installed.");
         }
 
         private static void CreateShortcut(string shortcutPath, string targetPath, string arguments, string workingDir, string iconLocation, string description)
@@ -372,7 +379,7 @@ namespace XenoTerraSetup
             header.Controls.Add(version);
 
             Label description = new Label();
-            description.Text = "This setup installs the XenoTerra Launcher. The launcher then downloads the game for you. No administrator rights are needed.";
+            description.Text = "This setup installs XenoTerra: the game, the launcher and the uninstaller, all in one XenoTerra folder. No administrator rights are needed.";
             description.Font = new Font("Segoe UI", 10f);
             description.ForeColor = TextColor;
             description.BackColor = BgColor;

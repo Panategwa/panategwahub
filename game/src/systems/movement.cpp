@@ -59,82 +59,33 @@ static bool CollidesWithAnySide(const Vector3& position, const std::vector<BoxCo
     return false;
 }
 
-static bool CollidesWithRocks(const Vector3& position, const std::vector<Item>& rocks, float playerFeetY)
+// Solid ground items block the player. Small things such as twigs, flowers,
+// herbs and fruit can be walked through (see IsSolidWorldItem).
+static bool CollidesWithSolidItem(const Vector3& position, const Vector3& itemPos, ItemType type, float playerFeetY)
 {
-    Vector3 rockHalf = { ROCK_SIZE / 2.0f, ROCK_SIZE / 2.0f, ROCK_SIZE / 2.0f };
-    for (const auto& rock : rocks)
-    {
-        float rockTop = rock.position.y + rockHalf.y;
+    if (!IsSolidWorldItem(type))
+        return false;
+    Vector3 half = GetItemHalfExtents(type);
+    float itemTop = itemPos.y + half.y;
 
-        // Allow horizontal movement if player is standing ON TOP of the rock
-        // (feet are close to the rock's top surface)
-        if (playerFeetY >= rockTop - 0.1f && playerFeetY <= rockTop + 0.8f)
-        {
-            continue; // Player is standing on top, allow movement
-        }
+    // Allow horizontal movement if the player stands on top of the item or is
+    // above it (jumping over).
+    if (playerFeetY >= itemTop - 0.1f && playerFeetY <= itemTop + 0.8f)
+        return false;
+    if (playerFeetY > itemTop + 0.2f)
+        return false;
 
-        // Allow jumping over if player is above the rock
-        if (playerFeetY > rockTop + 0.2f)
-        {
-            continue; // Player is above the rock, can pass over it
-        }
-
-        if (PlayerIntersectsItem(position, PLAYER_HALF_SIZE, rock.position, rockHalf))
-        {
-            return true;
-        }
-    }
-
-    return false;
+    return PlayerIntersectsItem(position, PLAYER_HALF_SIZE, itemPos, half);
 }
 
-static bool CollidesWithSticks(const Vector3& position, const std::vector<Item>& sticks, float playerFeetY)
+static bool CollidesWithItems(const Vector3& position, const std::vector<Item>& rocks, const std::vector<Item>& sticks, const std::vector<Item>& plants, float playerFeetY)
 {
-    Vector3 stickHalf = { STICK_WIDTH / 2.0f, STICK_HEIGHT / 2.0f, STICK_DEPTH / 2.0f };
-    for (const auto& stick : sticks)
-    {
-        float stickTop = stick.position.y + stickHalf.y;
-
-        // Allow horizontal movement if player is standing ON TOP of the stick
-        if (playerFeetY >= stickTop - 0.1f && playerFeetY <= stickTop + 0.8f)
-        {
-            continue; // Player is standing on top, allow movement
-        }
-
-        // Allow jumping over if player is above the stick
-        if (playerFeetY > stickTop + 0.2f)
-        {
-            continue; // Player is above the stick, can pass over it
-        }
-
-        if (PlayerIntersectsItem(position, PLAYER_HALF_SIZE, stick.position, stickHalf))
-        {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-static bool CollidesWithPlants(const Vector3& position, const std::vector<Item>& plants, float playerFeetY)
-{
-    Vector3 plantHalf = { PLANT_SIZE / 2.0f, PLANT_SIZE / 2.0f, PLANT_SIZE / 2.0f };
-    for (const auto& plant : plants)
-    {
-        float plantTop = plant.position.y + plantHalf.y;
-
-        // Allow horizontal movement if player is standing ON TOP of the plant
-        if (playerFeetY >= plantTop - 0.1f && playerFeetY <= plantTop + 0.8f)
-            continue;
-
-        // Allow jumping over if player is above the plant
-        if (playerFeetY > plantTop + 0.2f)
-            continue;
-
-        if (PlayerIntersectsItem(position, PLAYER_HALF_SIZE, plant.position, plantHalf))
-            return true;
-    }
-
+    for (const auto& item : rocks)
+        if (CollidesWithSolidItem(position, item.position, item.type, playerFeetY)) return true;
+    for (const auto& item : sticks)
+        if (CollidesWithSolidItem(position, item.position, item.type, playerFeetY)) return true;
+    for (const auto& item : plants)
+        if (CollidesWithSolidItem(position, item.position, item.type, playerFeetY)) return true;
     return false;
 }
 
@@ -153,7 +104,7 @@ static void TryMoveX(Player& player, float deltaX, const std::vector<BoxCollider
     }
 
     float playerFeetY = player.position.y - PLAYER_HALF_SIZE.y;
-    if (CollidesWithAnySide(player.position, boxes) || CollidesWithRocks(player.position, rocks, playerFeetY) || CollidesWithSticks(player.position, sticks, playerFeetY) || CollidesWithPlants(player.position, plants, playerFeetY))
+    if (CollidesWithAnySide(player.position, boxes) || CollidesWithItems(player.position, rocks, sticks, plants, playerFeetY))
     {
         // Blocked by a wall: lose the horizontal speed in this direction.
         player.position.x = oldX;
@@ -176,7 +127,7 @@ static void TryMoveZ(Player& player, float deltaZ, const std::vector<BoxCollider
     }
 
     float playerFeetY = player.position.y - PLAYER_HALF_SIZE.y;
-    if (CollidesWithAnySide(player.position, boxes) || CollidesWithRocks(player.position, rocks, playerFeetY) || CollidesWithSticks(player.position, sticks, playerFeetY) || CollidesWithPlants(player.position, plants, playerFeetY))
+    if (CollidesWithAnySide(player.position, boxes) || CollidesWithItems(player.position, rocks, sticks, plants, playerFeetY))
     {
         player.position.z = oldZ;
         player.velocity.z = 0.0f;
@@ -240,69 +191,34 @@ static void TryMoveY(Player& player, float deltaY, const std::vector<BoxCollider
     float playerFeetY = player.position.y - PLAYER_HALF_SIZE.y;
     float playerFeetOld = oldY - PLAYER_HALF_SIZE.y;
 
-    // Check landing on rocks
-    for (const auto& rock : rocks)
+    // Check landing on top of solid items (rocks, branches, bushes ...).
+    auto TryLandOn = [&](const std::vector<Item>& items) -> bool
     {
-        Vector3 rockHalf = { ROCK_SIZE / 2.0f, ROCK_SIZE / 2.0f, ROCK_SIZE / 2.0f };
-        float rockTop = rock.position.y + rockHalf.y;
-
-        // Check if player is falling onto the rock
-        if (deltaY < 0.0f && playerFeetOld >= rockTop && playerFeetY <= rockTop)
+        for (const auto& item : items)
         {
-            // Check horizontal overlap
-            if (std::fabs(player.position.x - rock.position.x) < (PLAYER_HALF_SIZE.x + rockHalf.x) &&
-                std::fabs(player.position.z - rock.position.z) < (PLAYER_HALF_SIZE.z + rockHalf.z))
+            if (!IsSolidWorldItem(item.type))
+                continue;
+            Vector3 half = GetItemHalfExtents(item.type);
+            float top = item.position.y + half.y;
+            if (deltaY < 0.0f && playerFeetOld >= top && playerFeetY <= top)
             {
-                player.position.y = rockTop + PLAYER_HALF_SIZE.y;
-                player.velocity.y = 0.0f;
-                player.onGround = true;
-                return;
+                if (std::fabs(player.position.x - item.position.x) < (PLAYER_HALF_SIZE.x + half.x) &&
+                    std::fabs(player.position.z - item.position.z) < (PLAYER_HALF_SIZE.z + half.z))
+                {
+                    player.position.y = top + PLAYER_HALF_SIZE.y;
+                    player.velocity.y = 0.0f;
+                    player.onGround = true;
+                    return true;
+                }
             }
         }
-    }
-
-    // Check landing on sticks
-    for (const auto& stick : sticks)
-    {
-        Vector3 stickHalf = { STICK_WIDTH / 2.0f, STICK_HEIGHT / 2.0f, STICK_DEPTH / 2.0f };
-        float stickTop = stick.position.y + stickHalf.y;
-
-        // Check if player is falling onto the stick
-        if (deltaY < 0.0f && playerFeetOld >= stickTop && playerFeetY <= stickTop)
-        {
-            // Check horizontal overlap
-            if (std::fabs(player.position.x - stick.position.x) < (PLAYER_HALF_SIZE.x + stickHalf.x) &&
-                std::fabs(player.position.z - stick.position.z) < (PLAYER_HALF_SIZE.z + stickHalf.z))
-            {
-                player.position.y = stickTop + PLAYER_HALF_SIZE.y;
-                player.velocity.y = 0.0f;
-                player.onGround = true;
-                return;
-            }
-        }
-    }
-
-    // Check landing on plants
-    for (const auto& plant : plants)
-    {
-        Vector3 plantHalf = { PLANT_SIZE / 2.0f, PLANT_SIZE / 2.0f, PLANT_SIZE / 2.0f };
-        float plantTop = plant.position.y + plantHalf.y;
-
-        if (deltaY < 0.0f && playerFeetOld >= plantTop && playerFeetY <= plantTop)
-        {
-            if (std::fabs(player.position.x - plant.position.x) < (PLAYER_HALF_SIZE.x + plantHalf.x) &&
-                std::fabs(player.position.z - plant.position.z) < (PLAYER_HALF_SIZE.z + plantHalf.z))
-            {
-                player.position.y = plantTop + PLAYER_HALF_SIZE.y;
-                player.velocity.y = 0.0f;
-                player.onGround = true;
-                return;
-            }
-        }
-    }
+        return false;
+    };
+    if (TryLandOn(rocks) || TryLandOn(sticks) || TryLandOn(plants))
+        return;
 
     // Check side collision with items (block movement into items)
-    if (CollidesWithRocks(player.position, rocks, playerFeetY) || CollidesWithSticks(player.position, sticks, playerFeetY) || CollidesWithPlants(player.position, plants, playerFeetY))
+    if (CollidesWithItems(player.position, rocks, sticks, plants, playerFeetY))
     {
         player.position.y = oldY;
         player.velocity.y = 0.0f;

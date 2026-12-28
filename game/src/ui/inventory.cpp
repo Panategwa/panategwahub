@@ -15,6 +15,16 @@ static Color GetItemIconColor(ItemType type)
         case ItemType::Campfire: return Color{ 255, 150, 40, 255 };
         case ItemType::Pickaxe: return Color{ 120, 135, 160, 255 };
         case ItemType::Block: return Color{ 175, 175, 182, 255 };
+        case ItemType::Twig: return Color{ 170, 110, 60, 255 };
+        case ItemType::Branch: return Color{ 125, 75, 35, 255 };
+        case ItemType::Flint: return Color{ 72, 78, 92, 255 };
+        case ItemType::MossRock: return Color{ 126, 140, 112, 255 };
+        case ItemType::Fern: return Color{ 36, 122, 62, 255 };
+        case ItemType::Flower: return Color{ 236, 120, 172, 255 };
+        case ItemType::Herb: return Color{ 120, 190, 80, 255 };
+        case ItemType::Bush: return Color{ 34, 104, 48, 255 };
+        case ItemType::Apple: return Color{ 206, 44, 48, 255 };
+        case ItemType::Berries: return Color{ 150, 40, 120, 255 };
         default: return Color{ 140, 140, 140, 255 };
     }
 }
@@ -29,6 +39,16 @@ static const char* GetItemIconLetter(ItemType type)
         case ItemType::Campfire: return "C";
         case ItemType::Pickaxe: return "K";
         case ItemType::Block: return "B";
+        case ItemType::Twig: return "T";
+        case ItemType::Branch: return "Y";
+        case ItemType::Flint: return "F";
+        case ItemType::MossRock: return "M";
+        case ItemType::Fern: return "N";
+        case ItemType::Flower: return "O";
+        case ItemType::Herb: return "H";
+        case ItemType::Bush: return "U";
+        case ItemType::Apple: return "A";
+        case ItemType::Berries: return "E";
         default: return "";
     }
 }

@@ -11,6 +11,7 @@
 #include "../ui/styles.h"
 #include "texture.h"
 #include "terrain.h"
+#include "sky.h"
 #include "movement.h"
 #include "camera.h"
 #include "collision.h"
@@ -37,13 +38,6 @@ static const float STICK_WIDTH = 0.8f;
 static const float STICK_DEPTH = 0.35f;
 static const float STICK_HEIGHT = 0.35f;
 static const float PLANT_SIZE = 1.0f;
-static const Color ROCK_COLOR = Color{ 140, 140, 140, 255 };
-static const Color STICK_COLOR = Color{ 139, 69, 19, 255 };
-static const Color ROCK_OUTLINE_COLOR = DARKGRAY;
-static const Color STICK_OUTLINE_COLOR = DARKBROWN;
-static const Color PLANT_STEM_COLOR = Color{ 101, 67, 33, 255 };
-static const Color PLANT_LEAF_COLOR = Color{ 34, 139, 34, 255 };
-static const Color PLANT_LEAF_OUTLINE = DARKGREEN;
 static const float PLAYER_MODEL_WIDTH = 0.3f;
 static const float PLAYER_MODEL_HEIGHT = 1.8f;
 static const float PLAYER_MODEL_DEPTH = 0.3f;
@@ -53,65 +47,196 @@ static std::string FmtCoord(float value);
 static const float BOULDER_HALF = 1.2f;
 
 // Per-axis half-extents of an item, used for accurate collision/placement.
-static Vector3 GetItemHalfExtents(ItemType type)
+Vector3 GetItemHalfExtents(ItemType type)
 {
     switch (type)
     {
-        case ItemType::Rock:  return { ROCK_SIZE / 2.0f, ROCK_SIZE / 2.0f, ROCK_SIZE / 2.0f };
-        case ItemType::Stick: return { STICK_WIDTH / 2.0f, STICK_HEIGHT / 2.0f, STICK_DEPTH / 2.0f };
-        case ItemType::Plant: return { PLANT_SIZE / 2.0f, PLANT_SIZE / 2.0f, PLANT_SIZE / 2.0f };
+        case ItemType::Rock:     return { 0.45f, 0.45f, 0.45f };
+        case ItemType::Flint:    return { 0.33f, 0.30f, 0.33f };
+        case ItemType::MossRock: return { 0.42f, 0.40f, 0.42f };
+        case ItemType::Stick:    return { 0.40f, 0.175f, 0.175f };
+        case ItemType::Twig:     return { 0.22f, 0.08f, 0.08f };
+        case ItemType::Branch:   return { 0.62f, 0.16f, 0.16f };
+        case ItemType::Plant:    return { 0.50f, 0.50f, 0.50f };
+        case ItemType::Fern:     return { 0.42f, 0.30f, 0.42f };
+        case ItemType::Flower:   return { 0.20f, 0.32f, 0.20f };
+        case ItemType::Herb:     return { 0.30f, 0.25f, 0.30f };
+        case ItemType::Bush:     return { 0.55f, 0.45f, 0.55f };
+        case ItemType::Apple:    return { 0.16f, 0.16f, 0.16f };
+        case ItemType::Berries:  return { 0.14f, 0.10f, 0.14f };
         case ItemType::Campfire: return { 0.35f, 0.15f, 0.35f };
-        case ItemType::Pickaxe: return { 0.4f, 0.1f, 0.1f };
-        case ItemType::Block: return { 0.5f, 0.5f, 0.5f };
-        default:              return { ROCK_SIZE / 2.0f, ROCK_SIZE / 2.0f, ROCK_SIZE / 2.0f };
+        case ItemType::Pickaxe:  return { 0.4f, 0.1f, 0.1f };
+        case ItemType::Block:    return { 0.5f, 0.5f, 0.5f };
+        default:                 return { 0.45f, 0.45f, 0.45f };
     }
 }
 
-static std::vector<Item> MakeRocks()
+float GetItemMass(ItemType type)
 {
-    const float half = ROCK_SIZE / 2.0f;
-    return {
-        { ItemType::Rock, {  2.0f, GetTerrainHeight(2.0f, 1.0f) + half,  1.0f }, { 0.0f, 0.0f, 0.0f }, 2.0f, true },
-        { ItemType::Rock, { -2.5f, GetTerrainHeight(-2.5f, 2.0f) + half,  2.0f }, { 0.0f, 0.0f, 0.0f }, 2.0f, true },
-        { ItemType::Rock, {  1.0f, GetTerrainHeight(1.0f, -3.0f) + half, -3.0f }, { 0.0f, 0.0f, 0.0f }, 2.0f, true },
-        { ItemType::Rock, {  4.0f, GetTerrainHeight(4.0f, -1.0f) + half, -1.0f }, { 0.0f, 0.0f, 0.0f }, 2.0f, true },
-        { ItemType::Rock, { -4.0f, GetTerrainHeight(-4.0f, -3.0f) + half, -3.0f }, { 0.0f, 0.0f, 0.0f }, 2.0f, true },
-        { ItemType::Rock, {  0.0f, GetTerrainHeight(0.0f, 4.0f) + half,  4.0f }, { 0.0f, 0.0f, 0.0f }, 2.0f, true },
-        { ItemType::Rock, {  3.5f, GetTerrainHeight(3.5f, 3.5f) + half,  3.5f }, { 0.0f, 0.0f, 0.0f }, 2.0f, true },
-        { ItemType::Rock, { -1.5f, GetTerrainHeight(-1.5f, 5.0f) + half,  5.0f }, { 0.0f, 0.0f, 0.0f }, 2.0f, true },
-        { ItemType::Rock, {  8.0f, GetTerrainHeight(8.0f, -6.0f) + half, -6.0f }, { 0.0f, 0.0f, 0.0f }, 2.0f, true },
-        { ItemType::Rock, { -9.0f, GetTerrainHeight(-9.0f, 7.0f) + half,  7.0f }, { 0.0f, 0.0f, 0.0f }, 2.0f, true },
-        { ItemType::Rock, { 10.0f, GetTerrainHeight(10.0f, 10.0f) + half, 10.0f }, { 0.0f, 0.0f, 0.0f }, 2.0f, true },
-        { ItemType::Rock, { -12.0f, GetTerrainHeight(-12.0f, 12.0f) + half, 12.0f }, { 0.0f, 0.0f, 0.0f }, 2.0f, true }
-    };
+    switch (type)
+    {
+        case ItemType::Rock:
+        case ItemType::Flint:
+        case ItemType::MossRock: return 2.0f;
+        case ItemType::Twig: return 0.2f;
+        case ItemType::Branch: return 0.7f;
+        case ItemType::Apple:
+        case ItemType::Berries: return 0.2f;
+        case ItemType::Fern:
+        case ItemType::Flower:
+        case ItemType::Herb:
+        case ItemType::Bush: return 0.8f;
+        case ItemType::Stick: return 0.5f;
+        default: return 1.0f;
+    }
 }
 
-static std::vector<Item> MakeSticks()
+static void PushWorldItem(Game& game, ItemType type, Vector3 pos, int variant = 0)
 {
-    const float halfH = STICK_HEIGHT / 2.0f;
-    return {
-        { ItemType::Stick, { -2.0f, GetTerrainHeight(-2.0f, 1.0f) + halfH,  1.0f }, { 0.0f, 0.0f, 0.0f }, 0.5f, true },
-        { ItemType::Stick, {  2.5f, GetTerrainHeight(2.5f, 2.0f) + halfH,  2.0f }, { 0.0f, 0.0f, 0.0f }, 0.5f, true },
-        { ItemType::Stick, { -1.0f, GetTerrainHeight(-1.0f, -3.0f) + halfH, -3.0f }, { 0.0f, 0.0f, 0.0f }, 0.5f, true },
-        { ItemType::Stick, { -4.0f, GetTerrainHeight(-4.0f, -1.0f) + halfH, -1.0f }, { 0.0f, 0.0f, 0.0f }, 0.5f, true },
-        { ItemType::Stick, {  4.0f, GetTerrainHeight(4.0f, 3.0f) + halfH,  3.0f }, { 0.0f, 0.0f, 0.0f }, 0.5f, true },
-        { ItemType::Stick, {  0.0f, GetTerrainHeight(0.0f, -4.0f) + halfH, -4.0f }, { 0.0f, 0.0f, 0.0f }, 0.5f, true },
-        { ItemType::Stick, { -6.0f, GetTerrainHeight(-6.0f, -7.0f) + halfH, -7.0f }, { 0.0f, 0.0f, 0.0f }, 0.5f, true },
-        { ItemType::Stick, {  7.0f, GetTerrainHeight(7.0f, 8.0f) + halfH,  8.0f }, { 0.0f, 0.0f, 0.0f }, 0.5f, true }
-    };
+    Item item;
+    item.type = type;
+    item.position = pos;
+    item.velocity = { 0.0f, 0.0f, 0.0f };
+    item.mass = GetItemMass(type);
+    item.onGround = true;
+    item.variant = variant;
+    switch (GetItemFamily(type))
+    {
+        case ItemFamily::Rock: game.rocks.push_back(item); break;
+        case ItemFamily::Stick: game.sticks.push_back(item); break;
+        case ItemFamily::Plant: game.plants.push_back(item); break;
+        case ItemFamily::Food: game.foods.push_back(item); break;
+        default: break;
+    }
 }
 
-static std::vector<Item> MakePlants()
+// Places one loose item on dry land, resting on the terrain.
+static bool PlaceWorldItem(Game& game, ItemType type, float x, float z)
 {
-    const float half = PLANT_SIZE / 2.0f;
-    return {
-        { ItemType::Plant, {  4.0f, GetTerrainHeight(4.0f, 8.0f) + half,  8.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f, true },
-        { ItemType::Plant, { -5.0f, GetTerrainHeight(-5.0f, -4.0f) + half, -4.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f, true },
-        { ItemType::Plant, {  8.0f, GetTerrainHeight(8.0f, -5.0f) + half, -5.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f, true },
-        { ItemType::Plant, { -8.0f, GetTerrainHeight(-8.0f, 9.0f) + half,  9.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f, true },
-        { ItemType::Plant, { 10.0f, GetTerrainHeight(10.0f, 10.0f) + half, 10.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f, true },
-        { ItemType::Plant, { -12.0f, GetTerrainHeight(-12.0f, -12.0f) + half, -12.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f, true }
+    if (std::fabs(x) > Terrain::Limit - 2.0f || std::fabs(z) > Terrain::Limit - 2.0f)
+        return false;
+    float ground = Terrain::Height(x, z);
+    if (ground < Terrain::WaterLevel + 0.15f)
+        return false;
+    Vector3 half = GetItemHalfExtents(type);
+    PushWorldItem(game, type, { x, ground + half.y + 0.02f, z });
+    return true;
+}
+
+static void AddTreeAt(Game& game, float x, float z, TreeKind kind, int fruit)
+{
+    float ground = Terrain::Height(x, z);
+    BoxCollider tree;
+    tree.center = { x, ground + 1.3f, z };
+    tree.halfSize = { 0.35f, 1.3f, 0.35f };
+    tree.tree = true;
+    tree.treeKind = (int)kind;
+    tree.fruit = (kind == TreeKind::Apple) ? fruit : 0;
+    game.boulders.push_back(tree);
+}
+
+static bool NearAnyBoulder(const Game& game, float x, float z, float minDist)
+{
+    for (const auto& box : game.boulders)
+    {
+        float dx = box.center.x - x, dz = box.center.z - z;
+        if (dx * dx + dz * dz < minDist * minDist) return true;
+    }
+    return false;
+}
+
+static bool NearAnyItem(const Game& game, float x, float z, float minDist)
+{
+    auto near = [&](const std::vector<Item>& items) {
+        for (const auto& item : items)
+        {
+            float dx = item.position.x - x, dz = item.position.z - z;
+            if (dx * dx + dz * dz < minDist * minDist) return true;
+        }
+        return false;
     };
+    return near(game.rocks) || near(game.sticks) || near(game.plants) || near(game.foods);
+}
+
+// Builds the natural world: starter items near the spawn point, then rocks,
+// sticks, plants, bushes and four kinds of trees spread over the whole map.
+static void PopulateWorld(Game& game)
+{
+    // Starter items close to the spawn point (0, 40), so the player can try
+    // everything at once: picking up, berries, fruit and drinking.
+    const struct { ItemType type; float x; float z; } starter[] = {
+        { ItemType::Rock, 3.0f, 37.0f }, { ItemType::Flint, -3.0f, 42.0f },
+        { ItemType::MossRock, 4.5f, 43.0f }, { ItemType::Rock, -4.5f, 36.0f },
+        { ItemType::Twig, 2.0f, 39.0f }, { ItemType::Stick, -2.0f, 38.0f },
+        { ItemType::Branch, 5.5f, 40.0f }, { ItemType::Twig, -5.5f, 41.0f },
+        { ItemType::Flower, 1.0f, 42.0f }, { ItemType::Flower, -3.0f, 39.5f },
+        { ItemType::Fern, 3.0f, 35.5f }, { ItemType::Herb, -1.5f, 36.0f },
+        { ItemType::Plant, 2.5f, 44.5f }, { ItemType::Bush, -4.5f, 43.5f },
+        { ItemType::Bush, 6.5f, 36.5f }, { ItemType::Herb, 0.5f, 34.5f }
+    };
+    for (const auto& s : starter)
+        PlaceWorldItem(game, s.type, s.x, s.z);
+
+    // Two fixed trees close to spawn: an apple tree (fruit) and a birch.
+    if (Terrain::Height(8.5f, 34.0f) >= Terrain::WaterLevel + 0.8f)
+        AddTreeAt(game, 8.5f, 34.0f, TreeKind::Apple, 3);
+    if (Terrain::Height(-9.0f, 45.0f) >= Terrain::WaterLevel + 0.8f)
+        AddTreeAt(game, -9.0f, 45.0f, TreeKind::Birch, 0);
+
+    unsigned int state = 20261227u;
+    auto next = [&state]() { state = state * 1664525u + 1013904223u; return state; };
+    auto randPos = [&]() {
+        float x = ((float)(next() % 20001) / 20000.0f * 2.0f - 1.0f) * (Terrain::Limit - 5.0f);
+        float z = ((float)(next() % 20001) / 20000.0f * 2.0f - 1.0f) * (Terrain::Limit - 5.0f);
+        return Vector2{ x, z };
+    };
+
+    // Trees first, so items can keep clear of the trunks.
+    const struct { TreeKind kind; int count; } treeMix[] = {
+        { TreeKind::Oak, 32 }, { TreeKind::Pine, 22 }, { TreeKind::Birch, 18 }, { TreeKind::Apple, 14 }
+    };
+    for (const auto& mix : treeMix)
+    {
+        int placed = 0;
+        for (int attempt = 0; attempt < 3000 && placed < mix.count; attempt++)
+        {
+            Vector2 p = randPos();
+            if (std::fabs(p.x) < 6.0f && std::fabs(p.y - 40.0f) < 6.0f)
+                continue; // keep the spawn point clear
+            if (Terrain::Height(p.x, p.y) < Terrain::WaterLevel + 0.8f)
+                continue;
+            if (NearAnyBoulder(game, p.x, p.y, 4.0f))
+                continue;
+            if (NearAnyItem(game, p.x, p.y, 2.2f))
+                continue;
+            int fruit = (mix.kind == TreeKind::Apple) ? 2 + (int)(next() % 3) : 0;
+            AddTreeAt(game, p.x, p.y, mix.kind, fruit);
+            placed++;
+        }
+    }
+
+    const struct { ItemType type; int count; } itemMix[] = {
+        { ItemType::Rock, 70 }, { ItemType::Flint, 28 }, { ItemType::MossRock, 26 },
+        { ItemType::Twig, 80 }, { ItemType::Stick, 50 }, { ItemType::Branch, 32 },
+        { ItemType::Plant, 55 }, { ItemType::Fern, 50 }, { ItemType::Flower, 45 },
+        { ItemType::Herb, 30 }, { ItemType::Bush, 28 }
+    };
+    for (const auto& mix : itemMix)
+    {
+        int placed = 0;
+        for (int attempt = 0; attempt < 4000 && placed < mix.count; attempt++)
+        {
+            Vector2 p = randPos();
+            if (Terrain::Height(p.x, p.y) < Terrain::WaterLevel + 0.15f)
+                continue;
+            if (NearAnyBoulder(game, p.x, p.y, 1.8f))
+                continue;
+            if (IsSolidWorldItem(mix.type) && NearAnyItem(game, p.x, p.y, 1.3f))
+                continue;
+            if (PlaceWorldItem(game, mix.type, p.x, p.y))
+                placed++;
+        }
+    }
 }
 
 void ResetPlayer(Player& player)
@@ -125,6 +250,9 @@ void ResetPlayer(Player& player)
     player.stamina = player.maxStamina;
     player.timeSinceSprintEnded = 0.0f;
     player.mass = 1.0f;
+    player.hunger = player.maxHunger;
+    player.thirst = player.maxThirst;
+    player.health = player.maxHealth;
 }
 
 // Very simple heightmap terrain: flat near spawn, one small hill near center.
@@ -168,50 +296,6 @@ static void RevealExplored(Game& game, float worldX, float worldZ, float radius)
     }
 }
 
-static void GenerateTrees(Game& game)
-{
-    unsigned int state = 20261227u;
-    auto next = [&state]() { state = state * 1664525u + 1013904223u; return state; };
-    int placed = 0;
-    for (int attempt = 0; attempt < 800 && placed < 80; attempt++)
-    {
-        float x = ((float)(next() % 20001) / 20000.0f * 2.0f - 1.0f) * (Terrain::Limit - 8.0f);
-        float z = ((float)(next() % 20001) / 20000.0f * 2.0f - 1.0f) * (Terrain::Limit - 8.0f);
-        if (std::fabs(x) < 7.0f && std::fabs(z - 40.0f) < 7.0f)
-            continue; // keep the spawn point clear
-        float ground = Terrain::Height(x, z);
-        if (ground < Terrain::WaterLevel + 0.8f)
-            continue;
-        bool blocked = false;
-        for (const auto& box : game.boulders)
-        {
-            float dx = box.center.x - x, dz = box.center.z - z;
-            if (dx * dx + dz * dz < 16.0f) { blocked = true; break; }
-        }
-        if (!blocked)
-        {
-            auto nearItem = [&](const std::vector<Item>& items) {
-                for (const auto& item : items)
-                {
-                    float dx = item.position.x - x, dz = item.position.z - z;
-                    if (dx * dx + dz * dz < 6.25f) return true;
-                }
-                return false;
-            };
-            if (nearItem(game.rocks) || nearItem(game.sticks) || nearItem(game.plants))
-                blocked = true;
-        }
-        if (blocked)
-            continue;
-        BoxCollider tree;
-        tree.center = { x, ground + 1.3f, z };
-        tree.halfSize = { 0.35f, 1.3f, 0.35f };
-        tree.tree = true;
-        game.boulders.push_back(tree);
-        placed++;
-    }
-}
-
 void ResetWorld(Game& game)
 {
     ResetPlayer(game.player);
@@ -228,6 +312,15 @@ void ResetWorld(Game& game)
     game.mpKeepOpen = true;
     game.mpPublic = true;
     game.campfires.clear();
+    game.rocks.clear();
+    game.sticks.clear();
+    game.plants.clear();
+    game.foods.clear();
+    game.worldTime = Sky::StartTime;
+    game.fruitFallTimer = 6.0f;
+    game.bushRegrowTimer = 45.0f;
+    game.warnedHunger = false;
+    game.warnedThirst = false;
     game.message.clear();
     game.messageTimer = 0.0f;
     game.explored.assign(MAP_CELLS * MAP_CELLS, 0);
@@ -257,10 +350,7 @@ void ResetWorld(Game& game)
         { { -15.0f, GetTerrainHeight(-15.0f, 50.0f) + bh, 50.0f }, { bh, bh, bh } }
     };
 
-    game.rocks = MakeRocks();
-    game.sticks = MakeSticks();
-    game.plants = MakePlants();
-    GenerateTrees(game);
+    PopulateWorld(game);
 }
 
 void InitGame(Game& game)
@@ -273,16 +363,17 @@ void InitGame(Game& game)
     ResetWorld(game);
 }
 
-enum class ItemTypeKind { Rock, Stick, Plant, Boulder };
+enum class ItemTypeKind { Rock, Stick, Plant, Food, Boulder };
 
 struct ItemHit
 {
     bool hit = false;
-    ItemTypeKind type;
-    int index;
-    float distance;
-    Vector3 point;
-    Vector3 normal;
+    ItemTypeKind type = ItemTypeKind::Rock;
+    ItemType item = ItemType::Empty; // item type for loose items
+    int index = -1;
+    float distance = 0.0f;
+    Vector3 point = { 0.0f, 0.0f, 0.0f };
+    Vector3 normal = { 0.0f, 1.0f, 0.0f };
 };
 
 static ItemHit RaycastItem(const Game& game)
@@ -298,72 +389,37 @@ static ItemHit RaycastItem(const Game& game)
     };
     Ray ray = { rayOrigin, rayDir };
 
-    float halfRockSize = ROCK_SIZE / 2.0f;
-    for (int i = 0; i < (int)game.rocks.size(); i++)
-    {
-        Vector3 boxCenter = game.rocks[i].position;
-        BoundingBox box = {
-            { boxCenter.x - halfRockSize, boxCenter.y - halfRockSize, boxCenter.z - halfRockSize },
-            { boxCenter.x + halfRockSize, boxCenter.y + halfRockSize, boxCenter.z + halfRockSize }
-        };
-        RayCollision collision = GetRayCollisionBox(ray, box);
-        if (collision.hit && collision.distance < closestDistance)
+    auto TestItems = [&](const std::vector<Item>& items, ItemTypeKind kind) {
+        for (int i = 0; i < (int)items.size(); i++)
         {
-            closestDistance = collision.distance;
-            result.hit = true;
-            result.type = ItemTypeKind::Rock;
-            result.index = i;
-            result.distance = collision.distance;
-            result.point = collision.point;
-            result.normal = collision.normal;
+            const Item& item = items[i];
+            Vector3 half = GetItemHalfExtents(item.type);
+            Vector3 c = item.position;
+            BoundingBox box = {
+                { c.x - half.x, c.y - half.y, c.z - half.z },
+                { c.x + half.x, c.y + half.y, c.z + half.z }
+            };
+            RayCollision collision = GetRayCollisionBox(ray, box);
+            if (collision.hit && collision.distance < closestDistance)
+            {
+                closestDistance = collision.distance;
+                result.hit = true;
+                result.type = kind;
+                result.item = item.type;
+                result.index = i;
+                result.distance = collision.distance;
+                result.point = collision.point;
+                result.normal = collision.normal;
+            }
         }
-    }
+    };
+    TestItems(game.rocks, ItemTypeKind::Rock);
+    TestItems(game.sticks, ItemTypeKind::Stick);
+    TestItems(game.plants, ItemTypeKind::Plant);
+    TestItems(game.foods, ItemTypeKind::Food);
 
-    float halfStickWidth = STICK_WIDTH / 2.0f;
-    float halfStickHeight = STICK_HEIGHT / 2.0f;
-    float halfStickDepth = STICK_DEPTH / 2.0f;
-    for (int i = 0; i < (int)game.sticks.size(); i++)
-    {
-        Vector3 boxCenter = game.sticks[i].position;
-        BoundingBox box2 = {
-            { boxCenter.x - halfStickWidth, boxCenter.y - halfStickHeight, boxCenter.z - halfStickDepth },
-            { boxCenter.x + halfStickWidth, boxCenter.y + halfStickHeight, boxCenter.z + halfStickDepth }
-        };
-        RayCollision collision = GetRayCollisionBox(ray, box2);
-        if (collision.hit && collision.distance < closestDistance)
-        {
-            closestDistance = collision.distance;
-            result.hit = true;
-            result.type = ItemTypeKind::Stick;
-            result.index = i;
-            result.distance = collision.distance;
-            result.point = collision.point;
-            result.normal = collision.normal;
-        }
-    }
-
-    float halfPlantSize = PLANT_SIZE / 2.0f;
-    for (int i = 0; i < (int)game.plants.size(); i++)
-    {
-        Vector3 boxCenter = game.plants[i].position;
-        BoundingBox box2 = {
-            { boxCenter.x - halfPlantSize, boxCenter.y - halfPlantSize, boxCenter.z - halfPlantSize },
-            { boxCenter.x + halfPlantSize, boxCenter.y + halfPlantSize, boxCenter.z + halfPlantSize }
-        };
-        RayCollision collision = GetRayCollisionBox(ray, box2);
-        if (collision.hit && collision.distance < closestDistance)
-        {
-            closestDistance = collision.distance;
-            result.hit = true;
-            result.type = ItemTypeKind::Plant;
-            result.index = i;
-            result.distance = collision.distance;
-            result.point = collision.point;
-            result.normal = collision.normal;
-        }
-    }
-
-    // Raycast against boulders (so items can be placed on them)
+    // Raycast against boulders and trees (so items can be placed on them, and
+    // trees and bushes can be gathered).
     for (int i = 0; i < (int)game.boulders.size(); i++)
     {
         const BoxCollider& box = game.boulders[i];
@@ -377,6 +433,7 @@ static ItemHit RaycastItem(const Game& game)
             closestDistance = collision.distance;
             result.hit = true;
             result.type = ItemTypeKind::Boulder;
+            result.item = ItemType::Empty;
             result.index = i;
             result.distance = collision.distance;
             result.point = collision.point;
@@ -387,68 +444,6 @@ static ItemHit RaycastItem(const Game& game)
     return result;
 }
 
-static void TryPickupItem(Game& game)
-{
-    if (!ActionPressed(GameAction::Interact))
-        return;
-
-    ItemHit hit = RaycastItem(game);
-    if (!hit.hit)
-        return;
-
-    // In a joined world the host owns the items. Ask first; the host's event
-    // removes the item and adds it to this player's bag.
-    bool remoteClient = game.mpConnected && !game.hostingWorld;
-    if (remoteClient)
-    {
-        if (!InventoryHasRoom(game.inventory, 1))
-        {
-            ShowGameMessage(game, "Your bag is full.");
-            return;
-        }
-        if (hit.type == ItemTypeKind::Rock || hit.type == ItemTypeKind::Stick || hit.type == ItemTypeKind::Plant)
-        {
-            int kind = hit.type == ItemTypeKind::Rock ? 1 : hit.type == ItemTypeKind::Stick ? 2 : 3;
-            Vector3 pos = hit.type == ItemTypeKind::Rock ? game.rocks[hit.index].position
-                : hit.type == ItemTypeKind::Stick ? game.sticks[hit.index].position
-                : game.plants[hit.index].position;
-            MultiplayerLocalEvent(game, "PICK|" + std::to_string(kind) + "|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
-        }
-        return;
-    }
-
-    if (hit.type == ItemTypeKind::Rock)
-    {
-        if (TryAddRock(game.inventory, 1))
-        {
-            Vector3 pos = game.rocks[hit.index].position;
-            game.rocks.erase(game.rocks.begin() + hit.index);
-            AudioPlay(GameSound::Pickup);
-            MultiplayerLocalEvent(game, "PICK|1|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
-        }
-    }
-    else if (hit.type == ItemTypeKind::Stick)
-    {
-        if (TryAddStick(game.inventory, 1))
-        {
-            Vector3 pos = game.sticks[hit.index].position;
-            game.sticks.erase(game.sticks.begin() + hit.index);
-            AudioPlay(GameSound::Pickup);
-            MultiplayerLocalEvent(game, "PICK|2|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
-        }
-    }
-    else if (hit.type == ItemTypeKind::Plant)
-    {
-        if (TryAddPlant(game.inventory, 1))
-        {
-            Vector3 pos = game.plants[hit.index].position;
-            game.plants.erase(game.plants.begin() + hit.index);
-            AudioPlay(GameSound::Pickup);
-            MultiplayerLocalEvent(game, "PICK|3|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
-        }
-    }
-}
-
 struct AimHit
 {
     bool hit = false;
@@ -457,6 +452,168 @@ struct AimHit
     Vector3 normal = { 0.0f, 1.0f, 0.0f };
     float distance = 0.0f;
 };
+
+static AimHit RaycastAim(const Game& game, float maxDistance);
+
+static const char* TreeKindName(int treeKind)
+{
+    switch ((TreeKind)treeKind)
+    {
+        case TreeKind::Pine: return "Pine Tree";
+        case TreeKind::Birch: return "Birch Tree";
+        case TreeKind::Apple: return "Apple Tree";
+        case TreeKind::Oak:
+        default: return "Oak Tree";
+    }
+}
+
+// True while the player floats in lake water.
+static bool PlayerInLakeWater(const Game& game)
+{
+    float feetY = game.player.position.y - PLAYER_HALF_SIZE.y;
+    return Terrain::IsWater(game.player.position.x, game.player.position.z) &&
+        feetY <= Terrain::WaterLevel + 0.05f;
+}
+
+// E key: pick up an item, pick an apple, harvest berries, or drink lake water.
+static void TryPickupItem(Game& game)
+{
+    if (!ActionPressed(GameAction::Interact))
+        return;
+
+    bool remoteClient = game.mpConnected && !game.hostingWorld;
+    ItemHit hit = RaycastItem(game);
+
+    if (hit.hit)
+    {
+        // Trees: pick apples from an apple tree. Other trees are chopped.
+        if (hit.type == ItemTypeKind::Boulder)
+        {
+            if (hit.index < 0 || hit.index >= (int)game.boulders.size())
+                return;
+            const BoxCollider& box = game.boulders[hit.index];
+            if (!box.tree || box.treeKind != (int)TreeKind::Apple)
+                return;
+            if (box.fruit <= 0)
+            {
+                ShowGameMessage(game, "No apples left on this tree. They grow back.");
+                AudioPlay(GameSound::Deny);
+                return;
+            }
+            std::string event = "FRUIT|" + FmtCoord(box.center.x) + "|" + FmtCoord(box.center.y) + "|" + FmtCoord(box.center.z);
+            if (remoteClient)
+            {
+                if (!InventoryHasRoom(game.inventory, 1))
+                {
+                    ShowGameMessage(game, "Your bag is full.");
+                    return;
+                }
+                MultiplayerLocalEvent(game, event);
+                return;
+            }
+            if (!TryAddItem(game.inventory, ItemType::Apple, 1))
+            {
+                ShowGameMessage(game, "Your bag is full.");
+                AudioPlay(GameSound::Deny);
+                return;
+            }
+            game.boulders[hit.index].fruit--;
+            ShowGameMessage(game, "Picked an Apple");
+            AudioPlay(GameSound::Pickup);
+            MultiplayerLocalEvent(game, event);
+            return;
+        }
+
+        // Berry bushes: take the berries. The bush stays and grows more later.
+        if (hit.type == ItemTypeKind::Plant && hit.item == ItemType::Bush)
+        {
+            if (hit.index < 0 || hit.index >= (int)game.plants.size())
+                return;
+            if (game.plants[hit.index].variant != 0)
+            {
+                ShowGameMessage(game, "This bush has no berries. They grow back.");
+                AudioPlay(GameSound::Deny);
+                return;
+            }
+            Vector3 pos = game.plants[hit.index].position;
+            std::string event = "BUSH|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z);
+            if (remoteClient)
+            {
+                if (!InventoryHasRoom(game.inventory, 1))
+                {
+                    ShowGameMessage(game, "Your bag is full.");
+                    return;
+                }
+                MultiplayerLocalEvent(game, event);
+                return;
+            }
+            if (!TryAddItem(game.inventory, ItemType::Berries, 1))
+            {
+                ShowGameMessage(game, "Your bag is full.");
+                AudioPlay(GameSound::Deny);
+                return;
+            }
+            game.plants[hit.index].variant = 1;
+            ShowGameMessage(game, "Picked Berries");
+            AudioPlay(GameSound::Pickup);
+            MultiplayerLocalEvent(game, event);
+            return;
+        }
+
+        // Loose items: rocks, sticks, plants and fruit on the ground.
+        std::vector<Item>* list = nullptr;
+        if (hit.type == ItemTypeKind::Rock) list = &game.rocks;
+        else if (hit.type == ItemTypeKind::Stick) list = &game.sticks;
+        else if (hit.type == ItemTypeKind::Plant) list = &game.plants;
+        else if (hit.type == ItemTypeKind::Food) list = &game.foods;
+        if (!list || hit.index < 0 || hit.index >= (int)list->size())
+            return;
+        ItemType picked = (*list)[hit.index].type;
+        Vector3 pos = (*list)[hit.index].position;
+        std::string event = "PICK|" + std::to_string((int)picked) + "|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z);
+        if (remoteClient)
+        {
+            if (!InventoryHasRoom(game.inventory, 1))
+            {
+                ShowGameMessage(game, "Your bag is full.");
+                return;
+            }
+            MultiplayerLocalEvent(game, event);
+            return;
+        }
+        if (TryAddItem(game.inventory, picked, 1))
+        {
+            list->erase(list->begin() + hit.index);
+            AudioPlay(GameSound::Pickup);
+            MultiplayerLocalEvent(game, event);
+        }
+        else
+        {
+            ShowGameMessage(game, "Your bag is full.");
+        }
+        return;
+    }
+
+    // Nothing in reach: drink from the lake when in the water or aiming at it.
+    bool nearWater = PlayerInLakeWater(game);
+    bool aimWater = false;
+    if (!nearWater)
+    {
+        AimHit aim = RaycastAim(game, 4.5f);
+        aimWater = aim.hit && aim.water;
+    }
+    if (nearWater || aimWater)
+    {
+        if (game.player.thirst >= game.player.maxThirst - 0.5f)
+        {
+            ShowGameMessage(game, "You are not thirsty.");
+            return;
+        }
+        game.player.thirst = std::min(game.player.maxThirst, game.player.thirst + 28.0f);
+        ShowGameMessage(game, "Drank fresh water: Thirst +28");
+        AudioPlay(GameSound::Drink);
+    }
+}
 
 static Vector3 PlayerEye(const Game& game)
 {
@@ -500,9 +657,10 @@ static AimHit RaycastAim(const Game& game, float maxDistance)
     };
 
     for (const auto& box : game.boulders) TestBox(box.center, box.halfSize);
-    for (const auto& item : game.rocks) TestBox(item.position, GetItemHalfExtents(ItemType::Rock));
-    for (const auto& item : game.sticks) TestBox(item.position, GetItemHalfExtents(ItemType::Stick));
-    for (const auto& item : game.plants) TestBox(item.position, GetItemHalfExtents(ItemType::Plant));
+    for (const auto& item : game.rocks) TestBox(item.position, GetItemHalfExtents(item.type));
+    for (const auto& item : game.sticks) TestBox(item.position, GetItemHalfExtents(item.type));
+    for (const auto& item : game.plants) TestBox(item.position, GetItemHalfExtents(item.type));
+    for (const auto& item : game.foods) TestBox(item.position, GetItemHalfExtents(item.type));
 
     // Walk along the ray for terrain and water.
     const float step = 0.05f;
@@ -687,18 +845,19 @@ PlacementPreview ComputePlacement(const Game& game, ItemType type)
         return p;
     }
 
-    // Loose items (Rock, Stick, Plant): rest on the aim surface or drop ahead.
+    // Loose items (rocks, sticks, plants, fruit): rest on the aim surface or
+    // drop ahead.
     Vector3 spawn = AimSpawnPosition(game, type, hit);
     Vector3 half = GetItemHalfExtents(type);
     auto IsValid = [&](const Vector3& pos) -> bool {
         if (std::fabs(pos.x) > Terrain::Limit - 0.25f || std::fabs(pos.z) > Terrain::Limit - 0.25f) return false;
         if (AABBIntersects(pos, half, game.player.position, PLAYER_HALF_SIZE)) return false;
-        for (const auto& r : game.rocks)
-            if (AABBIntersects(pos, half, r.position, GetItemHalfExtents(ItemType::Rock))) return false;
-        for (const auto& s : game.sticks)
-            if (AABBIntersects(pos, half, s.position, GetItemHalfExtents(ItemType::Stick))) return false;
-        for (const auto& pl : game.plants)
-            if (AABBIntersects(pos, half, pl.position, GetItemHalfExtents(ItemType::Plant))) return false;
+        auto hits = [&](const std::vector<Item>& items) {
+            for (const auto& it : items)
+                if (AABBIntersects(pos, half, it.position, GetItemHalfExtents(it.type))) return true;
+            return false;
+        };
+        if (hits(game.rocks) || hits(game.sticks) || hits(game.plants) || hits(game.foods)) return false;
         for (const auto& b : game.boulders)
             if (AABBIntersects(pos, half, b.center, b.halfSize)) return false;
         return true;
@@ -834,12 +993,13 @@ void TryDropSelectedItem(Game& game)
         return;
     }
 
-    int kind = 0;
-    if (type == ItemType::Rock) kind = 1;
-    else if (type == ItemType::Stick) kind = 2;
-    else if (type == ItemType::Plant) kind = 3;
-    if (kind == 0)
+    // Loose world items: rocks, sticks, plants and fruit. The item type number
+    // is sent as the kind, so every kind keeps its exact type in multiplayer.
+    ItemFamily family = GetItemFamily(type);
+    if (family != ItemFamily::Rock && family != ItemFamily::Stick &&
+        family != ItemFamily::Plant && family != ItemFamily::Food)
         return;
+    int kind = (int)type;
 
     ConsumeOne();
     if (!remoteClient)
@@ -848,17 +1008,18 @@ void TryDropSelectedItem(Game& game)
         item.type = type;
         item.position = pos;
         item.velocity = { 0.0f, 0.0f, 0.0f };
-        item.mass = (type == ItemType::Rock) ? 2.0f : (type == ItemType::Plant ? 1.0f : 0.5f);
+        item.mass = GetItemMass(type);
         item.onGround = false;
-        if (kind == 1) game.rocks.push_back(item);
-        else if (kind == 2) game.sticks.push_back(item);
-        else game.plants.push_back(item);
+        if (family == ItemFamily::Rock) game.rocks.push_back(item);
+        else if (family == ItemFamily::Stick) game.sticks.push_back(item);
+        else if (family == ItemFamily::Plant) game.plants.push_back(item);
+        else game.foods.push_back(item);
         AudioPlay(GameSound::Place);
     }
     MultiplayerLocalEvent(game, "DROP|" + std::to_string(kind) + "|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
 }
 
-static void UpdateItemPhysics(Item& item, const std::vector<BoxCollider>& boxes, std::vector<Item>& allRocks, std::vector<Item>& allSticks, std::vector<Item>& allPlants, float dt)
+static void UpdateItemPhysics(Item& item, const std::vector<BoxCollider>& boxes, std::vector<Item>& allRocks, std::vector<Item>& allSticks, std::vector<Item>& allPlants, std::vector<Item>& allFoods, float dt)
 {
     // Apply gravity
     ApplyGravity(item.position, item.velocity, item.mass, dt);
@@ -941,6 +1102,7 @@ static void UpdateItemPhysics(Item& item, const std::vector<BoxCollider>& boxes,
     RestOnTop(allRocks);
     RestOnTop(allSticks);
     RestOnTop(allPlants);
+    RestOnTop(allFoods);
 
     // Horizontal item-to-item separation. Only when the items actually overlap
     // vertically - an item resting on top of another must NOT be pushed off.
@@ -973,11 +1135,180 @@ static void UpdateItemPhysics(Item& item, const std::vector<BoxCollider>& boxes,
     Separate(allRocks);
     Separate(allSticks);
     Separate(allPlants);
+    Separate(allFoods);
+}
+
+// Survival: hunger and thirst slowly fall. Empty stats hurt the player;
+// good stats and a nearby campfire heal.
+static void UpdateSurvival(Game& game, float dt)
+{
+    Player& p = game.player;
+    p.hunger = std::max(0.0f, p.hunger - 0.18f * dt);
+    p.thirst = std::max(0.0f, p.thirst - 0.28f * dt);
+
+    if (!game.warnedHunger && p.hunger <= 25.0f)
+    {
+        game.warnedHunger = true;
+        ShowGameMessage(game, "You are hungry. Eat fruit or berries.");
+    }
+    if (!game.warnedThirst && p.thirst <= 25.0f)
+    {
+        game.warnedThirst = true;
+        ShowGameMessage(game, "You are thirsty. Drink from a lake.");
+    }
+
+    bool nearFire = false;
+    for (const auto& fire : game.campfires)
+    {
+        float dx = fire.position.x - p.position.x;
+        float dz = fire.position.z - p.position.z;
+        if (dx * dx + dz * dz < 16.0f && std::fabs(fire.position.y - p.position.y) < 3.0f)
+        {
+            nearFire = true;
+            break;
+        }
+    }
+
+    float damage = 0.0f;
+    if (p.hunger <= 0.0f) damage += 1.2f;
+    if (p.thirst <= 0.0f) damage += 1.6f;
+    if (damage > 0.0f)
+        p.health = std::max(0.0f, p.health - damage * dt);
+    else if (p.hunger > 50.0f && p.thirst > 50.0f && p.health < p.maxHealth)
+        p.health = std::min(p.maxHealth, p.health + (nearFire ? 2.0f : 0.8f) * dt);
+
+    if (p.health <= 0.0f)
+    {
+        // Fainted: wake up at the spawn point with a little health back.
+        ResetPlayer(p);
+        p.health = 40.0f;
+        p.hunger = 40.0f;
+        p.thirst = 40.0f;
+        game.warnedHunger = false;
+        game.warnedThirst = false;
+        ShowGameMessage(game, "You fainted. You wake up at the camp.");
+        AudioPlay(GameSound::Hurt);
+    }
+}
+
+static void TryEatSelected(Game& game)
+{
+    if (!ActionPressed(GameAction::Eat))
+        return;
+    if (game.inventory.storageOpen || game.inventory.isHolding)
+        return;
+    int slotIdx = game.inventory.selectedSlot >= 0 ? game.inventory.selectedSlot : game.inventory.selectedHotbar;
+    if (slotIdx < 0 || slotIdx >= Inventory::SLOT_COUNT)
+        return;
+    ItemStack& slot = game.inventory.slots[slotIdx];
+    if (!IsEdibleItem(slot.type) || slot.count <= 0)
+    {
+        ShowGameMessage(game, "Select an apple, berries or herb to eat.");
+        return;
+    }
+
+    Player& p = game.player;
+    char notice[96];
+    if (slot.type == ItemType::Apple)
+    {
+        p.hunger = std::min(p.maxHunger, p.hunger + 18.0f);
+        p.thirst = std::min(p.maxThirst, p.thirst + 8.0f);
+        std::snprintf(notice, sizeof(notice), "Ate an Apple: Hunger +18, Thirst +8");
+    }
+    else if (slot.type == ItemType::Berries)
+    {
+        p.hunger = std::min(p.maxHunger, p.hunger + 10.0f);
+        p.thirst = std::min(p.maxThirst, p.thirst + 3.0f);
+        std::snprintf(notice, sizeof(notice), "Ate Berries: Hunger +10");
+    }
+    else
+    {
+        p.health = std::min(p.maxHealth, p.health + 15.0f);
+        std::snprintf(notice, sizeof(notice), "Ate a Healing Herb: Health +15");
+    }
+    slot.count--;
+    if (slot.count <= 0)
+    {
+        slot.type = ItemType::Empty;
+        slot.count = 0;
+    }
+    ShowGameMessage(game, notice);
+    AudioPlay(GameSound::Eat);
+}
+
+// Apples fall from apple trees now and then. Only the host (or a solo player)
+// rolls the dice and tells the other players, so everyone sees the same fruit.
+static void UpdateFruitFalls(Game& game, float dt)
+{
+    if (game.mpConnected && !game.hostingWorld)
+        return;
+    game.fruitFallTimer -= dt;
+    if (game.fruitFallTimer > 0.0f)
+        return;
+    game.fruitFallTimer = 5.0f + (float)(rand() % 600) / 100.0f; // 5 .. 11 s
+
+    // Collect apple trees that still have apples near the local player.
+    std::vector<int> candidates;
+    for (int i = 0; i < (int)game.boulders.size(); i++)
+    {
+        const BoxCollider& box = game.boulders[i];
+        if (!box.tree || box.treeKind != (int)TreeKind::Apple || box.fruit <= 0)
+            continue;
+        float dx = box.center.x - game.player.position.x;
+        float dz = box.center.z - game.player.position.z;
+        if (dx * dx + dz * dz < 60.0f * 60.0f)
+            candidates.push_back(i);
+    }
+    if (candidates.empty())
+        return;
+    int pick = candidates[rand() % candidates.size()];
+    Vector3 base = game.boulders[pick].center;
+    float baseY = base.y - game.boulders[pick].halfSize.y;
+    float ox = ((float)(rand() % 200) / 100.0f - 1.0f) * 1.1f;
+    float oz = ((float)(rand() % 200) / 100.0f - 1.0f) * 1.1f;
+    Vector3 pos = { base.x + ox, baseY + 3.6f, base.z + oz };
+    Vector3 vel = { ((float)(rand() % 100) / 100.0f - 0.5f) * 0.9f, 0.0f, ((float)(rand() % 100) / 100.0f - 0.5f) * 0.9f };
+
+    Item apple;
+    apple.type = ItemType::Apple;
+    apple.position = pos;
+    apple.velocity = vel;
+    apple.mass = GetItemMass(ItemType::Apple);
+    apple.onGround = false;
+    game.foods.push_back(apple);
+
+    MultiplayerLocalEvent(game, "DROP|" + std::to_string((int)ItemType::Apple) + "|" + FmtCoord(pos.x) + "|" + FmtCoord(pos.y) + "|" + FmtCoord(pos.z));
+}
+
+// Picked berry bushes grow their berries back after a while. The host owns
+// the bushes and tells everyone when they grow back.
+static void UpdateBushRegrow(Game& game, float dt)
+{
+    if (game.mpConnected && !game.hostingWorld)
+        return;
+    game.bushRegrowTimer -= dt;
+    if (game.bushRegrowTimer > 0.0f)
+        return;
+    game.bushRegrowTimer = 45.0f;
+    bool changed = false;
+    for (auto& plant : game.plants)
+    {
+        if (plant.type == ItemType::Bush && plant.variant != 0)
+        {
+            plant.variant = 0;
+            changed = true;
+        }
+    }
+    if (changed)
+        MultiplayerLocalEvent(game, "BUSHGROW");
 }
 
 void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
 {
     float dt = GetFrameTime();
+
+    // Real time passes in the world: one full day takes 33 real minutes.
+    game.worldTime += (double)dt;
 
     // Lock camera when inventory is active (storage open)
     bool lockCamera = game.inventory.storageOpen || game.inventory.isHolding;
@@ -985,7 +1316,9 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
     RevealExplored(game, game.player.position.x, game.player.position.z, EXPLORE_RADIUS);
     UpdateInventoryInput(game.inventory, screenWidth, screenHeight);
     UpdateSelectedItemInput(game.inventory);
+    UpdateSurvival(game, dt);
     TryPickupItem(game);
+    TryEatSelected(game);
     if (ActionPressed(GameAction::BuildPreview))
     {
         game.inventory.showDropPreview = !game.inventory.showDropPreview;
@@ -1006,7 +1339,7 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
         if (slotIdx >= 0 && game.inventory.slots[slotIdx].type == ItemType::Pickaxe)
         {
             ItemHit hit = RaycastItem(game);
-            if (hit.hit && hit.type == ItemTypeKind::Boulder)
+            if (hit.hit && hit.type == ItemTypeKind::Boulder && hit.index >= 0 && hit.index < (int)game.boulders.size())
             {
                 BoxCollider target = game.boulders[hit.index];
                 bool isTree = target.tree;
@@ -1023,13 +1356,22 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
                     MultiplayerLocalEvent(game, event);
                     return;
                 }
-                if (isTree ? TryAddStick(game.inventory, 2) : TryAddRock(game.inventory, 2))
+                if (InventoryHasRoom(game.inventory, 2))
                 {
+                    if (isTree)
+                    {
+                        TryAddItem(game.inventory, ItemType::Branch, 1);
+                        TryAddItem(game.inventory, ItemType::Stick, 1);
+                    }
+                    else
+                    {
+                        TryAddRock(game.inventory, 2);
+                    }
                     game.boulders.erase(game.boulders.begin() + hit.index);
                     if (isTree)
                     {
                         game.removedTrees.push_back(target.center);
-                        ShowGameMessage(game, "Tree chopped: +2 Sticks");
+                        ShowGameMessage(game, "Tree chopped: +1 Branch, +1 Stick");
                         AudioPlay(GameSound::Chop);
                     }
                     else
@@ -1051,19 +1393,19 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
         }
     }
 
+    // Fruit falls from apple trees; berry bushes grow back.
+    UpdateFruitFalls(game, dt);
+    UpdateBushRegrow(game, dt);
+
     // Update item physics (gravity and collision)
     for (auto& rock : game.rocks)
-    {
-        UpdateItemPhysics(rock, game.boulders, game.rocks, game.sticks, game.plants, dt);
-    }
+        UpdateItemPhysics(rock, game.boulders, game.rocks, game.sticks, game.plants, game.foods, dt);
     for (auto& stick : game.sticks)
-    {
-        UpdateItemPhysics(stick, game.boulders, game.rocks, game.sticks, game.plants, dt);
-    }
+        UpdateItemPhysics(stick, game.boulders, game.rocks, game.sticks, game.plants, game.foods, dt);
     for (auto& plant : game.plants)
-    {
-        UpdateItemPhysics(plant, game.boulders, game.rocks, game.sticks, game.plants, dt);
-    }
+        UpdateItemPhysics(plant, game.boulders, game.rocks, game.sticks, game.plants, game.foods, dt);
+    for (auto& food : game.foods)
+        UpdateItemPhysics(food, game.boulders, game.rocks, game.sticks, game.plants, game.foods, dt);
 }
 
 static void DrawPlayerModel(const Player& player)
@@ -1073,25 +1415,135 @@ static void DrawPlayerModel(const Player& player)
     DrawCubeWires(bodyPos, PLAYER_MODEL_WIDTH, PLAYER_MODEL_HEIGHT, PLAYER_MODEL_DEPTH, BLUE);
 }
 
-static void DrawRock(const Item& item)
+static void DrawRockItem(const Item& item)
 {
-    DrawCube(item.position, ROCK_SIZE, ROCK_SIZE, ROCK_SIZE, ROCK_COLOR);
-    DrawCubeWires(item.position, ROCK_SIZE, ROCK_SIZE, ROCK_SIZE, ROCK_OUTLINE_COLOR);
+    Vector3 p = item.position;
+    if (item.type == ItemType::Flint)
+    {
+        // Dark flint with a sharp lighter shard on top.
+        DrawCube(p, 0.62f, 0.5f, 0.62f, Color{ 72, 78, 92, 255 });
+        DrawCubeWires(p, 0.62f, 0.5f, 0.62f, Color{ 38, 42, 52, 255 });
+        DrawCube({ p.x + 0.05f, p.y + 0.32f, p.z - 0.03f }, 0.28f, 0.22f, 0.28f, Color{ 110, 118, 136, 255 });
+    }
+    else if (item.type == ItemType::MossRock)
+    {
+        // Grey rock with a green mossy top.
+        DrawCube(p, 0.8f, 0.72f, 0.8f, Color{ 128, 126, 118, 255 });
+        DrawCubeWires(p, 0.8f, 0.72f, 0.8f, Color{ 74, 72, 66, 255 });
+        DrawCube({ p.x - 0.06f, p.y + 0.34f, p.z + 0.05f }, 0.55f, 0.16f, 0.5f, Color{ 84, 140, 70, 255 });
+    }
+    else
+    {
+        // Plain rock: a main block with a lighter chunk on the side.
+        DrawCube(p, ROCK_SIZE * 0.92f, ROCK_SIZE * 0.8f, ROCK_SIZE * 0.92f, Color{ 140, 140, 142, 255 });
+        DrawCubeWires(p, ROCK_SIZE * 0.92f, ROCK_SIZE * 0.8f, ROCK_SIZE * 0.92f, Color{ 88, 88, 92, 255 });
+        DrawCube({ p.x + 0.14f, p.y + 0.3f, p.z - 0.1f }, 0.4f, 0.3f, 0.4f, Color{ 166, 166, 168, 255 });
+    }
 }
 
-static void DrawSticks(const Item& item)
+// A round limb lying on the ground, from one end to the other.
+static void DrawLimb(Vector3 center, float halfLen, float radius, float yaw, Color color)
 {
-    DrawCube(item.position, STICK_WIDTH, STICK_HEIGHT, STICK_DEPTH, STICK_COLOR);
-    DrawCubeWires(item.position, STICK_WIDTH, STICK_HEIGHT, STICK_DEPTH, STICK_OUTLINE_COLOR);
+    Vector3 dir = { std::cos(yaw), 0.0f, std::sin(yaw) };
+    Vector3 a = { center.x - dir.x * halfLen, center.y, center.z - dir.z * halfLen };
+    Vector3 b = { center.x + dir.x * halfLen, center.y, center.z + dir.z * halfLen };
+    DrawCylinderEx(a, b, radius, radius * 0.9f, 8, color);
 }
 
-static void DrawPlant(const Item& item)
+static void DrawStickItem(const Item& item)
 {
-    Vector3 stemPos = { item.position.x, item.position.y - PLANT_SIZE / 4.0f, item.position.z };
-    Vector3 leafPos = { item.position.x, item.position.y + PLANT_SIZE / 4.0f, item.position.z };
-    DrawCube(stemPos, 0.15f, PLANT_SIZE / 2.0f, 0.15f, PLANT_STEM_COLOR);
-    DrawCube(leafPos, 0.6f, 0.6f, 0.6f, PLANT_LEAF_COLOR);
-    DrawCubeWires(leafPos, 0.6f, 0.6f, 0.6f, PLANT_LEAF_OUTLINE);
+    Vector3 p = item.position;
+    if (item.type == ItemType::Twig)
+    {
+        // Small thin twig with a forked tip.
+        DrawLimb(p, 0.20f, 0.055f, 0.5f, Color{ 150, 92, 48, 255 });
+        DrawLimb({ p.x + 0.16f, p.y, p.z + 0.13f }, 0.08f, 0.035f, 1.2f, Color{ 132, 80, 42, 255 });
+    }
+    else if (item.type == ItemType::Branch)
+    {
+        // Thick branch with a side limb and a few leaves.
+        DrawLimb(p, 0.58f, 0.11f, 0.4f, Color{ 139, 69, 19, 255 });
+        DrawLimb({ p.x + 0.1f, p.y, p.z - 0.22f }, 0.2f, 0.06f, 1.7f, Color{ 124, 82, 44, 255 });
+        DrawCube({ p.x - 0.5f, p.y + 0.12f, p.z - 0.22f }, 0.2f, 0.12f, 0.2f, Color{ 52, 132, 60, 255 });
+    }
+    else
+    {
+        DrawLimb(p, 0.4f, 0.085f, 0.3f, Color{ 139, 69, 19, 255 });
+        DrawCube({ p.x + 0.38f, p.y + 0.02f, p.z + 0.12f }, 0.1f, 0.1f, 0.1f, Color{ 110, 76, 46, 255 });
+    }
+}
+
+static void DrawPlantItem(const Item& item)
+{
+    Vector3 p = item.position;
+    if (item.type == ItemType::Fern)
+    {
+        // A low rosette of five long fronds.
+        Color leaf = Color{ 36, 122, 62, 255 };
+        const float angles[5] = { 0.0f, 1.26f, 2.51f, 3.77f, 5.03f };
+        for (int i = 0; i < 5; i++)
+        {
+            Vector3 d = { std::cos(angles[i]) * 0.24f, 0.0f, std::sin(angles[i]) * 0.24f };
+            DrawCube({ p.x + d.x, p.y - 0.05f, p.z + d.z }, 0.42f, 0.08f, 0.12f, leaf);
+        }
+        DrawCube({ p.x, p.y + 0.06f, p.z }, 0.12f, 0.28f, 0.12f, Color{ 70, 110, 50, 255 });
+    }
+    else if (item.type == ItemType::Flower)
+    {
+        DrawCube({ p.x, p.y - 0.08f, p.z }, 0.07f, 0.36f, 0.07f, Color{ 60, 130, 56, 255 });
+        DrawCube({ p.x, p.y + 0.14f, p.z }, 0.26f, 0.14f, 0.26f, Color{ 236, 120, 172, 255 });
+        DrawCube({ p.x, p.y + 0.19f, p.z }, 0.1f, 0.1f, 0.1f, Color{ 250, 214, 90, 255 });
+    }
+    else if (item.type == ItemType::Herb)
+    {
+        // Bright green herb with light tips.
+        DrawCube({ p.x, p.y - 0.02f, p.z }, 0.5f, 0.26f, 0.5f, Color{ 92, 168, 72, 255 });
+        DrawCube({ p.x + 0.16f, p.y + 0.12f, p.z + 0.1f }, 0.18f, 0.16f, 0.18f, Color{ 130, 200, 92, 255 });
+        DrawCube({ p.x - 0.14f, p.y + 0.1f, p.z - 0.12f }, 0.16f, 0.14f, 0.16f, Color{ 70, 140, 60, 255 });
+    }
+    else if (item.type == ItemType::Bush)
+    {
+        // Rounded berry bush. Red berries show while it has fruit.
+        DrawCube({ p.x, p.y, p.z }, 1.0f, 0.8f, 1.0f, Color{ 34, 104, 48, 255 });
+        DrawCubeWires({ p.x, p.y, p.z }, 1.0f, 0.8f, 1.0f, Color{ 20, 70, 32, 255 });
+        DrawCube({ p.x + 0.12f, p.y + 0.38f, p.z - 0.08f }, 0.6f, 0.28f, 0.6f, Color{ 44, 124, 58, 255 });
+        if (item.variant == 0)
+        {
+            Color berry = Color{ 190, 36, 74, 255 };
+            DrawCube({ p.x + 0.3f, p.y + 0.16f, p.z + 0.3f }, 0.14f, 0.14f, 0.14f, berry);
+            DrawCube({ p.x - 0.32f, p.y + 0.2f, p.z + 0.2f }, 0.14f, 0.14f, 0.14f, berry);
+            DrawCube({ p.x - 0.12f, p.y + 0.38f, p.z - 0.28f }, 0.14f, 0.14f, 0.14f, berry);
+            DrawCube({ p.x + 0.22f, p.y - 0.1f, p.z - 0.34f }, 0.14f, 0.14f, 0.14f, berry);
+        }
+    }
+    else
+    {
+        Vector3 stemPos = { p.x, p.y - PLANT_SIZE / 4.0f, p.z };
+        Vector3 leafPos = { p.x, p.y + PLANT_SIZE / 4.0f, p.z };
+        DrawCube(stemPos, 0.15f, PLANT_SIZE / 2.0f, 0.15f, Color{ 101, 67, 33, 255 });
+        DrawCube(leafPos, 0.6f, 0.6f, 0.6f, Color{ 34, 139, 34, 255 });
+        DrawCubeWires(leafPos, 0.6f, 0.6f, 0.6f, DARKGREEN);
+        DrawCube({ p.x + 0.24f, p.y - 0.12f, p.z + 0.12f }, 0.36f, 0.14f, 0.36f, Color{ 48, 160, 60, 255 });
+    }
+}
+
+static void DrawFoodItem(const Item& item)
+{
+    Vector3 p = item.position;
+    if (item.type == ItemType::Apple)
+    {
+        DrawCube(p, 0.3f, 0.28f, 0.3f, Color{ 206, 44, 48, 255 });
+        DrawCubeWires(p, 0.3f, 0.28f, 0.3f, Color{ 130, 24, 28, 255 });
+        DrawCube({ p.x, p.y + 0.2f, p.z }, 0.05f, 0.12f, 0.05f, Color{ 96, 64, 32, 255 });
+        DrawCube({ p.x + 0.1f, p.y + 0.17f, p.z }, 0.12f, 0.05f, 0.08f, Color{ 62, 150, 70, 255 });
+    }
+    else
+    {
+        // A small cluster of berries.
+        DrawCube({ p.x - 0.08f, p.y, p.z }, 0.16f, 0.14f, 0.16f, Color{ 140, 36, 120, 255 });
+        DrawCube({ p.x + 0.08f, p.y, p.z + 0.05f }, 0.16f, 0.14f, 0.16f, Color{ 180, 46, 96, 255 });
+        DrawCube({ p.x, p.y, p.z - 0.1f }, 0.16f, 0.14f, 0.16f, Color{ 120, 30, 140, 255 });
+    }
 }
 
 static void DrawCampfire(const Item& fire)
@@ -1117,11 +1569,52 @@ static void DrawTree(const BoxCollider& tree)
     float baseY = tree.center.y - tree.halfSize.y;
     float x = tree.center.x;
     float z = tree.center.z;
-    DrawCube({ x, baseY + 1.6f, z }, 0.5f, 3.2f, 0.5f, Color{ 112, 76, 46, 255 });
-    DrawCubeWires({ x, baseY + 1.6f, z }, 0.5f, 3.2f, 0.5f, Color{ 70, 46, 26, 255 });
-    DrawCube({ x, baseY + 3.9f, z }, 2.4f, 1.7f, 2.4f, Color{ 42, 122, 56, 255 });
-    DrawCubeWires({ x, baseY + 3.9f, z }, 2.4f, 1.7f, 2.4f, Color{ 24, 82, 38, 255 });
-    DrawCube({ x, baseY + 4.9f, z }, 1.5f, 1.1f, 1.5f, Color{ 56, 148, 68, 255 });
+    TreeKind kind = (TreeKind)tree.treeKind;
+
+    if (kind == TreeKind::Pine)
+    {
+        // Tall trunk with three narrowing dark-green needle layers.
+        DrawCylinderEx({ x, baseY, z }, { x, baseY + 3.4f, z }, 0.24f, 0.14f, 8, Color{ 96, 62, 38, 255 });
+        DrawCube({ x, baseY + 2.3f, z }, 2.3f, 1.0f, 2.3f, Color{ 22, 88, 52, 255 });
+        DrawCube({ x, baseY + 3.3f, z }, 1.8f, 0.9f, 1.8f, Color{ 28, 104, 60, 255 });
+        DrawCube({ x, baseY + 4.2f, z }, 1.2f, 0.9f, 1.2f, Color{ 34, 120, 68, 255 });
+        DrawCube({ x, baseY + 4.95f, z }, 0.6f, 0.6f, 0.6f, Color{ 40, 136, 76, 255 });
+        return;
+    }
+    if (kind == TreeKind::Birch)
+    {
+        // White trunk with dark bark marks and a light canopy.
+        DrawCube({ x, baseY + 1.6f, z }, 0.42f, 3.2f, 0.42f, Color{ 228, 224, 214, 255 });
+        DrawCubeWires({ x, baseY + 1.6f, z }, 0.42f, 3.2f, 0.42f, Color{ 150, 146, 136, 255 });
+        DrawCube({ x - 0.2f, baseY + 0.7f, z }, 0.06f, 0.16f, 0.3f, Color{ 44, 44, 44, 255 });
+        DrawCube({ x + 0.2f, baseY + 1.5f, z }, 0.06f, 0.14f, 0.3f, Color{ 44, 44, 44, 255 });
+        DrawCube({ x, baseY + 2.3f, z + 0.2f }, 0.3f, 0.14f, 0.06f, Color{ 44, 44, 44, 255 });
+        DrawCube({ x, baseY + 3.8f, z }, 2.2f, 1.5f, 2.2f, Color{ 112, 158, 62, 255 });
+        DrawCubeWires({ x, baseY + 3.8f, z }, 2.2f, 1.5f, 2.2f, Color{ 70, 108, 40, 255 });
+        DrawCube({ x + 0.2f, baseY + 4.75f, z - 0.1f }, 1.3f, 0.9f, 1.3f, Color{ 134, 178, 74, 255 });
+        return;
+    }
+    // Oak and apple tree share a trunk, a root flare and a layered canopy.
+    DrawCube({ x, baseY + 1.6f, z }, 0.56f, 3.2f, 0.56f, Color{ 112, 76, 46, 255 });
+    DrawCubeWires({ x, baseY + 1.6f, z }, 0.56f, 3.2f, 0.56f, Color{ 70, 46, 26, 255 });
+    DrawCube({ x, baseY + 0.15f, z }, 0.8f, 0.3f, 0.8f, Color{ 100, 68, 40, 255 });
+    DrawCube({ x, baseY + 3.9f, z }, 2.5f, 1.6f, 2.5f, Color{ 42, 122, 56, 255 });
+    DrawCubeWires({ x, baseY + 3.9f, z }, 2.5f, 1.6f, 2.5f, Color{ 24, 82, 38, 255 });
+    DrawCube({ x + 0.1f, baseY + 4.95f, z - 0.1f }, 1.6f, 1.1f, 1.6f, Color{ 56, 148, 68, 255 });
+    DrawCube({ x - 0.75f, baseY + 4.3f, z + 0.4f }, 0.9f, 0.8f, 0.9f, Color{ 50, 138, 62, 255 });
+
+    if (kind == TreeKind::Apple)
+    {
+        // Red apples on the canopy show how many are left to pick.
+        int shown = tree.fruit;
+        if (shown > 4) shown = 4;
+        const Vector3 spots[4] = {
+            { x + 1.3f, baseY + 3.8f, z + 0.5f }, { x - 1.3f, baseY + 4.1f, z - 0.3f },
+            { x + 0.3f, baseY + 3.4f, z - 1.3f }, { x - 0.4f, baseY + 4.6f, z + 1.3f }
+        };
+        for (int i = 0; i < shown; i++)
+            DrawCube(spots[i], 0.26f, 0.26f, 0.26f, Color{ 206, 44, 48, 255 });
+    }
 }
 
 static void DrawWorld(const Game& game)
@@ -1160,17 +1653,22 @@ static void DrawWorld(const Game& game)
 
     for (const auto& rock : game.rocks)
     {
-        DrawRock(rock);
+        DrawRockItem(rock);
     }
 
     for (const auto& stick : game.sticks)
     {
-        DrawSticks(stick);
+        DrawStickItem(stick);
     }
 
     for (const auto& plant : game.plants)
     {
-        DrawPlant(plant);
+        DrawPlantItem(plant);
+    }
+
+    for (const auto& food : game.foods)
+    {
+        DrawFoodItem(food);
     }
 
     DrawPlayerModel(game.player);
@@ -1198,11 +1696,9 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
             Vector3 pos = plan.position;
             Color ghost = plan.valid ? Color{ 90, 230, 130, 135 } : Color{ 240, 90, 90, 135 };
             Color wire = plan.valid ? Color{ 170, 255, 195, 255 } : Color{ 255, 150, 150, 255 };
-            float w = 1.0f, h = 1.0f, d = 1.0f;
-            if (previewType == ItemType::Rock) { w = h = d = ROCK_SIZE; ghost = plan.valid ? Color{ 190, 200, 210, 135 } : ghost; }
-            else if (previewType == ItemType::Stick) { w = STICK_WIDTH; h = STICK_HEIGHT; d = STICK_DEPTH; }
-            else if (previewType == ItemType::Plant) { w = h = d = PLANT_SIZE; ghost = plan.valid ? Color{ 90, 230, 130, 135 } : ghost; }
-            else if (previewType == ItemType::Campfire) { w = 0.7f; h = 0.3f; d = 0.7f; ghost = plan.valid ? Color{ 255, 165, 70, 150 } : ghost; }
+            Vector3 half = GetItemHalfExtents(previewType);
+            float w = half.x * 2.0f, h = half.y * 2.0f, d = half.z * 2.0f;
+            if (previewType == ItemType::Campfire) ghost = plan.valid ? Color{ 255, 165, 70, 150 } : ghost;
             DrawCube(pos, w, h, d, ghost);
             DrawCubeWires(pos, w, h, d, wire);
 
@@ -1216,6 +1712,9 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
     }
 
     EndMode3D();
+
+    // Night tint, stars, sun and the two moons. Drawn before the HUD.
+    Sky::Draw(game.player, game.worldTime, screenWidth, screenHeight);
 
     if (game.inventory.showDropPreview)
     {
@@ -1247,26 +1746,67 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
     ItemHit hit = RaycastItem(game);
     if (hit.hit)
     {
-        // Show item name above crosshair
-        const char* itemName = "";
-        if (hit.type == ItemTypeKind::Rock) itemName = "Rock";
-        else if (hit.type == ItemTypeKind::Stick) itemName = "Stick";
-        else if (hit.type == ItemTypeKind::Plant) itemName = "Plant";
-        else if (hit.type == ItemTypeKind::Boulder)
-            itemName = (hit.index >= 0 && hit.index < (int)game.boulders.size() && game.boulders[hit.index].tree) ? "Tree" : "Boulder";
+        // Show the name of the thing under the crosshair.
+        std::string itemName;
+        if (hit.type == ItemTypeKind::Boulder)
+        {
+            if (hit.index >= 0 && hit.index < (int)game.boulders.size() && game.boulders[hit.index].tree)
+            {
+                const BoxCollider& box = game.boulders[hit.index];
+                itemName = TreeKindName(box.treeKind);
+                if (box.treeKind == (int)TreeKind::Apple)
+                    itemName += " (" + std::to_string(box.fruit) + (box.fruit == 1 ? " apple)" : " apples)");
+            }
+            else
+            {
+                itemName = "Boulder";
+            }
+        }
+        else
+        {
+            itemName = GetItemTypeName(hit.item);
+            if (hit.type == ItemTypeKind::Plant && hit.item == ItemType::Bush &&
+                hit.index >= 0 && hit.index < (int)game.plants.size() && game.plants[hit.index].variant != 0)
+                itemName += " (empty)";
+        }
 
-        int textWidth = MeasureText(itemName, 20);
+        int textWidth = MeasureText(itemName.c_str(), 20);
         int nameX = screenWidth / 2 - textWidth / 2;
         int nameY = screenHeight / 2 - 60;
         // Dark shadow under white text so the name stays readable on any background.
-        DrawText(itemName, nameX + 1, nameY + 1, 20, BLACK);
-        DrawText(itemName, nameX, nameY, 20, RAYWHITE);
+        DrawText(itemName.c_str(), nameX + 1, nameY + 1, 20, BLACK);
+        DrawText(itemName.c_str(), nameX, nameY, 20, RAYWHITE);
+    }
+    else
+    {
+        // Lake water under the crosshair: tell the player they can drink.
+        AimHit aim = RaycastAim(game, 4.5f);
+        if ((aim.hit && aim.water) || PlayerInLakeWater(game))
+        {
+            const char* hint = "Lake water - press E to drink";
+            int textWidth = MeasureText(hint, 20);
+            int nameX = screenWidth / 2 - textWidth / 2;
+            int nameY = screenHeight / 2 - 60;
+            DrawText(hint, nameX + 1, nameY + 1, 20, BLACK);
+            DrawText(hint, nameX, nameY, 20, Color{ 170, 220, 255, 255 });
+        }
     }
 
     DrawInventoryUI(game.inventory, screenWidth, screenHeight);
     DrawSelectedItemPanel(game.inventory, screenWidth, screenHeight);
     DrawHeldItemText(game.inventory, screenWidth, screenHeight);
     DrawStaminaBar(game.player, screenWidth, screenHeight);
+
+    // Clock at the top right: day number and time of day.
+    {
+        char clockText[48];
+        Sky::FormatClock(game.worldTime, clockText, (int)sizeof(clockText));
+        int clockW = MeasureText(clockText, 24);
+        int clockX = screenWidth - clockW - 28;
+        DrawRectangle(clockX - 14, 18, clockW + 28, 40, Color{ 16, 22, 40, 170 });
+        DrawText(clockText, clockX + 1, 27, 24, Color{ 0, 0, 0, 180 });
+        DrawText(clockText, clockX, 26, 24, Color{ 228, 236, 250, 255 });
+    }
 
     if (game.messageTimer > 0.0f && !game.message.empty())
     {
@@ -1402,6 +1942,12 @@ static std::string BuildWorldText(const Game& game)
     // Write friends allowed
     file << "friends " << (game.friendsAllowed ? 1 : 0) << "\n";
 
+    // Survival stats
+    file << "survival " << game.player.hunger << " " << game.player.thirst << " " << game.player.health << "\n";
+
+    // World clock (seconds since the world started)
+    file << "time " << game.worldTime << "\n";
+
     // Write inventory
     file << "inventory\n";
     for (int i = 0; i < Inventory::SLOT_COUNT; i++)
@@ -1411,25 +1957,32 @@ static std::string BuildWorldText(const Game& game)
     }
     file << "selectedHotbar " << game.inventory.selectedHotbar << "\n";
 
-    // Write rocks
+    // Write rocks (type is the ItemType number; old saves have no type)
     file << "rocks " << game.rocks.size() << "\n";
     for (const auto& rock : game.rocks)
     {
-        file << "  rock " << rock.position.x << " " << rock.position.y << " " << rock.position.z << "\n";
+        file << "  rock " << rock.position.x << " " << rock.position.y << " " << rock.position.z << " " << (int)rock.type << "\n";
     }
 
     // Write sticks
     file << "sticks " << game.sticks.size() << "\n";
     for (const auto& stick : game.sticks)
     {
-        file << "  stick " << stick.position.x << " " << stick.position.y << " " << stick.position.z << "\n";
+        file << "  stick " << stick.position.x << " " << stick.position.y << " " << stick.position.z << " " << (int)stick.type << "\n";
     }
 
-    // Write plants
+    // Write plants (type and variant: 0 = normal, 1 = berry bush already picked)
     file << "plants " << game.plants.size() << "\n";
     for (const auto& plant : game.plants)
     {
-        file << "  plant " << plant.position.x << " " << plant.position.y << " " << plant.position.z << "\n";
+        file << "  plant " << plant.position.x << " " << plant.position.y << " " << plant.position.z << " " << (int)plant.type << " " << plant.variant << "\n";
+    }
+
+    // Fruit lying on the ground
+    file << "foods " << game.foods.size() << "\n";
+    for (const auto& food : game.foods)
+    {
+        file << "  food " << food.position.x << " " << food.position.y << " " << food.position.z << " " << (int)food.type << "\n";
     }
 
     // Write explored map cells (one row of MAP_CELLS bits per line)
@@ -1522,6 +2075,7 @@ bool LoadWorldFromText(Game& game, const std::string& text, const std::string& w
     game.rocks.clear();
     game.sticks.clear();
     game.plants.clear();
+    game.foods.clear();
 
     std::string line;
     while (std::getline(file, line))
@@ -1543,6 +2097,22 @@ bool LoadWorldFromText(Game& game, const std::string& text, const std::string& w
             iss >> friendsValue;
             game.friendsAllowed = (friendsValue != 0);
         }
+        else if (type == "survival")
+        {
+            float hunger = 100.0f, thirst = 100.0f, health = 100.0f;
+            if (iss >> hunger >> thirst >> health)
+            {
+                if (std::isfinite(hunger)) game.player.hunger = std::clamp(hunger, 0.0f, game.player.maxHunger);
+                if (std::isfinite(thirst)) game.player.thirst = std::clamp(thirst, 0.0f, game.player.maxThirst);
+                if (std::isfinite(health)) game.player.health = std::clamp(health, 0.01f, game.player.maxHealth);
+            }
+        }
+        else if (type == "time")
+        {
+            double savedTime = 0.0;
+            if (iss >> savedTime && std::isfinite(savedTime) && savedTime >= 0.0)
+                game.worldTime = savedTime;
+        }
         else if (type == "inventory")
         {
             // Inventory items follow
@@ -1551,7 +2121,7 @@ bool LoadWorldFromText(Game& game, const std::string& text, const std::string& w
         {
             int index, typeInt, count;
             iss >> index >> typeInt >> count;
-            if (index >= 0 && index < Inventory::SLOT_COUNT && typeInt >= (int)ItemType::Empty && typeInt <= (int)ItemType::Block && count >= 0)
+            if (index >= 0 && index < Inventory::SLOT_COUNT && typeInt >= (int)ItemType::Empty && typeInt < (int)ItemType::Count && count >= 0)
             {
                 game.inventory.slots[index].type = (ItemType)typeInt;
                 game.inventory.slots[index].count = typeInt == (int)ItemType::Empty ? 0 : count;
@@ -1577,11 +2147,17 @@ bool LoadWorldFromText(Game& game, const std::string& text, const std::string& w
                 if (!(rockIss >> rockType >> x >> y >> z)) continue;
                 if (rockType != "rock") continue;
                 if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
+                int typeInt = (int)ItemType::Rock;
+                if (rockIss >> typeInt)
+                {
+                    if (typeInt <= 0 || typeInt >= (int)ItemType::Count || GetItemFamily((ItemType)typeInt) != ItemFamily::Rock)
+                        typeInt = (int)ItemType::Rock;
+                }
                 Item rock;
-                rock.type = ItemType::Rock;
+                rock.type = (ItemType)typeInt;
                 rock.position = { x, y, z };
                 rock.velocity = { 0, 0, 0 };
-                rock.mass = 2.0f;
+                rock.mass = GetItemMass(rock.type);
                 rock.onGround = true;
                 game.rocks.push_back(rock);
             }
@@ -1600,11 +2176,17 @@ bool LoadWorldFromText(Game& game, const std::string& text, const std::string& w
                 if (!(stickIss >> stickType >> x >> y >> z)) continue;
                 if (stickType != "stick") continue;
                 if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
+                int typeInt = (int)ItemType::Stick;
+                if (stickIss >> typeInt)
+                {
+                    if (typeInt <= 0 || typeInt >= (int)ItemType::Count || GetItemFamily((ItemType)typeInt) != ItemFamily::Stick)
+                        typeInt = (int)ItemType::Stick;
+                }
                 Item stick;
-                stick.type = ItemType::Stick;
+                stick.type = (ItemType)typeInt;
                 stick.position = { x, y, z };
                 stick.velocity = { 0, 0, 0 };
-                stick.mass = 0.5f;
+                stick.mass = GetItemMass(stick.type);
                 stick.onGround = true;
                 game.sticks.push_back(stick);
             }
@@ -1623,13 +2205,51 @@ bool LoadWorldFromText(Game& game, const std::string& text, const std::string& w
                 if (!(plantIss >> plantType >> x >> y >> z)) continue;
                 if (plantType != "plant") continue;
                 if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
+                int typeInt = (int)ItemType::Plant;
+                int variant = 0;
+                if (plantIss >> typeInt)
+                {
+                    if (typeInt <= 0 || typeInt >= (int)ItemType::Count || GetItemFamily((ItemType)typeInt) != ItemFamily::Plant)
+                        typeInt = (int)ItemType::Plant;
+                    plantIss >> variant;
+                }
                 Item plant;
-                plant.type = ItemType::Plant;
+                plant.type = (ItemType)typeInt;
                 plant.position = { x, y, z };
                 plant.velocity = { 0, 0, 0 };
-                plant.mass = 1.0f;
+                plant.mass = GetItemMass(plant.type);
                 plant.onGround = true;
+                plant.variant = variant;
                 game.plants.push_back(plant);
+            }
+        }
+        else if (type == "foods")
+        {
+            int count = 0;
+            if (!(iss >> count) || count < 0) count = 0;
+            if (count > MAX_SAVED_ITEMS) count = MAX_SAVED_ITEMS;
+            for (int i = 0; i < count; i++)
+            {
+                if (!std::getline(file, line)) break;
+                std::istringstream foodIss(line);
+                std::string foodType;
+                float x, y, z;
+                if (!(foodIss >> foodType >> x >> y >> z)) continue;
+                if (foodType != "food") continue;
+                if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
+                int typeInt = (int)ItemType::Apple;
+                if (foodIss >> typeInt)
+                {
+                    if (typeInt <= 0 || typeInt >= (int)ItemType::Count || GetItemFamily((ItemType)typeInt) != ItemFamily::Food)
+                        typeInt = (int)ItemType::Apple;
+                }
+                Item food;
+                food.type = (ItemType)typeInt;
+                food.position = { x, y, z };
+                food.velocity = { 0, 0, 0 };
+                food.mass = GetItemMass(food.type);
+                food.onGround = true;
+                game.foods.push_back(food);
             }
         }
         else if (type == "campfires")

@@ -46,14 +46,89 @@ enum class PauseMenuAction
 
 enum class ItemType
 {
-    Empty,
+    Empty = 0,
+    Rock = 1,
+    Stick = 2,
+    Plant = 3,
+    Campfire = 4,   // crafted: placeable fire
+    Pickaxe = 5,    // crafted: breaks boulders and chops trees
+    Block = 6,      // crafted: placeable stone block
+
+    // Stick family
+    Twig = 7,
+    Branch = 8,
+
+    // Rock family
+    Flint = 9,
+    MossRock = 10,
+
+    // Plant family
+    Fern = 11,
+    Flower = 12,
+    Herb = 13,      // edible: restores health
+    Bush = 14,      // berry bush (world plant, harvest for berries)
+
+    // Food
+    Apple = 15,
+    Berries = 16,
+
+    Count = 17
+};
+
+// Resource family of an item. Items of the same family share inventory
+// recipes (any rock counts as "Rock") and the same world item list.
+enum class ItemFamily
+{
+    None,
     Rock,
     Stick,
     Plant,
-    Campfire,   // crafted: placeable fire
-    Pickaxe,    // crafted: breaks boulders
-    Block       // crafted: placeable stone block
+    Food
 };
+
+inline ItemFamily GetItemFamily(ItemType type)
+{
+    switch (type)
+    {
+        case ItemType::Rock:
+        case ItemType::Flint:
+        case ItemType::MossRock: return ItemFamily::Rock;
+        case ItemType::Stick:
+        case ItemType::Twig:
+        case ItemType::Branch: return ItemFamily::Stick;
+        case ItemType::Plant:
+        case ItemType::Fern:
+        case ItemType::Flower:
+        case ItemType::Herb:
+        case ItemType::Bush: return ItemFamily::Plant;
+        case ItemType::Apple:
+        case ItemType::Berries: return ItemFamily::Food;
+        default: return ItemFamily::None;
+    }
+}
+
+// Items the player can eat.
+inline bool IsEdibleItem(ItemType type)
+{
+    return type == ItemType::Apple || type == ItemType::Berries || type == ItemType::Herb;
+}
+
+// Items on the ground that block the player (small things like twigs, flowers
+// and fruit can be walked through).
+inline bool IsSolidWorldItem(ItemType type)
+{
+    switch (type)
+    {
+        case ItemType::Rock:
+        case ItemType::Flint:
+        case ItemType::MossRock:
+        case ItemType::Stick:
+        case ItemType::Branch:
+        case ItemType::Plant:
+        case ItemType::Bush: return true;
+        default: return false;
+    }
+}
 
 inline const char* GetItemTypeName(ItemType type)
 {
@@ -65,6 +140,16 @@ inline const char* GetItemTypeName(ItemType type)
         case ItemType::Campfire: return "Campfire";
         case ItemType::Pickaxe: return "Stone Pickaxe";
         case ItemType::Block: return "Stone Block";
+        case ItemType::Twig: return "Twig";
+        case ItemType::Branch: return "Branch";
+        case ItemType::Flint: return "Flint";
+        case ItemType::MossRock: return "Mossy Rock";
+        case ItemType::Fern: return "Fern";
+        case ItemType::Flower: return "Wildflower";
+        case ItemType::Herb: return "Healing Herb";
+        case ItemType::Bush: return "Berry Bush";
+        case ItemType::Apple: return "Apple";
+        case ItemType::Berries: return "Berries";
         case ItemType::Empty:
         default: return "None";
     }
@@ -107,12 +192,23 @@ struct Inventory
     bool selectedItemPanelOpen = false;
 };
 
+// Tree kinds (BoxCollider::treeKind when tree is true)
+enum class TreeKind
+{
+    Oak = 0,
+    Pine = 1,
+    Birch = 2,
+    Apple = 3
+};
+
 struct BoxCollider
 {
     Vector3 center;
     Vector3 halfSize;
-    bool placed = false; // true for stone blocks placed by the player
-    bool tree = false;   // true for a tree trunk (chopped with the pickaxe)
+    bool placed = false;   // true for stone blocks placed by the player
+    bool tree = false;     // true for a tree trunk (chopped with the pickaxe)
+    int treeKind = 0;      // TreeKind; 0 = oak for old blocks
+    int fruit = 0;         // apples left on an apple tree
 };
 
 struct RemotePlayer
@@ -139,6 +235,7 @@ struct Item
     Vector3 velocity;
     float mass;
     bool onGround;
+    int variant = 0; // e.g. berry bush: 0 = has berries, 1 = picked
 };
 
 struct Player
@@ -152,6 +249,12 @@ struct Player
     float maxStamina = 100.0f;
     float timeSinceSprintEnded = 0.0f; // Timer for regen delay
     float mass = 1.0f; // Player mass for physics
+    float hunger = 100.0f;
+    float maxHunger = 100.0f;
+    float thirst = 100.0f;
+    float maxThirst = 100.0f;
+    float health = 100.0f;
+    float maxHealth = 100.0f;
 };
 
 struct Game
@@ -163,9 +266,15 @@ struct Game
     Player player{};
     Inventory inventory{};
     std::vector<BoxCollider> boulders;
-    std::vector<Item> rocks;
-    std::vector<Item> sticks;
-    std::vector<Item> plants;
+    std::vector<Item> rocks;   // Rock, Flint, MossRock
+    std::vector<Item> sticks;  // Stick, Twig, Branch
+    std::vector<Item> plants;  // Plant, Fern, Flower, Herb, Bush
+    std::vector<Item> foods;   // apples and berries lying on the ground
+    double worldTime = 0.0;        // seconds since the world started (one day = 33 minutes)
+    float fruitFallTimer = 6.0f;   // seconds until the next apple falls
+    float bushRegrowTimer = 45.0f; // seconds until picked bushes grow berries
+    bool warnedHunger = false;
+    bool warnedThirst = false;
     RenderTexture2D target;
     std::string currentWorldName = "";
     bool friendsAllowed = false;
@@ -215,6 +324,11 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight);
 
 // Terrain
 float GetTerrainHeight(float x, float z);
+
+// Size of an item in the world (half extents), used by collision, pickup and
+// build preview. Also the mass used when an item falls.
+Vector3 GetItemHalfExtents(ItemType type);
+float GetItemMass(ItemType type);
 
 // Unified drop/place: spawns the selected item where the player is looking.
 void TryDropSelectedItem(Game& game);

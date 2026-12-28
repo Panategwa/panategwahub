@@ -50,8 +50,25 @@ void DrawCraftingOverlay(Game& game, int screenWidth, int screenHeight)
     DrawText("Crafting", (int)panel.x + 28, (int)panel.y + 18, 36, RAYWHITE);
     const char* hint = "Press C to close";
     DrawText(hint, (int)(panel.x + panelW - 28 - MeasureText(hint, 22)), (int)panel.y + 26, 22, Color{ 170, 185, 215, 255 });
-    DrawText("Gather Rocks, Sticks and Plants in the world, then turn them into useful things.",
+    DrawText("Gather rocks, sticks and plants in the world, then turn them into useful things.",
         (int)panel.x + 28, (int)panel.y + 64, 20, Color{ 170, 185, 215, 255 });
+
+    // Any rock counts as Rock and any stick, twig or branch counts as Stick.
+    auto CountForRecipe = [&](ItemType ingredient) -> int {
+        int total = 0;
+        for (int s = 0; s < Inventory::SLOT_COUNT; s++)
+        {
+            const ItemStack& slot = game.inventory.slots[s];
+            if (slot.type == ItemType::Empty || slot.count <= 0)
+                continue;
+            if (slot.type == ingredient ||
+                (ingredient == ItemType::Rock && GetItemFamily(slot.type) == ItemFamily::Rock) ||
+                (ingredient == ItemType::Stick && GetItemFamily(slot.type) == ItemFamily::Stick) ||
+                (ingredient == ItemType::Plant && GetItemFamily(slot.type) == ItemFamily::Plant))
+                total += slot.count;
+        }
+        return total;
+    };
 
     int y = (int)panel.y + headerH;
     for (int i = 0; i < recipeCount; i++)
@@ -88,7 +105,7 @@ void DrawCraftingOverlay(Game& game, int screenWidth, int screenHeight)
         for (int k = 0; k < recipe.inputCount; k++)
         {
             const RecipeIngredient& ingredient = recipe.inputs[k];
-            int have = CountItem(game.inventory, ingredient.type);
+            int have = CountForRecipe(ingredient.type);
             bool enough = have >= ingredient.count;
             char part[80];
             std::snprintf(part, sizeof(part), "%d %s (have %d)", ingredient.count, GetItemTypeName(ingredient.type), have);

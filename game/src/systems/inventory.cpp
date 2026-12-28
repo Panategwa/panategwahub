@@ -92,6 +92,60 @@ int CountItem(const Inventory& inventory, ItemType type)
     return total;
 }
 
+static bool MatchesResource(ItemType item, ItemType ingredient)
+{
+    if (item == ingredient)
+        return true;
+    ItemFamily family = GetItemFamily(item);
+    if (ingredient == ItemType::Rock && family == ItemFamily::Rock) return true;
+    if (ingredient == ItemType::Stick && family == ItemFamily::Stick) return true;
+    if (ingredient == ItemType::Plant && family == ItemFamily::Plant) return true;
+    return false;
+}
+
+int CountResource(const Inventory& inventory, ItemType ingredient)
+{
+    int total = 0;
+    for (int i = 0; i < Inventory::SLOT_COUNT; i++)
+    {
+        const ItemStack& slot = inventory.slots[i];
+        if (slot.count > 0 && MatchesResource(slot.type, ingredient))
+            total += slot.count;
+    }
+    return total;
+}
+
+// Removes items of the same family. Uses the exact type first, then the other
+// types of the family (a recipe that needs Rock can use Flint).
+bool RemoveResource(Inventory& inventory, ItemType ingredient, int amount)
+{
+    if (amount <= 0 || ingredient == ItemType::Empty)
+        return false;
+    if (CountResource(inventory, ingredient) < amount)
+        return false;
+
+    for (int pass = 0; pass < 2 && amount > 0; pass++)
+    {
+        for (int i = 0; i < Inventory::SLOT_COUNT && amount > 0; i++)
+        {
+            ItemStack& slot = inventory.slots[i];
+            if (slot.count <= 0 || !MatchesResource(slot.type, ingredient))
+                continue;
+            if (pass == 0 && slot.type != ingredient)
+                continue;
+            int take = amount < slot.count ? amount : slot.count;
+            slot.count -= take;
+            amount -= take;
+            if (slot.count <= 0)
+            {
+                slot.type = ItemType::Empty;
+                slot.count = 0;
+            }
+        }
+    }
+    return true;
+}
+
 // Removes items from any stack of that type. Returns false (and removes
 // nothing) when there are not enough items.
 bool RemoveItem(Inventory& inventory, ItemType type, int amount)

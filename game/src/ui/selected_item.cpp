@@ -23,9 +23,29 @@ static const char* GetItemDescription(ItemType type)
         case ItemType::Campfire:
             return "A warm fire. Aim at the ground and right-click to place it.";
         case ItemType::Pickaxe:
-            return "Select it, look at a boulder and left-click to break it into rocks.";
+            return "Select it, look at a boulder and left-click to break it. Look at a tree to chop it.";
         case ItemType::Block:
             return "A stone block. Aim and right-click to place it. Stack blocks to climb.";
+        case ItemType::Twig:
+            return "A small twig. Counts as a stick for crafting.";
+        case ItemType::Branch:
+            return "A thick branch from a tree. Counts as a stick for crafting.";
+        case ItemType::Flint:
+            return "A dark sharp stone. Counts as a rock for crafting.";
+        case ItemType::MossRock:
+            return "A mossy rock. Counts as a rock for crafting.";
+        case ItemType::Fern:
+            return "A soft green fern. Counts as a plant for crafting.";
+        case ItemType::Flower:
+            return "A wildflower. Counts as a plant for crafting.";
+        case ItemType::Herb:
+            return "A healing herb. Select it and press F to eat. Restores health.";
+        case ItemType::Bush:
+            return "A berry bush. Counts as a plant for crafting.";
+        case ItemType::Apple:
+            return "A fresh apple. Select it and press F to eat. Restores hunger and a little thirst.";
+        case ItemType::Berries:
+            return "Sweet berries. Select them and press F to eat. Restores hunger.";
         case ItemType::Empty:
         default:
             return "This slot is empty.";

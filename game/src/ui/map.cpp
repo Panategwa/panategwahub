@@ -116,10 +116,12 @@ void DrawMapOverlay(const Game& game, int screenWidth, int screenHeight)
     const Color rockColor = Color{ 205, 205, 210, 255 };
     const Color plantColor = Color{ 120, 235, 110, 255 };
     const Color boulderColor = Color{ 130, 122, 112, 255 };
+    const Color fruitColor = Color{ 230, 70, 90, 255 };
 
     for (const auto& stick : game.sticks) DrawMarker(stick.position, stickColor, 4.0f);
     for (const auto& rock : game.rocks) DrawMarker(rock.position, rockColor, 5.0f);
     for (const auto& plant : game.plants) DrawMarker(plant.position, plantColor, 6.0f);
+    for (const auto& food : game.foods) DrawMarker(food.position, fruitColor, 5.0f);
     for (const auto& boulder : game.boulders) DrawMarker(boulder.center, boulderColor, 8.0f);
 
     // Player marker, always visible.
@@ -141,9 +143,10 @@ void DrawMapOverlay(const Game& game, int screenWidth, int screenHeight)
         legendX += 22 + MeasureText(label, 22) + 26;
     };
     DrawLegend("Plant", plantColor);
+    DrawLegend("Fruit", fruitColor);
     DrawLegend("Rock", rockColor);
     DrawLegend("Stick", stickColor);
-    DrawLegend("Boulder", boulderColor);
+    DrawLegend("Tree", boulderColor);
     DrawRectangle(legendX, legendY, 14, 14, Color{ 90, 170, 255, 255 });
     DrawRectangleLines(legendX - 1, legendY - 1, 16, 16, Color{ 15, 18, 26, 255 });
     DrawText("You", legendX + 22, legendY - 4, 22, RAYWHITE);

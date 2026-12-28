@@ -82,7 +82,7 @@ void DrawSettingsOverlay(Game& game, int screenWidth, int screenHeight)
     // ---- Left column: controls ----
     int leftX = (int)panel.x + 36;
     int listTop = (int)panel.y + 96;
-    int rowH = 40;
+    int rowH = 38;
     int labelW = 300;
     int keyX = leftX + labelW + 8;
     int keyW = 280;
@@ -109,8 +109,8 @@ void DrawSettingsOverlay(Game& game, int screenWidth, int screenHeight)
         if (settings.key[i] < 0 && !wantKey) keyLabel = "Unbound";
         if (settings.pad[i] < 0 && !wantPad) padLabel = "Unbound";
 
-        Rectangle keyRect = { (float)keyX, (float)y, (float)keyW, 34.0f };
-        Rectangle padRect = { (float)padX, (float)y, (float)padW, 34.0f };
+        Rectangle keyRect = { (float)keyX, (float)y, (float)keyW, 32.0f };
+        Rectangle padRect = { (float)padX, (float)y, (float)padW, 32.0f };
         Color kc = wantKey ? Color{ 245, 205, 130, 255 } : (settings.key[i] < 0 ? Color{ 120, 126, 138, 255 } : Color{ 214, 224, 240, 255 });
         Color pc = wantPad ? Color{ 245, 205, 130, 255 } : (settings.pad[i] < 0 ? Color{ 120, 126, 138, 255 } : Color{ 204, 220, 246, 255 });
         if (DrawUiButton(keyRect, keyLabel.c_str(), kc) && g_rebindAction < 0)

@@ -1,6 +1,7 @@
 #include "raylib.h"
 #include "src/systems/game.h"
 #include "src/systems/terrain.h"
+#include "src/systems/sky.h"
 #include "src/systems/multiplayer.h"
 #include "src/systems/account.h"
 #include "src/systems/settings.h"
@@ -337,7 +338,10 @@ int main(int argc, char** argv)
         }
 
         BeginTextureMode(game.target);
-        ClearBackground(SKYBLUE);
+        if (game.state == GameState::Playing || game.state == GameState::Paused)
+            ClearBackground(Sky::BackgroundColor(game.worldTime));
+        else
+            ClearBackground(SKYBLUE);
 
         if (game.state == GameState::MainMenu)
         {

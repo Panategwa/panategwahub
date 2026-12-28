@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <vector>
 
-static Sound g_sounds[13];
+static Sound g_sounds[16];
 static bool g_ready = false;
 static float g_master = 0.8f;
 static float g_effects = 0.8f;
@@ -149,6 +149,32 @@ void AudioInit()
         float f = u < 0.5f ? 659.0f : 440.0f;
         float local = u < 0.5f ? u * 2.0f : u * 2.0f - 1.0f;
         return std::sin(2.0f * AUDIO_PI * f * t) * (1.0f - local) * 0.7f;
+    });
+
+    // Drink: three soft water gulps (falling bubbles).
+    g_sounds[(int)GameSound::Drink] = BuildSound(0.26f, 0.45f, [](float t, float u) {
+        float local = u * 3.0f;
+        int part = (int)local; if (part > 2) part = 2;
+        float p = local - (float)part;
+        float f = (620.0f - 150.0f * (float)part) * (1.0f + 0.6f * p);
+        return std::sin(2.0f * AUDIO_PI * f * t) * std::sin(AUDIO_PI * p) * 0.7f;
+    });
+
+    // Eat: two short crunching bites.
+    g_sounds[(int)GameSound::Eat] = BuildSound(0.2f, 0.5f, [&seed](float t, float u) {
+        float local = u * 2.0f;
+        int part = (int)local; if (part > 1) part = 1;
+        float p = local - (float)part;
+        float env = std::pow(1.0f - p, 2.0f);
+        float f = part == 0 ? 260.0f : 210.0f;
+        return (Noise(seed) * 0.6f + std::sin(2.0f * AUDIO_PI * f * t) * 0.3f) * env;
+    });
+
+    // Hurt: low falling tone when health runs out.
+    g_sounds[(int)GameSound::Hurt] = BuildSound(0.32f, 0.5f, [](float t, float u) {
+        float f = 220.0f - 140.0f * u;
+        float square = std::sin(2.0f * AUDIO_PI * f * t) > 0.0f ? 1.0f : -1.0f;
+        return (square * 0.4f + std::sin(2.0f * AUDIO_PI * f * t) * 0.5f) * (1.0f - u);
     });
 
     g_ready = true;

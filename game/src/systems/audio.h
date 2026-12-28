@@ -16,7 +16,10 @@ enum class GameSound
     Land,
     Deny,
     Join,
-    Leave
+    Leave,
+    Drink,
+    Eat,
+    Hurt
 };
 
 void AudioInit();

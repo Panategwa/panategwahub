@@ -20,6 +20,7 @@ enum class GameAction
     Inventory,
     UseItem,
     BreakItem,
+    Eat,
     HotbarNext,
     HotbarPrev,
     Count

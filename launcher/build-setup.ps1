@@ -4,9 +4,9 @@ param(
 )
 
 # Builds the XenoTerra downloads:
-#   website\downloads\XenoTerra-Windows.zip  (game package the launcher downloads)
-#   website\downloads\game-version.json      (version, size, SHA-256, link)
-#   website\downloads\XenoTerra-Setup.exe    (launcher installer for the website)
+#   website\downloads\XenoTerra-Windows-*.zip  (game package; also inside setup)
+#   website\downloads\game-version.json        (version, size, SHA-256, link)
+#   website\downloads\XenoTerra-Setup.exe      (installs XenoTerra folder: game + launcher + uninstaller)
 #
 # Run from the repository root:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File launcher\build-setup.ps1
@@ -35,7 +35,8 @@ $hta = Join-Path $launcherDir "XenoTerraLauncher.hta"
 $downloadScript = Join-Path $launcherDir "DownloadGame.ps1"
 $icon = Join-Path $launcherDir "assets\xenoterra.ico"
 $installerSource = Join-Path $repoRoot "installer\XenoTerraSetup.cs"
-foreach ($required in @($hta, $downloadScript, $icon, $installerSource)) {
+$uninstallerSource = Join-Path $repoRoot "installer\XenoTerraUninstaller.cs"
+foreach ($required in @($hta, $downloadScript, $icon, $installerSource, $uninstallerSource)) {
     if (-not (Test-Path -LiteralPath $required)) { throw "Required file is missing: $required" }
 }
 $launcherVersionMatch = Select-String -LiteralPath $hta -Pattern 'var LAUNCHER_VERSION = "([^"]+)"' | Select-Object -First 1
@@ -56,11 +57,15 @@ $zipPath = Join-Path $downloadsDir "XenoTerra-Windows.zip"
 $stageDir = Join-Path ([IO.Path]::GetTempPath()) ("XenoTerra-package-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 try {
-    Copy-Item -LiteralPath $gameExe -Destination (Join-Path $stageDir "XenoterraEngine.exe") -Force
+    # One top-level XenoTerra folder holds the whole game.
+    $packageRoot = Join-Path $stageDir "XenoTerra"
+    New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
+    Copy-Item -LiteralPath $gameExe -Destination (Join-Path $packageRoot "XenoterraEngine.exe") -Force
     $textures = Join-Path $gameBuildDir "textures"
     if (-not (Test-Path -LiteralPath $textures)) { $textures = Join-Path $repoRoot "game\src\textures" }
     if (-not (Test-Path -LiteralPath $textures)) { throw "Game textures folder was not found." }
-    Copy-Item -LiteralPath $textures -Destination (Join-Path $stageDir "textures") -Recurse -Force
+    Copy-Item -LiteralPath $textures -Destination (Join-Path $packageRoot "textures") -Recurse -Force
+    [IO.File]::WriteAllText((Join-Path $packageRoot "installed-version.txt"), $version, (New-Object Text.UTF8Encoding($false)))
     if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
     [IO.Compression.ZipFile]::CreateFromDirectory($stageDir, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
 } finally {
@@ -89,24 +94,47 @@ $manifestPath = Join-Path $downloadsDir "game-version.json"
 $manifestJson = ($manifest | ConvertTo-Json) + "`n"
 [IO.File]::WriteAllText($manifestPath, $manifestJson, (New-Object Text.UTF8Encoding($false)))
 
-# 2. Setup executable (website download; installs the launcher).
-$setupPath = Join-Path $downloadsDir "XenoTerra-Setup.exe"
-$cscArgs = @(
-    "/nologo",
-    "/target:winexe",
-    "/optimize+",
-    "/out:$setupPath",
-    "/win32icon:$icon",
-    "/r:System.Windows.Forms.dll",
-    "/r:System.Drawing.dll",
-    "/resource:$hta,XenoTerraLauncher.hta",
-    "/resource:$downloadScript,DownloadGame.ps1",
-    "/resource:$icon,xenoterra.ico",
-    $installerSource
-)
-& $CscPath @cscArgs
-if ($LASTEXITCODE -ne 0) { throw "The setup executable could not be compiled." }
-if (-not (Test-Path -LiteralPath $setupPath)) { throw "The setup executable was not created." }
+# 2. Uninstaller executable (a real Windows window, stored inside setup).
+$uninstallerExe = Join-Path ([IO.Path]::GetTempPath()) ("XenoTerraUninstaller-" + [Guid]::NewGuid().ToString("N") + ".exe")
+try {
+    $uninstallerArgs = @(
+        "/nologo",
+        "/target:winexe",
+        "/optimize+",
+        "/out:$uninstallerExe",
+        "/win32icon:$icon",
+        "/r:System.Windows.Forms.dll",
+        "/r:System.Drawing.dll",
+        $uninstallerSource
+    )
+    & $CscPath @uninstallerArgs
+    if ($LASTEXITCODE -ne 0) { throw "The uninstaller executable could not be compiled." }
+    if (-not (Test-Path -LiteralPath $uninstallerExe)) { throw "The uninstaller executable was not created." }
+
+    # 3. Setup executable (website download; installs the whole XenoTerra folder).
+    $setupPath = Join-Path $downloadsDir "XenoTerra-Setup.exe"
+    $cscArgs = @(
+        "/nologo",
+        "/target:winexe",
+        "/optimize+",
+        "/out:$setupPath",
+        "/win32icon:$icon",
+        "/r:System.Windows.Forms.dll",
+        "/r:System.Drawing.dll",
+        "/r:System.IO.Compression.dll",
+        "/resource:$hta,XenoTerraLauncher.hta",
+        "/resource:$downloadScript,DownloadGame.ps1",
+        "/resource:$icon,xenoterra.ico",
+        "/resource:$zipPath,XenoTerra-Game.zip",
+        "/resource:$uninstallerExe,XenoTerraUninstaller.exe",
+        $installerSource
+    )
+    & $CscPath @cscArgs
+    if ($LASTEXITCODE -ne 0) { throw "The setup executable could not be compiled." }
+    if (-not (Test-Path -LiteralPath $setupPath)) { throw "The setup executable was not created." }
+} finally {
+    if (Test-Path -LiteralPath $uninstallerExe) { Remove-Item -LiteralPath $uninstallerExe -Force }
+}
 
 $setupSize = (Get-Item -LiteralPath $setupPath).Length
 Write-Host ""

@@ -45,12 +45,14 @@ void SettingsResetDefaults()
     SetDefaultKey(GameAction::Inventory, KEY_TAB);
     SetDefaultKey(GameAction::UseItem, MouseCode(MOUSE_BUTTON_RIGHT));
     SetDefaultKey(GameAction::BreakItem, MouseCode(MOUSE_BUTTON_LEFT));
+    SetDefaultKey(GameAction::Eat, KEY_F);
 
     SetDefaultPad(GameAction::Jump, GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
     SetDefaultPad(GameAction::UseItem, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
     SetDefaultPad(GameAction::Interact, GAMEPAD_BUTTON_RIGHT_FACE_LEFT);
     SetDefaultPad(GameAction::Inventory, GAMEPAD_BUTTON_RIGHT_FACE_UP);
     SetDefaultPad(GameAction::BreakItem, GAMEPAD_BUTTON_LEFT_TRIGGER_1);
+    SetDefaultPad(GameAction::Eat, GAMEPAD_BUTTON_RIGHT_THUMB);
     SetDefaultPad(GameAction::Sprint, GAMEPAD_BUTTON_RIGHT_TRIGGER_1);
     SetDefaultPad(GameAction::BuildPreview, GAMEPAD_BUTTON_LEFT_TRIGGER_2);
     SetDefaultPad(GameAction::Craft, GAMEPAD_BUTTON_RIGHT_TRIGGER_2);
@@ -155,7 +157,7 @@ const char* ActionLabel(GameAction action)
         case GameAction::MoveRight: return "Move right";
         case GameAction::Jump: return "Jump";
         case GameAction::Sprint: return "Sprint";
-        case GameAction::Interact: return "Pick up item";
+        case GameAction::Interact: return "Interact / gather / drink";
         case GameAction::BuildPreview: return "Build preview";
         case GameAction::Craft: return "Crafting";
         case GameAction::Map: return "Map";
@@ -164,6 +166,7 @@ const char* ActionLabel(GameAction action)
         case GameAction::Inventory: return "Bag";
         case GameAction::UseItem: return "Use / place item";
         case GameAction::BreakItem: return "Break block or chop";
+        case GameAction::Eat: return "Eat / drink item";
         case GameAction::HotbarNext: return "Next hotbar slot";
         case GameAction::HotbarPrev: return "Previous hotbar slot";
         default: return "";

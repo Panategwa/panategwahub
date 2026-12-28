@@ -9,7 +9,7 @@ static const Recipe RECIPES[] =
 {
     {
         RecipeId::Campfire, "Campfire",
-        "Place it with right-click. A warm light to rest by.",
+        "Place it with right-click. Rest by the fire to heal faster.",
         { { ItemType::Rock, 3 }, { ItemType::Stick, 2 } }, 2,
         ItemType::Campfire, 1
     },
@@ -37,7 +37,7 @@ bool CanCraft(const Inventory& inventory, RecipeId id)
     const Recipe& recipe = GetRecipe(id);
     for (int i = 0; i < recipe.inputCount; i++)
     {
-        if (CountItem(inventory, recipe.inputs[i].type) < recipe.inputs[i].count)
+        if (CountResource(inventory, recipe.inputs[i].type) < recipe.inputs[i].count)
             return false;
     }
     return true;
@@ -52,7 +52,7 @@ bool CraftItem(Game& game, RecipeId id)
         return false;
     }
     for (int i = 0; i < recipe.inputCount; i++)
-        RemoveItem(game.inventory, recipe.inputs[i].type, recipe.inputs[i].count);
+        RemoveResource(game.inventory, recipe.inputs[i].type, recipe.inputs[i].count);
 
     if (!TryAddItem(game.inventory, recipe.output, recipe.outputCount))
     {
