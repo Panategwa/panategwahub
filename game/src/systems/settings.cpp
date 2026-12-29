@@ -103,6 +103,7 @@ void LoadSettings()
         return;
 
     std::string line;
+    bool sawCrouchKey = false;
     while (std::getline(in, line))
     {
         if (line.empty() || line[0] == '#')
@@ -130,13 +131,27 @@ void LoadSettings()
         else if (name.rfind("key.", 0) == 0)
         {
             int index = std::atoi(name.substr(4).c_str());
-            if (index >= 0 && index < (int)GameAction::Count) g_settings.key[index] = AsInt();
+            if (index >= 0 && index < (int)GameAction::Count)
+            {
+                g_settings.key[index] = AsInt();
+                if (index == (int)GameAction::Crouch)
+                    sawCrouchKey = true;
+            }
         }
         else if (name.rfind("pad.", 0) == 0)
         {
             int index = std::atoi(name.substr(4).c_str());
             if (index >= 0 && index < (int)GameAction::Count) g_settings.pad[index] = AsInt();
         }
+    }
+
+    // Settings saved before Crouch existed still have Shift as the Sprint key.
+    // Move Sprint to Ctrl (the new default) so Ctrl sprints and Shift crouches.
+    if (!sawCrouchKey && g_settings.key[(int)GameAction::Sprint] == KEY_LEFT_SHIFT)
+    {
+        g_settings.key[(int)GameAction::Sprint] = KEY_LEFT_CONTROL;
+        g_settings.key[(int)GameAction::Crouch] = KEY_LEFT_SHIFT;
+        SaveSettings();
     }
 }
 
