@@ -199,9 +199,9 @@ namespace
         g_material = LoadMaterialDefault();
         Texture2D grass = Texture_GetGrass();
         SetTextureWrap(grass, TEXTURE_WRAP_REPEAT);
-        // Smooth filtering hides the pixel grid at a distance and stops the
-        // repeating texture from shimmering on far hills.
-        SetTextureFilter(grass, TEXTURE_FILTER_BILINEAR);
+        // Anisotropic filtering keeps the grass crisp on the ground far ahead,
+        // where a plain filter smears it into a blur.
+        SetTextureFilter(grass, TEXTURE_FILTER_ANISOTROPIC_8X);
         g_material.maps[MATERIAL_MAP_DIFFUSE].texture = grass;
 
         g_meshBuilt = true;

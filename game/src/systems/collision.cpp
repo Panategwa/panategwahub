@@ -16,13 +16,19 @@ bool PlayerIntersectsBox(const Vector3& playerPos, const Vector3& playerHalf, co
 
 bool PlayerSideTouchesBox(const Vector3& playerPos, const Vector3& playerHalf, const BoxCollider& box)
 {
-    constexpr float epsilon = 0.001f;
+    // Feet this close above the box top count as standing on it, not as a
+    // side hit. The tolerance gives a stable "on top of the boulder" state.
+    constexpr float epsilon = 0.06f;
 
     bool xOverlap = std::fabs(playerPos.x - box.center.x) < (playerHalf.x + box.halfSize.x);
     bool zOverlap = std::fabs(playerPos.z - box.center.z) < (playerHalf.z + box.halfSize.z);
 
-    // This stops "standing on top" from counting as a side collision.
-    bool yOverlap = std::fabs(playerPos.y - box.center.y) < ((playerHalf.y + box.halfSize.y) - epsilon);
+    float feet = playerPos.y - playerHalf.y;
+    float head = playerPos.y + playerHalf.y;
+    float boxTop = box.center.y + box.halfSize.y;
+    float boxBottom = box.center.y - box.halfSize.y;
+
+    bool yOverlap = feet < boxTop - epsilon && head > boxBottom;
 
     return xOverlap && yOverlap && zOverlap;
 }

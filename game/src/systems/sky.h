@@ -18,6 +18,11 @@ namespace Sky
     // Sky color behind the 3D world (night blue, day blue, warm at dawn and dusk).
     Color BackgroundColor(double worldTime);
 
+    // Draws the sky as a smooth gradient: deep blue at the top, lighter at the
+    // horizon, dark at night and warm at dawn and dusk. The horizon follows the
+    // camera pitch. Call in 2D before the 3D world is drawn.
+    void DrawSkyGradient(const Player& player, double worldTime, int screenWidth, int screenHeight);
+
     // Draws the night tint and the stars. Call in 2D right after EndMode3D.
     // Stars outside the view are not drawn.
     void DrawOverlay(const Player& player, double worldTime, int screenWidth, int screenHeight);

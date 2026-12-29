@@ -30,6 +30,7 @@ static const float GROUND_STOP = 16.0f;    // slowing down on the ground
 static const float AIR_ACCEL = 3.0f;       // steering while in the air
 static const float WATER_ACCEL = 4.0f;     // speeding up in water
 static const float STEP_SNAP = 0.4f;       // max drop snapped when walking downhill
+static const float STAND_TOLERANCE = 0.06f; // feet this close below a box top still count as on it
 
 // --- Body height ---
 static const float STAND_HALF_HEIGHT = 0.90f;  // PLAYER_HALF_SIZE.y
@@ -91,6 +92,26 @@ static bool CollidesWithAnySide(const Player& player, const std::vector<BoxColli
     }
 
     return false;
+}
+
+// Top of the highest box (boulder, stone block) whose top is at or below the
+// feet, at the player's current XZ position. Returns -1000 when the player is
+// not over any box. This lets a box top work as solid ground just like the
+// terrain, so standing on a boulder does not feel slippery.
+static float BoxTopUnderFeet(const Player& player, const std::vector<BoxCollider>& boxes, float feetLimit)
+{
+    float best = -1000.0f;
+    for (const auto& box : boxes)
+    {
+        if (std::fabs(player.position.x - box.center.x) >= PLAYER_HALF_SIZE.x + box.halfSize.x)
+            continue;
+        if (std::fabs(player.position.z - box.center.z) >= PLAYER_HALF_SIZE.z + box.halfSize.z)
+            continue;
+        float top = box.center.y + box.halfSize.y;
+        if (top <= feetLimit + STAND_TOLERANCE && top > best)
+            best = top;
+    }
+    return best;
 }
 
 // Solid ground items block the player. Small things such as twigs, flowers,
@@ -227,9 +248,17 @@ static void TryMoveY(Player& player, float deltaY, const std::vector<BoxCollider
     player.position.y += deltaY;
     player.onGround = false;
 
-    // Ground or water surface: the player floats on lakes.
+    float oldFeet = oldY - halfH;
+    float newFeet = player.position.y - halfH;
+
+    // Floor: the ground, the water surface, or the top of a boulder or stone
+    // block that the feet are on. The small tolerance keeps a player who
+    // stands on a box top (rounding can put the feet a hair below it) from
+    // falling through and losing the ground state.
     float floorY = Terrain::FloorHeight(player.position.x, player.position.z);
-    if (player.position.y - halfH <= floorY)
+    float boxTop = BoxTopUnderFeet(player, boxes, oldFeet);
+    if (boxTop > floorY) floorY = boxTop;
+    if (newFeet <= floorY)
     {
         player.position.y = floorY + halfH;
         player.velocity.y = 0.0f;
@@ -237,36 +266,26 @@ static void TryMoveY(Player& player, float deltaY, const std::vector<BoxCollider
         return;
     }
 
-    for (const auto& box : boxes)
+    // Ceiling: rising into the bottom of a box.
+    if (deltaY > 0.0f)
     {
-        if (!AABBIntersects(player.position, half, box.center, box.halfSize))
+        for (const auto& box : boxes)
         {
-            continue;
+            if (!AABBIntersects(player.position, half, box.center, box.halfSize))
+                continue;
+            float boxBottom = box.center.y - box.halfSize.y;
+            if (oldY + halfH <= boxBottom + 0.001f)
+            {
+                player.position.y = boxBottom - halfH;
+                player.velocity.y = 0.0f;
+                return;
+            }
         }
+    }
 
-        float boxTop = box.center.y + box.halfSize.y;
-        float boxBottom = box.center.y - box.halfSize.y;
-
-        float playerBottomOld = oldY - halfH;
-        float playerTopOld = oldY + halfH;
-        float playerBottomNew = player.position.y - halfH;
-        float playerTopNew = player.position.y + halfH;
-
-        if (deltaY < 0.0f && playerBottomOld >= boxTop && playerBottomNew <= boxTop)
-        {
-            player.position.y = boxTop + halfH;
-            player.velocity.y = 0.0f;
-            player.onGround = true;
-            return;
-        }
-
-        if (deltaY > 0.0f && playerTopOld <= boxBottom && playerTopNew >= boxBottom)
-        {
-            player.position.y = boxBottom - halfH;
-            player.velocity.y = 0.0f;
-            return;
-        }
-
+    // Blocked sideways by a box: undo the vertical step.
+    if (CollidesWithAnySide(player, boxes))
+    {
         player.position.y = oldY;
         player.velocity.y = 0.0f;
         return;
@@ -433,18 +452,8 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
             player.jumpHold = 0.0f;
             player.jumpCharge = 0.0f;
         }
-        if (player.jumpHold < JUMP_HOLD_MAX && player.stamina > 0.0f)
-        {
-            float step = std::min(dt, JUMP_HOLD_MAX - player.jumpHold);
-            float cost = step * JUMP_STAMINA_RATE;
-            if (cost > player.stamina)
-            {
-                cost = player.stamina;
-                step = cost / JUMP_STAMINA_RATE;
-            }
-            player.stamina -= cost;
-            player.jumpHold += step;
-        }
+        // Only hold time builds here. Stamina is not used while crouching down.
+        player.jumpHold = std::min(JUMP_HOLD_MAX, player.jumpHold + dt);
         player.jumpCharge = player.jumpHold / JUMP_HOLD_MAX;
     }
     else if (player.jumpCharging)
@@ -452,6 +461,10 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
         // Space was let go (and the player is still on the ground): jump now.
         if (!jumpHeld && player.onGround && !inWater)
         {
+            // Pay for the jump here, when it actually starts. A full charge
+            // costs JUMP_HOLD_MAX * JUMP_STAMINA_RATE, a quick tap costs little.
+            float cost = player.jumpCharge * JUMP_HOLD_MAX * JUMP_STAMINA_RATE;
+            player.stamina = std::max(0.0f, player.stamina - cost);
             float power = JUMP_SPEED_MIN + (JUMP_SPEED_MAX - JUMP_SPEED_MIN) * player.jumpCharge;
             player.velocity.y = power;
             player.onGround = false;
@@ -475,7 +488,7 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
         player.timeSinceSprintEnded += dt;
     bool canRegen = player.timeSinceSprintEnded >= SPRINT_END_DELAY;
 
-    // Stamina costs. Jump charging already paid for itself above.
+    // Stamina costs. A jump paid for itself above, at the moment it started.
     if (isSprinting)
         player.stamina -= SPRINT_STAMINA_RATE * dt;
     if (player.sliding)
@@ -547,11 +560,13 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
     // Walking down a slope: stick to the ground instead of briefly falling.
     if (wasOnGround && !jumped && player.velocity.y <= 0.0f)
     {
-        float floorY = Terrain::FloorHeight(player.position.x, player.position.z);
         float feet = player.position.y - player.halfHeight;
-        if (feet > floorY && feet - floorY <= STEP_SNAP)
+        float support = Terrain::FloorHeight(player.position.x, player.position.z);
+        float top = BoxTopUnderFeet(player, boxes, feet);
+        if (top > support) support = top;
+        if (feet > support && feet - support <= STEP_SNAP)
         {
-            player.position.y = floorY + player.halfHeight;
+            player.position.y = support + player.halfHeight;
             player.velocity.y = 0.0f;
             player.onGround = true;
         }

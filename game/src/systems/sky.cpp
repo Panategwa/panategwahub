@@ -192,6 +192,34 @@ namespace Sky
         return c;
     }
 
+    void DrawSkyGradient(const Player& player, double worldTime, int sw, int sh)
+    {
+        SkyState s = ComputeState(worldTime);
+        Color horizon = BackgroundColor(worldTime);
+
+        // The top of the sky is deeper and darker than the horizon in the day,
+        // almost black at night and violet near dawn and dusk.
+        Color zenithDay = { 48, 126, 226, 255 };
+        Color zenithNight = { 4, 7, 20, 255 };
+        Color zenithDusk = { 96, 84, 150, 255 };
+        Color zenith = MixColor(zenithNight, zenithDay, s.daylight);
+        zenith = MixColor(zenith, zenithDusk, s.dusk * 0.35f);
+
+        // Screen height of the horizon for the current camera pitch.
+        float tanHalf = std::tan(45.0f * DEG2RAD);
+        float pitch = player.pitch;
+        if (pitch > 60.0f * DEG2RAD) pitch = 60.0f * DEG2RAD;
+        if (pitch < -60.0f * DEG2RAD) pitch = -60.0f * DEG2RAD;
+        float hy = (float)sh * 0.5f + (std::tan(pitch) / tanHalf) * ((float)sh * 0.5f);
+        int h = (int)hy;
+        if (h < 0) h = 0;
+        if (h > sh) h = sh;
+        if (h > 0)
+            DrawRectangleGradientV(0, 0, sw, h, zenith, horizon);
+        if (h < sh)
+            DrawRectangle(0, h, sw, sh - h, horizon);
+    }
+
     void DrawOverlay(const Player& player, double worldTime, int sw, int sh)
     {
         SkyState s = ComputeState(worldTime);
