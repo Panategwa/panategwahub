@@ -136,6 +136,21 @@ try {
     if (Test-Path -LiteralPath $uninstallerExe) { Remove-Item -LiteralPath $uninstallerExe -Force }
 }
 
+# 4. Publish the launcher file and its version file. Installed copies check
+# launcher-version.json and download XenoTerraLauncher.hta to update themselves.
+$publishedLauncher = Join-Path $downloadsDir "XenoTerraLauncher.hta"
+Copy-Item -LiteralPath $hta -Destination $publishedLauncher -Force
+$launcherHash = (Get-FileHash -LiteralPath $publishedLauncher -Algorithm SHA256).Hash.ToLowerInvariant()
+$launcherManifest = [ordered]@{
+    version = $launcherVersion
+    url = $siteRoot + "XenoTerraLauncher.hta"
+    sha256 = $launcherHash
+    released = (Get-Date -Format "yyyy-MM-dd")
+    notes = "XenoTerra launcher $launcherVersion."
+}
+$launcherManifestPath = Join-Path $downloadsDir "launcher-version.json"
+[IO.File]::WriteAllText($launcherManifestPath, ($launcherManifest | ConvertTo-Json) + "`n", (New-Object Text.UTF8Encoding($false)))
+
 $setupSize = (Get-Item -LiteralPath $setupPath).Length
 Write-Host ""
 Write-Host "XenoTerra downloads built:"
@@ -144,3 +159,5 @@ Write-Host ("  Launcher       : {0}" -f $launcherVersion)
 Write-Host ("  Game package   : {0} ({1:N0} bytes)" -f $zipPath, $zipSize)
 Write-Host ("  Version file   : {0}" -f $manifestPath)
 Write-Host ("  Setup file     : {0} ({1:N0} bytes)" -f $setupPath, $setupSize)
+Write-Host ("  Launcher file  : {0}" -f $publishedLauncher)
+Write-Host ("  Launcher version file : {0}" -f $launcherManifestPath)

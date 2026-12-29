@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>XenoTerra Launcher 10.6</title>
+    <title>XenoTerra Launcher 10.7</title>
     <hta:application
         id="xenoTerraLauncher"
         applicationname="XenoTerra Launcher"
@@ -1948,8 +1948,10 @@
         var REPO_URL = "https://github.com/Panategwa/PanategwaHub.git";
 
         /* Installed-client settings. The setup file installs Launcher\ and a Game\ folder next to it. */
-        var LAUNCHER_VERSION = "10.6";
+        var LAUNCHER_VERSION = "10.7";
         var SITE_BASE = "https://panategwa.github.io/panategwahub/website/";
+        var LAUNCHER_MANIFEST_URL = SITE_BASE + "downloads/launcher-version.json";
+        var launcherUpdateAvailable = false;
         var GAME_MANIFEST_URL = SITE_BASE + "downloads/game-version.json";
         var gameDownloadRunning = false;
         var downloadPollTimer = null;
@@ -3555,8 +3557,54 @@
         }
 
         function setUpdateButtonsEnabled(enabled) {
-            byId("updateLauncherBtn").disabled = !enabled || !isGitCheckout() || !launcherIsInsideRepo();
+            // In a Git checkout the launcher updates with git pull. In an
+            // installed copy (no .git folder) it updates itself from the website
+            // when the launcher version file says a newer one exists.
+            var launcherOk = isGitCheckout() ? (enabled && launcherIsInsideRepo()) : launcherUpdateAvailable;
+            byId("updateLauncherBtn").disabled = !launcherOk;
             byId("updateGameBtn").disabled = !enabled || (!isGitCheckout() && !updateAvailable);
+        }
+
+        function parseVersionParts(text) {
+            var parts = String(text || "").split(".");
+            var out = [];
+            for (var i = 0; i < parts.length; i++) out.push(parseInt(parts[i], 10) || 0);
+            return out;
+        }
+
+        function isVersionNewer(remote, local) {
+            var a = parseVersionParts(remote);
+            var b = parseVersionParts(local);
+            var length = Math.max(a.length, b.length);
+            for (var i = 0; i < length; i++) {
+                var x = i < a.length ? a[i] : 0;
+                var y = i < b.length ? b[i] : 0;
+                if (x > y) return true;
+                if (x < y) return false;
+            }
+            return false;
+        }
+
+        function checkPackagedLauncherUpdate(callback) {
+            try {
+                var request = new ActiveXObject("MSXML2.XMLHTTP.6.0");
+                request.onreadystatechange = function () {
+                    if (request.readyState !== 4) return;
+                    if (request.status >= 200 && request.status < 300) {
+                        try {
+                            var manifest = JSON.parse(request.responseText);
+                            var remote = trimText(manifest && manifest.version);
+                            callback(!!remote && isVersionNewer(remote, LAUNCHER_VERSION), remote || "");
+                        } catch (parseError) { callback(false, ""); }
+                    } else {
+                        callback(false, "");
+                    }
+                };
+                request.open("GET", LAUNCHER_MANIFEST_URL + "?t=" + (new Date().getTime()), true);
+                request.send(null);
+            } catch (e) {
+                callback(false, "");
+            }
         }
 
         function getInstalledGameExe(dir) {
@@ -4011,7 +4059,7 @@
         function startGitAction(label, command, onSuccess, restartAfter) {
             if (commandRunning || !wsh) return;
             if (!isGitCheckout()) {
-                showError("This folder is not a Git checkout. GitHub status can be checked, but updates require installing the repository source first.");
+                updatePackagedLauncher();
                 return;
             }
             commandRunning = true;
@@ -4059,6 +4107,10 @@
         }
 
         function updateLauncher() {
+            if (!isGitCheckout()) {
+                updatePackagedLauncher();
+                return;
+            }
             if (!launcherIsInsideRepo()) {
                 showError("This launcher file is outside the Git checkout, so it cannot update itself. Install a packaged launcher update or run it from the repository's Launcher folder.");
                 return;
@@ -4066,6 +4118,72 @@
             startGitAction("Updating launcher files from GitHub...", "git pull --ff-only origin " + remoteBranch, function () {
                 setStatus("updateStatus", "RESTARTING", "ok");
             }, true);
+        }
+
+        // Installed launcher (no Git checkout): download the new launcher file
+        // from the website, then swap it in after this window closes.
+        function updatePackagedLauncher() {
+            if (commandRunning || gameDownloadRunning || !fso || !wsh || !launcherFile) return;
+            commandRunning = true;
+            clearError();
+            setStatus("updateStatus", "DOWNLOADING", "");
+            byId("updateDescription").innerText = "Downloading the new launcher...";
+            byId("updateLauncherBtn").disabled = true;
+            byId("activityStatus").innerText = "UPDATING";
+            byId("activityDot").className = "channel-dot activity-dot working";
+
+            window.setTimeout(function () {
+                try {
+                    var manifestReq = new ActiveXObject("MSXML2.XMLHTTP.6.0");
+                    manifestReq.open("GET", LAUNCHER_MANIFEST_URL + "?t=" + (new Date().getTime()), false);
+                    manifestReq.send(null);
+                    if (manifestReq.status < 200 || manifestReq.status >= 300) throw new Error("version file HTTP " + manifestReq.status);
+                    var manifest = JSON.parse(manifestReq.responseText);
+                    var remoteVersion = trimText(manifest && manifest.version);
+                    if (!remoteVersion) throw new Error("the launcher version file is empty");
+                    if (!isVersionNewer(remoteVersion, LAUNCHER_VERSION)) throw new Error("the launcher is already up to date");
+                    var url = String((manifest && manifest.url) || (SITE_BASE + "downloads/XenoTerraLauncher.hta"));
+
+                    var fileReq = new ActiveXObject("MSXML2.XMLHTTP.6.0");
+                    fileReq.open("GET", url + "?t=" + (new Date().getTime()), false);
+                    fileReq.send(null);
+                    if (fileReq.status < 200 || fileReq.status >= 300) throw new Error("launcher file HTTP " + fileReq.status);
+                    if (!fileReq.responseBody || fileReq.responseBody.length < 1000) throw new Error("the downloaded launcher file is empty");
+
+                    var tempDir = fso.GetSpecialFolder(2);
+                    var stamp = String(new Date().getTime());
+                    var newFile = fso.BuildPath(tempDir, "XenoTerraLauncher-" + stamp + ".hta");
+                    var stream = new ActiveXObject("ADODB.Stream");
+                    stream.Type = 1;
+                    stream.Open();
+                    stream.Write(fileReq.responseBody);
+                    stream.SaveToFile(newFile, 2);
+                    stream.Close();
+
+                    var target = fso.GetAbsolutePathName(launcherFile);
+                    var psPath = fso.BuildPath(tempDir, "XenoTerraLauncher-update-" + stamp + ".ps1");
+                    var q = function (text) { return String(text).replace(/'/g, "''"); };
+                    var script = "$ErrorActionPreference = 'Stop'\r\n" +
+                        "Start-Sleep -Milliseconds 1200\r\n" +
+                        "Copy-Item -LiteralPath '" + q(newFile) + "' -Destination '" + q(target) + "' -Force\r\n" +
+                        "Start-Process -FilePath 'mshta.exe' -ArgumentList '\"" + q(target) + "\"'\r\n" +
+                        "Remove-Item -LiteralPath '" + q(psPath) + "','" + q(newFile) + "' -Force -ErrorAction SilentlyContinue\r\n";
+                    var out = fso.CreateTextFile(psPath, true);
+                    out.Write(script);
+                    out.Close();
+                    shell.Run('powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + psPath + '"', 0, false);
+                    setStatus("updateStatus", "RESTARTING", "ok");
+                    window.close();
+                } catch (e) {
+                    commandRunning = false;
+                    showError("Launcher update failed: " + e.message + ". You can also download the setup file from the website.");
+                    byId("updateLauncherBtn").disabled = false;
+                    setStatus("updateStatus", "UPDATE FAILED", "err");
+                    byId("updateDescription").innerText = "The launcher update did not finish.";
+                    byId("activityStatus").innerText = "LOCAL CLIENT";
+                    byId("activityDot").className = "channel-dot";
+                }
+            }, 60);
         }
 
         function updateGame() {
@@ -4197,7 +4315,11 @@
         }
 
         function checkPackagedUpdates() {
-            byId("updateDescription").innerText = "Checking the latest game version...";
+            updateAvailable = false;
+            launcherUpdateAvailable = false;
+            byId("updateLauncherBtn").disabled = true;
+            byId("updateGameBtn").disabled = true;
+            byId("updateDescription").innerText = "Checking the latest versions...";
             if (byId("remoteBranchLabel")) byId("remoteBranchLabel").innerText = "Release channel";
             try {
                 var request = new ActiveXObject("MSXML2.XMLHTTP.6.0");
@@ -4224,6 +4346,13 @@
                                 setStatus("updateStatus", "UP TO DATE", "ok");
                                 byId("updateDescription").innerText = "XenoTerra v" + (local || latest) + " is the latest version.";
                             }
+                            checkPackagedLauncherUpdate(function (launcherNewer, remoteLauncher) {
+                                if (!launcherNewer) return;
+                                launcherUpdateAvailable = true;
+                                byId("updateLauncherBtn").disabled = false;
+                                setStatus("updateStatus", "UPDATE AVAILABLE", "warn");
+                                byId("updateDescription").innerText = "Launcher update available: v" + remoteLauncher + " (installed: v" + LAUNCHER_VERSION + "). Click Update Launcher to install it.";
+                            });
                         } catch (parseError) {
                             finishUpdateCheckError("The game version file could not be read.");
                         }
@@ -4510,7 +4639,7 @@
             <div class="loading-status" id="loadingStatus">Checking game files...</div>
             <div class="loading-track"><div class="loading-progress" id="loadingProgress"></div></div>
         </div>
-        <div class="loading-bottomline"><span>STARTING</span><span>VERSION 10.6</span></div>
+        <div class="loading-bottomline"><span>STARTING</span><span>VERSION 10.7</span></div>
     </div>
 
     <div class="app" id="appRoot">
@@ -4527,7 +4656,7 @@
             </nav>
             <div class="topbar-right">
                 <div class="activity"><span class="channel-dot" id="activityDot"></span><span id="activityStatus">LOCAL SYSTEMS</span></div>
-                <div class="version">CLIENT &nbsp; 10.6</div>
+                <div class="version">CLIENT &nbsp; 10.7</div>
             </div>
         </header>
 
@@ -4770,7 +4899,7 @@
             </div>
             <button class="btn primary play-button" id="playButton" onclick="launchGame()" disabled><span class="play-arrow">&#9654;</span> LAUNCH GAME</button>
         </section>
-        <footer class="footer"><div><strong>XENOTERRA</strong> &nbsp; / &nbsp; GAME LAUNCHER</div><div>VERSION 10.6</div></footer>
+        <footer class="footer"><div><strong>XENOTERRA</strong> &nbsp; / &nbsp; GAME LAUNCHER</div><div>VERSION 10.7</div></footer>
         <div class="settings-overlay" id="settingsOverlay" tabindex="-1">
             <section class="settings-modal" role="dialog" aria-label="Launcher settings">
                 <div class="settings-modal-head">

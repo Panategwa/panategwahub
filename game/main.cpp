@@ -2,6 +2,7 @@
 #include "src/systems/game.h"
 #include "src/systems/terrain.h"
 #include "src/systems/sky.h"
+#include "src/systems/sunlight.h"
 #include "src/systems/multiplayer.h"
 #include "src/systems/account.h"
 #include "src/systems/settings.h"
@@ -170,6 +171,8 @@ int main(int argc, char** argv)
     currentGame = &game;
     game.target = LoadRenderTexture(DESIGN_WIDTH, DESIGN_HEIGHT);
     SetTextureFilter(game.target.texture, TEXTURE_FILTER_BILINEAR);
+    SunLight::Init();
+    Terrain::SetSceneShader(SunLight::TerrainShader());
     InitGame(game);
     if (!devLocal)
         AccountStartup(game.account);
@@ -619,6 +622,7 @@ int main(int argc, char** argv)
     AccountShutdown(game.account);
     AudioShutdown();
     Terrain::Unload();
+    SunLight::Unload();
     UnloadRenderTexture(game.target);
     CloseWindow();
     return 0;

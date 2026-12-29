@@ -1,6 +1,7 @@
 #include "terrain.h"
 #include "texture.h"
 #include "raymath.h"
+#include "rlgl.h"
 
 #include <algorithm>
 #include <cmath>
@@ -96,6 +97,8 @@ namespace
     Mesh g_mesh = { 0 };
     Material g_material = { 0 };
     bool g_meshBuilt = false;
+    bool g_hasSceneShader = false;
+    Shader g_sceneShader = { 0 };
 
     // Sun light used for the terrain colours. The values are kept so the
     // colour buffer is only refreshed when the sun actually changed.
@@ -203,6 +206,8 @@ namespace
         // where a plain filter smears it into a blur.
         SetTextureFilter(grass, TEXTURE_FILTER_ANISOTROPIC_8X);
         g_material.maps[MATERIAL_MAP_DIFFUSE].texture = grass;
+        if (g_hasSceneShader && g_sceneShader.id != 0)
+            g_material.shader = g_sceneShader;
 
         g_meshBuilt = true;
     }
@@ -392,6 +397,32 @@ namespace Terrain
         g_sunValid = true;
     }
 
+    void SetSceneShader(Shader shader)
+    {
+        g_sceneShader = shader;
+        g_hasSceneShader = shader.id != 0;
+        if (g_meshBuilt)
+        {
+            if (g_hasSceneShader)
+                g_material.shader = g_sceneShader;
+            else
+                g_material.shader = LoadShader(0, 0);
+        }
+    }
+
+    void DrawDepth(Shader shader)
+    {
+        if (!g_meshBuilt)
+            BuildMesh();
+        if (g_mesh.vertexCount == 0 || shader.id == 0)
+            return;
+
+        Shader original = g_material.shader;
+        g_material.shader = shader;
+        DrawMesh(g_mesh, g_material, MatrixIdentity());
+        g_material.shader = original;
+    }
+
     void Draw()
     {
         if (!g_meshBuilt)
@@ -411,6 +442,14 @@ namespace Terrain
         if (!g_meshBuilt)
             return;
 
+        // The sun shadow shader belongs to the SunLight module, so the material
+        // must not free it here. Point the material back at the default shader
+        // first; raylib never unloads that one.
+        if (g_hasSceneShader)
+        {
+            g_material.shader.id = rlGetShaderIdDefault();
+            g_material.shader.locs = rlGetShaderLocsDefault();
+        }
         UnloadMaterial(g_material);
         UnloadMesh(g_mesh);
         g_mesh = Mesh{ 0 };

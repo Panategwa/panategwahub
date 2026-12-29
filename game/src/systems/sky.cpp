@@ -278,6 +278,50 @@ namespace Sky
                 rlDrawRenderBatchActive(); // draw the glow now, with no depth write
                 rlEnableDepthMask();
                 DrawSphereEx(p, 46.0f, 20, 20, Color{ sunColor.r, sunColor.g, sunColor.b, (unsigned char)(255 * vis) });
+
+                // Visible sun rays: soft beams that spread out from the sun.
+                // They are far behind the world, so hills and trees cover them
+                // naturally and the light looks like it comes through gaps.
+                if (vis > 0.02f)
+                {
+                    Vector3 toCam = Vector3Normalize(Vector3Subtract(camera.position, p));
+                    Vector3 right = Vector3CrossProduct(Vector3{ 0.0f, 1.0f, 0.0f }, toCam);
+                    if (Vector3Length(right) < 0.01f) right = Vector3{ 1.0f, 0.0f, 0.0f };
+                    right = Vector3Normalize(right);
+                    Vector3 upv = Vector3CrossProduct(toCam, right);
+
+                    Color rayColor = MixColor(Color{ 255, 190, 110, 255 }, Color{ 255, 244, 214, 255 }, s.daylight);
+                    float beamBase = vis * (0.35f + 0.65f * s.daylight);
+
+                    rlDisableDepthMask();
+                    rlDisableBackfaceCulling();
+                    BeginBlendMode(BLEND_ADDITIVE);
+                    rlBegin(RL_TRIANGLES);
+                    for (int i = 0; i < 26; i++)
+                    {
+                        float a = PI2 * (float)i / 26.0f + 0.11f + 0.07f * Hash01(i, 5u);
+                        float len = (0.40f + 0.70f * Hash01(i, 23u)) * 460.0f;
+                        float inner = 50.0f;
+                        Vector3 d = Vector3Add(Vector3Scale(right, std::cos(a)), Vector3Scale(upv, std::sin(a)));
+                        Vector3 perp = Vector3Add(Vector3Scale(right, -std::sin(a)), Vector3Scale(upv, std::cos(a)));
+                        Vector3 base = Vector3Add(p, Vector3Scale(d, inner));
+                        Vector3 tip = Vector3Add(p, Vector3Scale(d, inner + len));
+                        Vector3 v1 = Vector3Subtract(base, Vector3Scale(perp, 2.5f));
+                        Vector3 v2 = Vector3Add(base, Vector3Scale(perp, 2.5f));
+                        int ai = (int)(beamBase * (55.0f + 75.0f * Hash01(i, 67u)));
+                        if (ai > 255) ai = 255;
+                        rlColor4ub(rayColor.r, rayColor.g, rayColor.b, (unsigned char)ai);
+                        rlVertex3f(v1.x, v1.y, v1.z);
+                        rlColor4ub(rayColor.r, rayColor.g, rayColor.b, (unsigned char)ai);
+                        rlVertex3f(v2.x, v2.y, v2.z);
+                        rlColor4ub(rayColor.r, rayColor.g, rayColor.b, 0);
+                        rlVertex3f(tip.x, tip.y, tip.z);
+                    }
+                    rlEnd();
+                    EndBlendMode();
+                    rlEnableBackfaceCulling();
+                    rlEnableDepthMask();
+                }
             }
         }
 

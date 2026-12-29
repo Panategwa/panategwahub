@@ -52,9 +52,17 @@ namespace Terrain
     // rebuilt when the sun moved enough to change the light.
     void UpdateSunLight(Vector3 sunDir, float strength, Color sunlight);
 
+    // Sets the shader used to draw the terrain mesh (the sun shadow shader).
+    // Pass a shader with id 0 to go back to the default shader.
+    void SetSceneShader(Shader shader);
+
     // Draws the terrain mesh with the grass texture and the water plane.
     // Call inside BeginMode3D.
     void Draw();
+
+    // Draws only the solid terrain mesh with the given shader. Used in the sun
+    // shadow pass: the land then blocks sun rays like any other caster.
+    void DrawDepth(Shader shader);
 
     // Frees the mesh and material. Call before CloseWindow.
     void Unload();
