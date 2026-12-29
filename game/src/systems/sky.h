@@ -26,6 +26,13 @@ namespace Sky
     // Call inside BeginMode3D with the world camera. Bodies out of view are skipped.
     void DrawBodies(const Camera3D& camera, double worldTime, int screenWidth, int screenHeight);
 
+    // Sun light for the world: direction to the sun (unit vector), strength
+    // (0 at night, 1 in full day) and the sun colour (white at noon, warm at
+    // dawn and dusk).
+    Vector3 SunDirection(double worldTime);
+    float SunStrength(double worldTime);
+    Color SunColor(double worldTime);
+
     // Writes the clock text, for example "Day 3  14:05".
     void FormatClock(double worldTime, char* out, int outSize);
 }

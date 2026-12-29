@@ -97,6 +97,29 @@ namespace
     Material g_material = { 0 };
     bool g_meshBuilt = false;
 
+    // Sun light used for the terrain colours. The values are kept so the
+    // colour buffer is only refreshed when the sun actually changed.
+    Vector3 g_sunDir = { 0.0f, 1.0f, 0.0f };
+    float g_sunStrength = -1.0f;
+    Color g_sunColor = { 0, 0, 0, 255 };
+    bool g_sunValid = false;
+
+    // Writes one vertex colour: ambient shade plus direct sun light on the
+    // faces that look at the sun, tinted by the sun colour.
+    void WriteTerrainColor(unsigned char* colors, int index, Vector3 n, float rock, Vector3 sunDir, float strength, Color sunlight)
+    {
+        float facing = std::clamp(Vector3DotProduct(n, sunDir), 0.0f, 1.0f);
+        float sun = facing * std::clamp(strength, 0.0f, 1.0f);
+        float light = 0.42f + 0.58f * sun;
+        float r = light * (float)sunlight.r;
+        float g = light * (float)sunlight.g * (1.0f - 22.0f * rock / 255.0f);
+        float b = light * (float)sunlight.b * (1.0f - 45.0f * rock / 255.0f);
+        colors[index * 4 + 0] = (unsigned char)std::clamp(r + 0.5f, 0.0f, 255.0f);
+        colors[index * 4 + 1] = (unsigned char)std::clamp(g + 0.5f, 0.0f, 255.0f);
+        colors[index * 4 + 2] = (unsigned char)std::clamp(b + 0.5f, 0.0f, 255.0f);
+        colors[index * 4 + 3] = 255;
+    }
+
     void BuildMesh()
     {
         const int N = Terrain::Resolution;
@@ -112,7 +135,10 @@ namespace
         unsigned char* colors = (unsigned char*)MemAlloc((size_t)vertexCount * 4);
         unsigned short* indices = (unsigned short*)MemAlloc((size_t)triangleCount * 3 * sizeof(unsigned short));
 
-        Vector3 sun = Vector3Normalize(Vector3{ 0.45f, 0.80f, 0.35f });
+        // Start with full daylight; UpdateSunLight replaces it every frame.
+        Vector3 sun = g_sunValid ? g_sunDir : Vector3Normalize(Vector3{ 0.0f, 0.95f, 0.3f });
+        float strength = g_sunValid ? g_sunStrength : 1.0f;
+        Color sunlight = g_sunValid ? g_sunColor : Color{ 255, 255, 255, 255 };
 
         for (int j = 0; j < N; j++)
         {
@@ -124,16 +150,11 @@ namespace
                 float h = g_heights[j][i];
 
                 Vector3 n = Terrain::Normal(x, z);
-                float sunlight = std::clamp(Vector3DotProduct(n, sun), 0.0f, 1.0f);
-                float light = 0.55f + 0.45f * sunlight;
 
                 // Steep faces get a slightly warm, rocky tint; flat grass keeps
                 // the full brightness of the texture.
                 float slope = 1.0f - n.y;
                 float rock = std::clamp((slope - 0.12f) / 0.25f, 0.0f, 1.0f);
-                unsigned char r = (unsigned char)(light * 255.0f);
-                unsigned char g = (unsigned char)(light * (255.0f - 22.0f * rock));
-                unsigned char b = (unsigned char)(light * (255.0f - 45.0f * rock));
 
                 vertices[index * 3 + 0] = x;
                 vertices[index * 3 + 1] = h;
@@ -146,10 +167,7 @@ namespace
                 uvs[index * 2 + 0] = x / TEXTURE_TILE;
                 uvs[index * 2 + 1] = z / TEXTURE_TILE;
 
-                colors[index * 4 + 0] = r;
-                colors[index * 4 + 1] = g;
-                colors[index * 4 + 2] = b;
-                colors[index * 4 + 3] = 255;
+                WriteTerrainColor(colors, index, n, rock, sun, strength, sunlight);
             }
         }
 
@@ -301,6 +319,27 @@ namespace Terrain
         return top + (bottom - top) * tz;
     }
 
+    float SurfaceHeight(float x, float z)
+    {
+        float fx = std::clamp((x + HalfSize) / Step, 0.0f, (float)(Resolution - 1));
+        float fz = std::clamp((z + HalfSize) / Step, 0.0f, (float)(Resolution - 1));
+
+        int i0 = std::min((int)fx, Resolution - 2);
+        int j0 = std::min((int)fz, Resolution - 2);
+        float tx = fx - (float)i0;
+        float tz = fz - (float)j0;
+
+        float h00 = g_heights[j0][i0];
+        float h10 = g_heights[j0][i0 + 1];
+        float h01 = g_heights[j0 + 1][i0];
+        float h11 = g_heights[j0 + 1][i0 + 1];
+
+        // The mesh splits each grid cell along the (i0,j0)-(i0+1,j0+1) diagonal.
+        if (tx >= tz)
+            return h00 + tx * (h10 - h00) + tz * (h11 - h10);
+        return h00 + tz * (h01 - h00) + tx * (h11 - h01);
+    }
+
     Vector3 Normal(float x, float z)
     {
         float dhx = (Height(x + Step, z) - Height(x - Step, z)) / (2.0f * Step);
@@ -316,6 +355,41 @@ namespace Terrain
     bool IsWater(float x, float z)
     {
         return Height(x, z) < WaterLevel;
+    }
+
+    void UpdateSunLight(Vector3 sunDir, float strength, Color sunlight)
+    {
+        if (!g_meshBuilt)
+            return; // Built on first draw with the current light.
+
+        // The sun moves slowly. Skip the work until the light really changes.
+        bool changed = !g_sunValid ||
+            Vector3DotProduct(sunDir, g_sunDir) < 0.9998f ||
+            std::fabs(g_sunStrength - strength) > 0.01f ||
+            g_sunColor.r != sunlight.r || g_sunColor.g != sunlight.g || g_sunColor.b != sunlight.b;
+        if (!changed)
+            return;
+
+        const int N = Resolution;
+        for (int j = 0; j < N; j++)
+        {
+            for (int i = 0; i < N; i++)
+            {
+                float x = -HalfSize + i * Step;
+                float z = -HalfSize + j * Step;
+                Vector3 n = Normal(x, z);
+                float slope = 1.0f - n.y;
+                float rock = std::clamp((slope - 0.12f) / 0.25f, 0.0f, 1.0f);
+                WriteTerrainColor(g_mesh.colors, j * N + i, n, rock, sunDir, strength, sunlight);
+            }
+        }
+        // Buffer 3 is the vertex colour buffer of the mesh.
+        UpdateMeshBuffer(g_mesh, 3, g_mesh.colors, N * N * 4, 0);
+
+        g_sunDir = sunDir;
+        g_sunStrength = strength;
+        g_sunColor = sunlight;
+        g_sunValid = true;
     }
 
     void Draw()

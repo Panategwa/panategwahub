@@ -29,6 +29,12 @@ namespace Terrain
     // Ground height at a world position (bilinear sample between grid points).
     float Height(float x, float z);
 
+    // Height of the drawn ground at a world position. This follows the mesh
+    // triangles exactly (Height() is a smooth bilinear sample that can differ
+    // by a few centimetres on slopes), so things drawn on the ground can sit
+    // just above it without sinking in.
+    float SurfaceHeight(float x, float z);
+
     // Surface normal at a world position (used for shading and map colors).
     Vector3 Normal(float x, float z);
 
@@ -38,6 +44,13 @@ namespace Terrain
 
     // True when the ground at this position is below the water level.
     bool IsWater(float x, float z);
+
+    // Lights the terrain from the sun. Faces turned to the sun get bright,
+    // faces turned away stay in shade. sunDir points to the sun, strength is
+    // 0 at night and 1 in full day, sunlight is the sun colour (warm at dawn
+    // and dusk). Call once per frame before Draw; the colour buffer is only
+    // rebuilt when the sun moved enough to change the light.
+    void UpdateSunLight(Vector3 sunDir, float strength, Color sunlight);
 
     // Draws the terrain mesh with the grass texture and the water plane.
     // Call inside BeginMode3D.

@@ -302,6 +302,24 @@ namespace Sky
         }
     }
 
+    Vector3 SunDirection(double worldTime)
+    {
+        return ComputeState(worldTime).sunDir;
+    }
+
+    float SunStrength(double worldTime)
+    {
+        return ComputeState(worldTime).daylight;
+    }
+
+    Color SunColor(double worldTime)
+    {
+        SkyState s = ComputeState(worldTime);
+        // Warm orange light near the horizon, white light high in the sky.
+        float warm = s.dusk * 0.9f;
+        return Color{ 255, MixByte(255, 196, warm), MixByte(255, 150, warm), 255 };
+    }
+
     void FormatClock(double worldTime, char* out, int outSize)
     {
         SkyState s = ComputeState(worldTime);

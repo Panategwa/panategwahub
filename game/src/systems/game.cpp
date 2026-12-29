@@ -31,6 +31,7 @@
 static const int MAX_SAVED_ITEMS = 20000;
 
 static const float PICKUP_RANGE = 3.0f;
+static const float PLACE_RANGE = 4.0f; // arm's-length reach for placing and dropping items
 static const float EXPLORE_RADIUS = 26.0f; // world units around the player shown on the map
 static const float GRID_SIZE = 100.0f;
 static const float ROCK_SIZE = 0.9f;
@@ -772,9 +773,17 @@ PlacementPreview ComputePlacement(const Game& game, ItemType type)
         return p;
     p.hasItem = true;
 
-    AimHit hit = RaycastAim(game, 12.0f);
+    AimHit hit = RaycastAim(game, PLACE_RANGE);
     Vector3 origin = PlayerEye(game);
     Vector3 dir = PlayerLookDir(game);
+
+    // The item must stay within arm's reach of the player.
+    auto InReach = [&](const Vector3& pos, float margin) -> bool {
+        float dx = pos.x - game.player.position.x;
+        float dz = pos.z - game.player.position.z;
+        float reach = PLACE_RANGE + margin;
+        return dx * dx + dz * dz <= reach * reach;
+    };
 
     if (type == ItemType::Campfire)
     {
@@ -797,6 +806,11 @@ PlacementPreview ComputePlacement(const Game& game, ItemType type)
         if (std::fabs(pos.x) > Terrain::Limit - 0.5f || std::fabs(pos.z) > Terrain::Limit - 0.5f)
         {
             p.reason = "Past the edge of the world";
+            return p;
+        }
+        if (!InReach(pos, 0.5f))
+        {
+            p.reason = "Too far. Move closer";
             return p;
         }
         if (Terrain::Height(pos.x, pos.z) < Terrain::WaterLevel)
@@ -864,6 +878,11 @@ PlacementPreview ComputePlacement(const Game& game, ItemType type)
             p.reason = "No room here";
             return p;
         }
+        if (!InReach(cell, 0.75f))
+        {
+            p.reason = "Too far. Move closer";
+            return p;
+        }
         p.position = cell;
         p.valid = true;
         return p;
@@ -908,6 +927,11 @@ PlacementPreview ComputePlacement(const Game& game, ItemType type)
             p.reason = "No room to drop here";
             return p;
         }
+    }
+    if (!InReach(spawn, 0.5f))
+    {
+        p.reason = "Too far. Move closer";
+        return p;
     }
     p.position = spawn;
     p.valid = true;
@@ -1644,6 +1668,190 @@ static void DrawTree(const BoxCollider& tree)
     }
 }
 
+// ---- Sun shadows ----------------------------------------------------------
+// Everything solid casts a dark shape on the ground away from the sun. A low
+// sun makes long shadows, a high sun makes short ones, and at night there are
+// none. Each corner follows the terrain height, so shadows lie on hills.
+
+struct ShadowSun
+{
+    float dirX;    // unit direction of the shadow on the ground
+    float dirZ;
+    float length;  // ground offset for each unit of caster height
+    Color color;
+};
+
+static bool SetupSunShadow(Vector3 sunDir, float strength, ShadowSun& out)
+{
+    if (strength < 0.03f || sunDir.y <= 0.02f)
+        return false;
+    float invY = 1.0f / std::max(sunDir.y, 0.25f);
+    float ox = -sunDir.x * invY;
+    float oz = -sunDir.z * invY;
+    float len = std::sqrt(ox * ox + oz * oz);
+    if (len > 2.4f)
+    {
+        float scale = 2.4f / len;
+        ox *= scale;
+        oz *= scale;
+        len = 2.4f;
+    }
+    if (len < 0.05f)
+    {
+        ox = 0.0f;
+        oz = 0.05f;
+        len = 0.05f;
+    }
+    out.dirX = ox / len;
+    out.dirZ = oz / len;
+    out.length = len;
+    int alpha = (int)(92.0f * std::clamp(strength, 0.0f, 1.0f));
+    if (alpha > 255) alpha = 255;
+    out.color = Color{ 10, 14, 30, (unsigned char)alpha };
+    return true;
+}
+
+static void ShadowVertex(float x, float z, Color color)
+{
+    float y = Terrain::SurfaceHeight(x, z);
+    if (y < Terrain::WaterLevel) y = Terrain::WaterLevel;
+    y += 0.04f; // sits just above the drawn ground, so it never sinks in
+    rlColor4ub(color.r, color.g, color.b, color.a);
+    rlVertex3f(x, y, z);
+}
+
+// Shadow of a box: starts at the ground footprint and stretches away from the
+// sun for "height" units. halfAlong is the footprint half size along the
+// shadow direction, halfPerp is the half size across it.
+static void DrawGroundShadowRect(float cx, float cz, float height, const ShadowSun& sun, float halfAlong, float halfPerp)
+{
+    float reach = height * sun.length;
+    float px = -sun.dirZ;
+    float pz = sun.dirX;
+    float along = halfAlong + reach * 0.5f;
+    float midX = cx + sun.dirX * reach * 0.5f;
+    float midZ = cz + sun.dirZ * reach * 0.5f;
+    float xs[4];
+    float zs[4];
+    for (int i = 0; i < 4; i++)
+    {
+        float sa = (i == 0 || i == 3) ? 1.0f : -1.0f;
+        float sp = (i < 2) ? 1.0f : -1.0f;
+        xs[i] = midX + sun.dirX * along * sa + px * halfPerp * sp;
+        zs[i] = midZ + sun.dirZ * along * sa + pz * halfPerp * sp;
+    }
+    // Wind the corners so the faces point up (back faces are culled).
+    rlBegin(RL_TRIANGLES);
+    ShadowVertex(xs[0], zs[0], sun.color); ShadowVertex(xs[2], zs[2], sun.color); ShadowVertex(xs[1], zs[1], sun.color);
+    ShadowVertex(xs[0], zs[0], sun.color); ShadowVertex(xs[3], zs[3], sun.color); ShadowVertex(xs[2], zs[2], sun.color);
+    rlEnd();
+}
+
+// Rounded shadow for the player, campfires and other round things.
+static void DrawGroundShadowEllipse(float cx, float cz, float radius, float height, const ShadowSun& sun)
+{
+    const int N = 10;
+    float reach = height * sun.length;
+    float midX = cx + sun.dirX * reach * 0.5f;
+    float midZ = cz + sun.dirZ * reach * 0.5f;
+    float along = radius + reach * 0.5f;
+    float px = -sun.dirZ;
+    float pz = sun.dirX;
+    float xs[N];
+    float zs[N];
+    for (int i = 0; i < N; i++)
+    {
+        float a = 2.0f * PI * (float)i / (float)N;
+        float ca = std::cos(a);
+        float sa = std::sin(a);
+        xs[i] = midX + sun.dirX * ca * along + px * sa * radius;
+        zs[i] = midZ + sun.dirZ * ca * along + pz * sa * radius;
+    }
+    // Wind the fan so the faces point up (back faces are culled).
+    rlBegin(RL_TRIANGLES);
+    for (int i = 0; i < N; i++)
+    {
+        int j = (i + 1) % N;
+        ShadowVertex(midX, midZ, sun.color);
+        ShadowVertex(xs[j], zs[j], sun.color);
+        ShadowVertex(xs[i], zs[i], sun.color);
+    }
+    rlEnd();
+}
+
+static void DrawWorldShadows(const Game& game, const Camera3D& camera, float aspect, Vector3 sunDir, float strength)
+{
+    ShadowSun sun;
+    if (!SetupSunShadow(sunDir, strength, sun))
+        return;
+
+    // The shadow triangles must start a fresh batch: raylib drops triangles
+    // that follow quads in the same batch.
+    rlDrawRenderBatchActive();
+
+    const Vector3 eye = game.player.position;
+    auto Near = [&](const Vector3& p, float range) -> bool {
+        float dx = p.x - eye.x;
+        float dz = p.z - eye.z;
+        return dx * dx + dz * dz <= range * range;
+    };
+
+    // Boulders, placed stone blocks and trees.
+    for (const auto& box : game.boulders)
+    {
+        float radius = box.tree ? 5.0f : Vector3Length(box.halfSize) + 0.5f;
+        if (!Near(box.center, 48.0f) || !InViewCone(camera, box.center, radius, aspect))
+            continue;
+        if (box.tree)
+        {
+            // Trees cast the shadow of their crown, high above the trunk.
+            float crown = 1.2f;
+            float both = (std::fabs(sun.dirX) + std::fabs(sun.dirZ)) * crown;
+            DrawGroundShadowRect(box.center.x, box.center.z, 4.0f, sun, both, both);
+        }
+        else
+        {
+            float along = std::fabs(sun.dirX) * box.halfSize.x + std::fabs(sun.dirZ) * box.halfSize.z;
+            float perp = std::fabs(sun.dirZ) * box.halfSize.x + std::fabs(sun.dirX) * box.halfSize.z;
+            DrawGroundShadowRect(box.center.x, box.center.z, box.halfSize.y * 2.0f, sun, along, perp);
+        }
+    }
+
+    // Loose items on the ground.
+    auto ItemShadows = [&](const std::vector<Item>& items) {
+        for (const auto& item : items)
+        {
+            Vector3 half = GetItemHalfExtents(item.type);
+            if (!Near(item.position, 48.0f) || !InViewCone(camera, item.position, Vector3Length(half) + 0.3f, aspect))
+                continue;
+            float along = std::fabs(sun.dirX) * half.x + std::fabs(sun.dirZ) * half.z;
+            float perp = std::fabs(sun.dirZ) * half.x + std::fabs(sun.dirX) * half.z;
+            DrawGroundShadowRect(item.position.x, item.position.z, half.y * 2.0f, sun, along, perp);
+        }
+    };
+    ItemShadows(game.rocks);
+    ItemShadows(game.sticks);
+    ItemShadows(game.plants);
+    ItemShadows(game.foods);
+
+    for (const auto& fire : game.campfires)
+    {
+        if (!Near(fire.position, 48.0f) || !InViewCone(camera, fire.position, 2.5f, aspect))
+            continue;
+        DrawGroundShadowEllipse(fire.position.x, fire.position.z, 0.45f, 0.7f, sun);
+    }
+
+    // The player (seen when looking down) and other players.
+    DrawGroundShadowEllipse(game.player.position.x, game.player.position.z, 0.34f, game.player.halfHeight * 2.0f, sun);
+    for (const auto& remote : game.remotePlayers)
+    {
+        if (!Near(remote.position, 48.0f) || !InViewCone(camera, remote.position, 1.8f, aspect))
+            continue;
+        DrawGroundShadowEllipse(remote.position.x, remote.position.z, 0.34f, 1.8f, sun);
+    }
+    rlDrawRenderBatchActive();
+}
+
 static void DrawWorld(const Game& game, const Camera3D& camera, float aspect)
 {
     // View culling: a thing behind the player or off screen is not drawn until
@@ -1724,9 +1932,16 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
     float aspect = (float)screenWidth / (float)screenHeight;
     BeginMode3D(camera);
 
+    // The sun lights the land and casts the shadows of everything on it.
+    Vector3 sunDir = Sky::SunDirection(game.worldTime);
+    float sunStrength = Sky::SunStrength(game.worldTime);
+    Terrain::UpdateSunLight(sunDir, sunStrength, Sky::SunColor(game.worldTime));
+
     DrawWorld(game, camera, aspect);
 
     DrawTerrainMesh();
+
+    DrawWorldShadows(game, camera, aspect, sunDir, sunStrength);
 
     if (game.inventory.showDropPreview)
     {

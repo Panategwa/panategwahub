@@ -13,7 +13,7 @@ namespace Styles
     inline const int ScreenHeight = 1080;
 
     // ---- Version ----
-    inline const char* GameVersion = "21";
+    inline const char* GameVersion = "22";
 
     // ---- Background ----
     inline const Color AppBg       = Color{ 245, 245, 250, 255 };
