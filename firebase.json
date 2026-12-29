@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "public": ".",
+    "public": "website",
     "ignore": [
       "firebase.json",
       "**/.*",
@@ -8,6 +8,6 @@
     ]
   },
   "firestore": {
-    "rules": "firestore.rules"
+    "rules": "auth/firestore.rules"
   }
 }

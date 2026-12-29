@@ -89,7 +89,7 @@ async function requireSocialUser(feature = "this feature", options = {}) {
   const cachedProfile = socialState.profile?.uid === user.uid ? socialState.profile : null;
   const profile = cachedProfile || await loadUser(user.uid) || await ensureUserProfile(user);
   if (needsVerified && !isVerifiedUser(user, profile)) {
-    throw new Error(`Verify your email or link a phone number before you use ${feature}.`);
+    throw new Error(`Log in before you use ${feature}.`);
   }
 
   return { user, profile };
@@ -445,7 +445,7 @@ export async function loadAccountProfile(uid) {
   const viewerUid = cleanUid(viewer?.uid);
   if (!id || !viewerUid) return null;
   if (id !== viewerUid && !isOnlineAccountVerified(viewer)) {
-    throw new Error("Verify your email or link a phone number before viewing other player profiles.");
+    throw new Error("Log in before viewing other player profiles.");
   }
   let data = await loadUser(id);
   if (!data) return null;
@@ -834,7 +834,7 @@ async function sendFriendRequestById(targetUid, note = "") {
       target = await loadUser(id);
     } catch (error) {
       if (error?.code === "permission-denied") {
-        throw new Error("That account cannot receive a friend request right now. The player may need to verify their email, or sign in once after the privacy update.");
+        throw new Error("That account cannot receive a friend request right now.");
       }
       throw error;
     }

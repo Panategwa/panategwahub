@@ -5,17 +5,10 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function contactIsVerified() {
-      return signedIn()
-        && (("email_verified" in request.auth.token
-            && request.auth.token.email_verified == true)
-          || ("phone_number" in request.auth.token
-            && request.auth.token.phone_number is string
-            && request.auth.token.phone_number.size() > 0));
-    }
-
+    // Every signed-in account can use social features. There is no email
+    // verification or phone requirement.
     function verified() {
-      return contactIsVerified();
+      return signedIn();
     }
 
     function isUser(uid) {
@@ -32,13 +25,6 @@ service cloud.firestore {
 
     function privateProfilePath(uid) {
       return /databases/$(database)/documents/privateUsers/$(uid);
-    }
-
-    function accountVerified(uid) {
-      let path = privateProfilePath(uid);
-      return exists(path)
-        && ("verified" in get(path).data)
-        && get(path).data.verified == true;
     }
 
     function messagePath(messageId) {
@@ -175,7 +161,7 @@ service cloud.firestore {
         && (!("xp" in d) || (d.xp is number && d.xp >= 0 && d.xp <= 1000000))
         && (!("siteTimeMs" in d) || (d.siteTimeMs is number && d.siteTimeMs >= 0))
         && (!("longestStreak" in d) || (d.longestStreak is number && d.longestStreak >= 0))
-        && (!("verified" in d) || d.verified == contactIsVerified())
+        && (!("verified" in d) || d.verified is bool)
         && (!("achievements" in d) || (d.achievements is list && d.achievements.size() <= 500))
         && (!("achievementRewardSnapshot" in d) || (d.achievementRewardSnapshot is map && d.achievementRewardSnapshot.size() <= 500))
         && (!("visitedPages" in d) || (d.visitedPages is list && d.visitedPages.size() <= 500))
@@ -197,23 +183,6 @@ service cloud.firestore {
         && (!("lastLoginAt" in d) || d.lastLoginAt is timestamp);
     }
 
-    function ownerAllowsShare(uid, setting) {
-      let privatePath = privateProfilePath(uid);
-      return exists(privatePath)
-        && ("privacySettings" in get(privatePath).data)
-        && get(privatePath).data.privacySettings is map
-        && setting in get(privatePath).data.privacySettings
-        && get(privatePath).data.privacySettings[setting] == true;
-    }
-
-    function profileVisibleToCommunity(uid) {
-      let privatePath = privateProfilePath(uid);
-      return exists(privatePath)
-        && ("privacySettings" in get(privatePath).data)
-        && get(privatePath).data.privacySettings is map
-        && get(privatePath).data.privacySettings.preset in ["public", "custom"];
-    }
-
     function profilePartiesNotBlocked(ownerUid, viewerUid) {
       let owner = get(privateProfilePath(ownerUid)).data;
       let viewer = get(privateProfilePath(viewerUid)).data;
@@ -221,36 +190,26 @@ service cloud.firestore {
         && (!("blocked" in viewer) || !(ownerUid in viewer.blocked));
     }
 
-    function friendProfileFieldsMatchPrivacy(d, uid) {
-      return exists(privateProfilePath(uid))
-        && d.keys().hasOnly([
+    function friendProfileFieldsValid(d, uid) {
+      return d.keys().hasOnly([
           "uid", "photoURL", "avatarType", "avatarPreset", "avatarLetter",
           "xp", "verified", "createdAt", "streakCurrent", "streakLongest", "siteTimeMs"
         ])
         && d.uid == uid
-        && (!("photoURL" in d) || (ownerAllowsShare(uid, "showAvatar")
-          && d.photoURL is string && d.photoURL.size() <= 300000))
-        && (!("avatarType" in d) || (ownerAllowsShare(uid, "showAvatar")
-          && d.avatarType is string && d.avatarType.size() <= 32))
-        && (!("avatarPreset" in d) || (ownerAllowsShare(uid, "showAvatar")
-          && d.avatarPreset is string && d.avatarPreset.size() <= 64))
-        && (!("avatarLetter" in d) || (ownerAllowsShare(uid, "showAvatar")
-          && d.avatarLetter is string && d.avatarLetter.size() <= 8))
-        && (!("xp" in d) || (ownerAllowsShare(uid, "showRank")
-          && d.xp is number && d.xp >= 0 && d.xp <= 1000000))
-        && (!("verified" in d) || (ownerAllowsShare(uid, "showVerified") && d.verified is bool))
-        && (!("createdAt" in d) || (ownerAllowsShare(uid, "showJoined") && d.createdAt is timestamp))
-        && (!("streakCurrent" in d) || (ownerAllowsShare(uid, "showStreaks")
-          && d.streakCurrent is number && d.streakCurrent >= 0))
-        && (!("streakLongest" in d) || (ownerAllowsShare(uid, "showStreaks")
-          && d.streakLongest is number && d.streakLongest >= 0))
-        && (!("siteTimeMs" in d) || (ownerAllowsShare(uid, "showSiteAge")
-          && d.siteTimeMs is number && d.siteTimeMs >= 0));
+        && (!("photoURL" in d) || (d.photoURL is string && d.photoURL.size() <= 300000))
+        && (!("avatarType" in d) || (d.avatarType is string && d.avatarType.size() <= 32))
+        && (!("avatarPreset" in d) || (d.avatarPreset is string && d.avatarPreset.size() <= 64))
+        && (!("avatarLetter" in d) || (d.avatarLetter is string && d.avatarLetter.size() <= 8))
+        && (!("xp" in d) || (d.xp is number && d.xp >= 0 && d.xp <= 1000000))
+        && (!("verified" in d) || d.verified is bool)
+        && (!("createdAt" in d) || d.createdAt is timestamp)
+        && (!("streakCurrent" in d) || (d.streakCurrent is number && d.streakCurrent >= 0))
+        && (!("streakLongest" in d) || (d.streakLongest is number && d.streakLongest >= 0))
+        && (!("siteTimeMs" in d) || (d.siteTimeMs is number && d.siteTimeMs >= 0));
     }
 
     function validFriendProfile(d, uid) {
-      return friendProfileFieldsMatchPrivacy(d, uid)
-        && (!("verified" in d) || d.verified == contactIsVerified());
+      return friendProfileFieldsValid(d, uid);
     }
 
     function messageRoutingUnchanged(d, old) {
@@ -289,8 +248,6 @@ service cloud.firestore {
       let senderDirectory = get(directoryPath(d.fromUid)).data;
       let targetDirectory = get(directoryPath(d.toUid)).data;
       return d.kind == "friend-request"
-        && accountVerified(d.fromUid)
-        && accountVerified(d.toUid)
         && d.status == "pending"
         && d.requestId == null
         && senderDirectory.socialSettings.systemEnabled == true
@@ -306,8 +263,6 @@ service cloud.firestore {
       let sender = privateProfile(d.fromUid);
       let recipient = privateProfile(d.toUid);
       return d.kind == "direct-message"
-        && accountVerified(d.fromUid)
-        && accountVerified(d.toUid)
         && d.get("status", "") == "sent"
         && d.get("requestId", null) == null
         && d.get("targetId", null) == null
@@ -429,8 +384,7 @@ service cloud.firestore {
       // A missing document is readable so the client can confirm that an
       // account was deleted and remove it from friend lists and requests.
       allow read: if isUser(userId)
-        || (verified() && (resource == null
-          || (accountVerified(userId) && validDirectory(resource.data, userId))));
+        || (signedIn() && (resource == null || validDirectory(resource.data, userId)));
       allow create, update: if isUser(userId) && validDirectory(request.resource.data, userId);
       allow delete: if isUser(userId);
     }
@@ -450,10 +404,9 @@ service cloud.firestore {
     }
 
     match /friendProfiles/{userId} {
-      allow read: if isUser(userId) || (verified() && accountVerified(userId)
-        && profileVisibleToCommunity(userId)
+      allow read: if isUser(userId) || (signedIn()
         && profilePartiesNotBlocked(userId, request.auth.uid)
-        && friendProfileFieldsMatchPrivacy(resource.data, userId));
+        && friendProfileFieldsValid(resource.data, userId));
       allow create, update: if isUser(userId)
         && validFriendProfile(request.resource.data, userId);
       allow delete: if isUser(userId);

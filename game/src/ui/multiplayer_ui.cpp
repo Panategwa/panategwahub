@@ -87,14 +87,11 @@ void DrawMultiplayerScreen(Game& game, int screenWidth, int screenHeight)
     static float lobbyTimer = 0.0f;
 
     AccountView view = AccountGetView(game.account);
-    bool canPlay = view.signedIn && view.verified;
+    bool canPlay = view.signedIn;
 
     if (!view.signedIn)
         DrawText("Sign in from the Account menu first. An account is required to play multiplayer.",
             screenWidth / 2 - MeasureText("Sign in from the Account menu first. An account is required to play multiplayer.", 22) / 2, 128, 22, Color{ 255, 205, 130, 255 });
-    else if (!view.verified)
-        DrawText("Verify your email on panategwahub to host or join worlds.",
-            screenWidth / 2 - MeasureText("Verify your email on panategwahub to host or join worlds.", 22) / 2, 128, 22, Color{ 255, 205, 130, 255 });
     else
     {
         std::string who = "Signed in as " + view.username + " (ready for multiplayer)";
@@ -148,7 +145,7 @@ void DrawMultiplayerScreen(Game& game, int screenWidth, int screenHeight)
     }
     else if (hostClicked)
     {
-        error = !canPlay ? "Sign in with a verified account first." : "Select a world.";
+        error = !canPlay ? "Sign in from the Account menu first." : "Select a world.";
     }
 
     std::string portNote = std::string("Port ") + std::to_string(MultiplayerPort()) + " (change it in Settings).";
@@ -197,7 +194,7 @@ void DrawMultiplayerScreen(Game& game, int screenWidth, int screenHeight)
                     error = err;
                 focus = 0;
             }
-            else error = "Sign in with a verified account first.";
+            else error = "Sign in from the Account menu first.";
         }
         shownLobbies++;
     }
@@ -215,7 +212,7 @@ void DrawMultiplayerScreen(Game& game, int screenWidth, int screenHeight)
     Rectangle directBtn = { (float)(rightX + 604), (float)(directY + 36), 128.0f, 44.0f };
     if (DrawUiButton(directBtn, "Join", canPlay ? Color{ 110, 180, 245, 255 } : Color{ 110, 116, 130, 255 }))
     {
-        if (!canPlay) error = "Sign in with a verified account first.";
+        if (!canPlay) error = "Sign in from the Account menu first.";
         else
         {
             error.clear();
@@ -327,7 +324,7 @@ void DrawMpPanel(Game& game, int screenWidth, int screenHeight)
         DrawText(addr.c_str(), (int)(panel.x + panelW - 32 - MeasureText(addr.c_str(), 19)), (int)topY + 12, 19, Color{ 150, 225, 160, 255 });
     }
 
-    DrawText(game.mpWhitelistOnly ? "Only allowed players can join." : "Any verified account can join (unless banned).",
+    DrawText(game.mpWhitelistOnly ? "Only allowed players can join." : "Any signed-in account can join (unless banned).",
         (int)panel.x + 32, (int)panel.y + 128, 19, Color{ 175, 190, 220, 255 });
     DrawText(game.mpKeepOpen ? "If you leave, another player becomes host and everyone stays connected." : "If you leave, the world closes for everyone.",
         (int)panel.x + 32, (int)panel.y + 152, 19, Color{ 175, 190, 220, 255 });

@@ -1,25 +1,12 @@
 import {
-  resendVerificationEmail,
-  refreshCurrentUserSession,
   getDefaultAvatarDataUrl,
   formatSiteTimeDuration,
   getResolvedProfileSiteTime,
-  normalizePrivacySettings,
-  createAccount,
-  login,
-  loginWithGoogle,
-  getAccountSlots,
-  getActiveAccountSlotId,
-  activateAccountSlot,
-  activateFirstEmptyAccountSlot,
-  removeAccountSlot,
-  subscribeAccountSlots,
   watchAuth,
   getProfile,
   isOnlineAccountVerified
 } from "./auth.js";
 import { initializeLoginUI } from "./login.js";
-import { bindPhoneSignInPanel } from "./phone-auth.js";
 import { auth, authReady } from "./firebase-config.js";
 
 import {
@@ -65,7 +52,7 @@ const baseOpenAccountArea = typeof window.openAccountArea === "function"
   ? window.openAccountArea.bind(window)
   : null;
 const FRIENDS_SUBSECTIONS = new Set(["friends", "requests", "blocked"]);
-const SETTINGS_SUBSECTIONS = new Set(["account", "privacy"]);
+const SETTINGS_SUBSECTIONS = new Set(["account"]);
 let copiedUserIdValue = null;
 let copiedUserIdUntil = 0;
 let accountUnsubs = [];
@@ -556,90 +543,35 @@ function isAuthRestoring() {
   return !authHydrated && !resolvedUser(currentState);
 }
 
-function updateLockedPanel(prefix, loggedIn, verified, restoring = false) {
+function updateLockedPanel(prefix, loggedIn, restoring = false) {
   const title = $(`${prefix}-locked-title`);
   const copy = $(`${prefix}-locked-copy`);
-  const refreshBtn = $(`${prefix}-locked-refresh-btn`);
-  const resendBtn = $(`${prefix}-locked-resend-btn`);
 
   if (restoring) {
     if (title) {
       title.textContent = prefix === "messages"
-        ? "Loading your messages and activity"
+        ? "Loading your messages"
         : prefix === "friends"
           ? "Loading your friends"
           : "Loading your account";
     }
-
-    if (copy) {
-      copy.textContent = prefix === "messages"
-        ? "Your conversations, friend activity, achievements, and streak updates are syncing now."
-        : prefix === "friends"
-          ? "Your friend list, requests, and blocks are syncing now."
-          : "Your profile, settings, and account tools are syncing now.";
-    }
-
-    setVisible(`${prefix}-locked-refresh-btn`, false);
-    setVisible(`${prefix}-locked-resend-btn`, false);
+    if (copy) copy.textContent = "Just a moment...";
     return;
   }
 
   if (title) {
-    title.textContent = !loggedIn
-      ? (prefix === "messages"
-        ? "Log in to use messages and activity"
-        : prefix === "friends"
-          ? "Log in to use the friends system"
-          : "Log in to edit your settings")
-      : (prefix === "messages"
-        ? "Verify your account to unlock messaging"
-        : prefix === "friends"
-          ? "Verify your account to unlock friends"
-          : "Log in to edit your settings");
+    title.textContent = prefix === "messages"
+      ? "Log in to use messages"
+      : prefix === "friends"
+        ? "Log in to use friends"
+        : "Log in to edit settings";
   }
-
   if (copy) {
-    copy.textContent = !loggedIn
-      ? (prefix === "messages"
-        ? "Your chats and activity only load after you sign in."
-        : prefix === "friends"
-          ? "Your friends, requests, and saved profiles only load after you sign in."
-        : "Your profile, password, avatar, and account actions are available after you sign in.")
-      : (prefix === "messages"
-        ? "Direct messages, friend activity, achievements, and streak updates unlock after your email is verified or a phone number is linked."
-        : prefix === "friends"
-          ? "Friend requests, blocked users, and your friends list unlock after your email is verified or a phone number is linked."
-        : "Sign in to manage your email, privacy, and account settings.");
-  }
-
-  setVisible(`${prefix}-locked-refresh-btn`, loggedIn && !verified);
-  setVisible(`${prefix}-locked-resend-btn`, loggedIn && !verified && !!resolvedUser()?.email);
-}
-
-async function handleVerificationRefresh() {
-  try {
-    setStatus("Checking verification...", "info");
-    const refreshed = await refreshCurrentUserSession();
-    currentState.user = refreshed.user;
-    currentState.profile = refreshed.profile || currentState.profile;
-    refreshLocalNotifications(refreshed.user?.uid || "");
-    renderAll(currentState);
-    setStatus(isVerifiedState(refreshed.user, refreshed.profile)
-      ? (refreshed.user.emailVerified ? "Email verified. Friends, messages, and player profiles are available." : "Your phone is verified. Friends, messages, and player profiles are available.")
-      : "Verify your email or link a phone number to unlock social features.", isVerifiedState(refreshed.user, refreshed.profile) ? "success" : "info");
-  } catch (error) {
-    console.error(error);
-    setStatus(error?.message || "Could not refresh verification.", "error");
-  }
-}
-
-async function handleVerificationResend() {
-  try {
-    const sent = await resendVerificationEmail();
-    setStatus(sent === false ? "Your email is already verified." : "Verification email sent.", sent === false ? "info" : "success");
-  } catch (error) {
-    console.error(error);
-    setStatus(error?.message || "Could not resend verification email.", "error");
+    copy.textContent = prefix === "messages"
+      ? "Your chats and notifications load after you log in."
+      : prefix === "friends"
+        ? "Your friends, requests, and blocked list load after you log in."
+        : "Your profile, password and avatar are available after you log in.";
   }
 }
 
@@ -677,31 +609,26 @@ function showSettingsSubsection(name = "account") {
 
 function applyAuthGuards() {
   const user = resolvedUser(currentState);
-  const profile = resolvedProfile(currentState);
   const restoring = isAuthRestoring();
   const loggedIn = !!user;
-  const verified = isVerifiedState(user, profile);
-  const socialUnlocked = loggedIn && verified;
 
   setVisible("settings-locked", restoring || !loggedIn);
   setVisible("settings-content", !restoring && loggedIn);
-  setVisible("friends-locked", restoring || !socialUnlocked);
-  setVisible("friends-content", !restoring && socialUnlocked);
-  setVisible("messages-locked", restoring || !socialUnlocked);
-  setVisible("messages-content", !restoring && socialUnlocked);
-  updateLockedPanel("settings", loggedIn, verified, restoring);
-  updateLockedPanel("friends", loggedIn, verified, restoring);
-  updateLockedPanel("messages", loggedIn, verified, restoring);
+  setVisible("friends-locked", restoring || !loggedIn);
+  setVisible("friends-content", !restoring && loggedIn);
+  setVisible("messages-locked", restoring || !loggedIn);
+  setVisible("messages-content", !restoring && loggedIn);
+  updateLockedPanel("settings", loggedIn, restoring);
+  updateLockedPanel("friends", loggedIn, restoring);
+  updateLockedPanel("messages", loggedIn, restoring);
 
   const progressHint = $("progress-login-hint");
   if (progressHint) {
     progressHint.textContent = restoring
-      ? "Checking your account and synced progress..."
+      ? "Checking your account..."
       : !loggedIn
       ? "Log in to sync achievements and XP to your account."
-      : (verified
-        ? "Achievements and XP sync automatically while you explore the site."
-        : "Verify your email to unlock friends, messages, and other player profiles.");
+      : "Achievements and XP sync automatically while you explore the site.";
   }
 }
 
@@ -899,11 +826,9 @@ function renderAuth(state) {
 
   const username = ownProfile.username || user.displayName || "Player";
   const email = String(user.email || "");
-  const phone = String(user.phoneNumber || "");
   let showContact = false;
   try { showContact = sessionStorage.getItem(`ptg_contact_visible_${user.uid}`) === "1"; } catch {}
-  const contactDetails = [email && `Email: ${email}`, phone && `Phone: ${phone}`].filter(Boolean).join(" · ") || "No email or phone number is linked.";
-  const verified = isOnlineAccountVerified(user) ? "Yes" : "No";
+  const contactDetails = email ? `Email: ${email}` : "No email address is linked.";
   const xp = typeof ownProfile.xp === "number" ? ownProfile.xp : 0;
   const streak = ownProfile?.streak?.current || 0;
   const longestStreak = ownProfile?.longestStreak || ownProfile?.streak?.longest || streak || 0;
@@ -911,16 +836,6 @@ function renderAuth(state) {
   const avatarUrl = ownProfile.photoURL || getDefaultAvatarDataUrl();
   const avatar = avatarMarkup(avatarUrl, "Avatar", "account-avatar", isVerifiedState(user, ownProfile));
   const copied = isUserIdCopied(user.uid);
-  const verifyNotice = !isVerifiedState(user, ownProfile) ? `
-    <div class="verify-callout">
-      <strong>Verify your account to unlock social features</strong>
-      <p>Verify your email or link a phone number in Account settings to use friends, messages, and player profiles.</p>
-      <div class="button-row">
-        <button id="inline-refresh-verification-btn" type="button">I've verified my email</button>
-        <button id="inline-resend-verification-btn" type="button">Resend verification email</button>
-      </div>
-    </div>
-  ` : "";
 
   info.innerHTML = `
     <div class="account-header">
@@ -929,13 +844,12 @@ function renderAuth(state) {
         <p style="margin: 0;"><strong>${escapeHtml(username)}</strong></p>
         <div class="account-contact-private">
           <p id="own-contact-details" class="account-contact-value">${showContact ? escapeHtml(contactDetails) : "Contact details are hidden"}</p>
-          <button id="toggle-own-contact" type="button" class="button-ghost" aria-controls="own-contact-details" aria-expanded="${showContact ? "true" : "false"}">${showContact ? "Hide email and phone" : "Show email and phone"}</button>
+          <button id="toggle-own-contact" type="button" class="button-ghost" aria-controls="own-contact-details" aria-expanded="${showContact ? "true" : "false"}">${showContact ? "Hide email" : "Show email"}</button>
         </div>
       </div>
     </div>
 
     <div class="info-grid">
-      <div class="info-row"><span>Verified</span><strong>${verified}</strong></div>
       <div class="info-row"><span>Username</span><strong>${escapeHtml(username)}</strong></div>
       <div class="info-row">
         <span>Account ID</span>
@@ -954,7 +868,6 @@ function renderAuth(state) {
       <div class="info-row"><span>Longest streak</span><strong>${longestStreak} day${longestStreak === 1 ? "" : "s"}</strong></div>
     </div>
 
-    ${verifyNotice}
   `;
 
   $("copy-user-id-btn")?.addEventListener("click", async () => {
@@ -972,8 +885,6 @@ function renderAuth(state) {
     renderAuth(currentState);
     window.dispatchEvent(new CustomEvent("panategwa:contact-visibility-change", { detail: { uid: user.uid } }));
   });
-  $("inline-refresh-verification-btn")?.addEventListener("click", handleVerificationRefresh);
-  $("inline-resend-verification-btn")?.addEventListener("click", handleVerificationResend);
 
   updateSidebarAvatar(ownProfile, user);
 }
@@ -1120,93 +1031,6 @@ function renderAchievements(state) {
   // on it. Re-apply, otherwise a progress update arriving mid-spotlight would
   // silently cancel the effect the user is meant to be looking at.
   if (achievementSpotlightId) applyAchievementSpotlightClasses();
-}
-
-function renderPrivacyProfilePreview(state) {
-  const container = $("privacy-profile-preview");
-  if (!container) return;
-
-  const user = resolvedUser(state);
-  if (!user) {
-    container.innerHTML = `
-      <div class="friend-profile-card">
-        <div class="subsection-head"><h3>Player view preview</h3></div>
-        <div class="msg-empty">Log in to preview what friends can see.</div>
-      </div>
-    `;
-    return;
-  }
-
-  const profile = resolvedProfile(state) || {};
-  const username = profile.username || "Player";
-  const privacy = normalizePrivacySettings(profile?.privacySettings);
-  const showAvatar = privacy.showAvatar;
-  const showVerified = privacy.showVerified;
-  const showRank = privacy.showRank;
-  const showJoined = privacy.showJoined;
-  const showStreaks = privacy.showStreaks;
-  const showSiteAge = privacy.showSiteAge;
-  const rank = showRank ? getRank(profile.xp || 0) : null;
-  const streakCurrent = showStreaks ? (profile?.streak?.current || 0) : null;
-  const streakLongest = showStreaks ? (profile?.longestStreak || profile?.streak?.longest || streakCurrent || 0) : null;
-  const siteAge = showSiteAge ? formatSiteTimeDuration(resolvedOwnSiteTimeMs(profile, user), { includeSeconds: true }) : null;
-  const privacyCard = (label, value, visible, key, note = "") => `
-    <div class="privacy-preview-card ${visible ? "" : "is-hidden"}">
-      <div class="privacy-preview-card-top">
-        <span>${escapeHtml(label)}</span>
-        <button
-          type="button"
-          class="privacy-inline-toggle"
-          data-privacy-toggle-key="${escapeHtml(key)}"
-          data-privacy-toggle-value="${visible ? "false" : "true"}"
-        >${visible ? "Hide" : "Show"}</button>
-      </div>
-      <strong>${escapeHtml(value)}</strong>
-      ${note ? `<small>${escapeHtml(note)}</small>` : ""}
-    </div>
-  `;
-  const avatar = showAvatar
-    ? avatarMarkup(
-      profile.photoURL || getDefaultAvatarDataUrl(),
-      `${username} avatar`,
-      "profile-avatar-large",
-      showVerified && isVerifiedState(user, profile)
-    )
-    : `<div class="profile-avatar-large privacy-avatar-hidden" aria-label="Profile picture hidden">?</div>`;
-
-  container.innerHTML = `
-    <div class="friend-profile-card">
-      <div class="subsection-head">
-        <h3>Player view preview</h3>
-        <span class="profile-badge">${privacy.preset === "private" ? "Username only" : "Visible to players"}</span>
-      </div>
-
-      <div class="profile-hero">
-        ${avatar}
-        <div>
-          <div class="profile-name">${escapeHtml(username)}</div>
-          <div class="friend-entry-meta">${privacy.preset === "private" ? "Only your username is visible" : "Your selected profile details are visible"}</div>
-        </div>
-      </div>
-
-      <div class="profile-meta">
-        <div><span>Username</span><strong>${escapeHtml(username)}</strong></div>
-        <div><span>Visibility</span><strong>${escapeHtml(privacy.preset[0].toUpperCase() + privacy.preset.slice(1))}</strong></div>
-      </div>
-
-      <div class="privacy-preview-grid">
-        ${privacyCard("Profile picture", showAvatar ? "Visible" : "Hidden", showAvatar, "showAvatar", "Players can see your avatar.")}
-        ${privacyCard("Verified badge", showVerified ? (isVerifiedState(user, profile) ? "Verified" : "Not verified") : "Hidden", showVerified, "showVerified", "Players can see your verification status.")}
-        ${privacyCard("Rank and XP", rank || "Hidden", showRank, "showRank", "Players can see your rank and XP progress.")}
-        ${privacyCard("Joined", showJoined && profile.createdAt ? formatDateOnly(profile.createdAt) : "Hidden", showJoined, "showJoined", "Players can see when your account was created.")}
-        ${privacyCard("Current streak", streakCurrent == null ? "Hidden" : `${streakCurrent} day${streakCurrent === 1 ? "" : "s"}`, showStreaks, "showStreaks", "This also controls your longest streak.")}
-        ${privacyCard("Longest streak", streakLongest == null ? "Hidden" : `${streakLongest} day${streakLongest === 1 ? "" : "s"}`, showStreaks, "showStreaks", "This uses the same streak setting.")}
-        ${privacyCard("Time on site", siteAge || "Hidden", showSiteAge, "showSiteAge", "Players can see your total time spent on the site.")}
-      </div>
-
-      <div class="profile-body-note">Your email, password, friend list, and account controls are never shown. Use Hide and Show to change your custom profile.</div>
-    </div>
-  `;
 }
 
 function profileAvatarMarkup(profile) {
@@ -1462,7 +1286,7 @@ function renderDirectMessages(state) {
   if (!list || !chatView || !empty || !messages) return;
 
   if (!uid) {
-    if (status) status.textContent = "Sign in, then verify your email or link a phone number to chat with friends.";
+    if (status) status.textContent = "Sign in to chat with friends.";
     list.innerHTML = `<div class="msg-empty">Sign in to see your chats.</div>`;
     count && (count.textContent = "0");
     empty.hidden = false;
@@ -1759,7 +1583,6 @@ function renderAll(state) {
     targetId: currentInfoTargetId(),
     username: profile?.username || "",
     email: user?.email || "",
-    phone: user?.phoneNumber || "",
     verified: isVerifiedState(user, profile),
     photoURL: profile?.photoURL || "",
     xp: profile?.xp || 0,
@@ -1811,7 +1634,6 @@ function renderAll(state) {
     friends: [...new Set(profile?.friends || [])].sort()
   });
   if (renderAll.lastSettingsSignature !== settingsSignature) {
-    renderPrivacyProfilePreview(state);
     renderAll.lastSettingsSignature = settingsSignature;
   }
 
@@ -2214,302 +2036,6 @@ function bindNotifications() {
   accountUnsubs.push(() => document.body.removeEventListener("click", onNotificationActionClick));
 }
 
-function accountAddPrivacySettings() {
-  const preset = document.querySelector('input[name="account-add-privacy"]:checked')?.value;
-  if (!preset) return null;
-  const settings = { preset };
-  for (const input of document.querySelectorAll("[data-account-add-privacy-field]")) {
-    settings[input.dataset.accountAddPrivacyField] = input.checked === true;
-  }
-  return normalizePrivacySettings(settings);
-}
-
-function setAccountAddStatus(message = "", kind = "info") {
-  const status = $("account-add-status");
-  if (!status) return;
-  status.textContent = message;
-  status.dataset.kind = kind;
-}
-
-function setAccountAddMode(mode = "login") {
-  const next = mode === "signup" ? "signup" : "login";
-  document.querySelectorAll("[data-account-add-mode]").forEach((button) => {
-    const selected = button.dataset.accountAddMode === next;
-    button.classList.toggle("active", selected);
-    button.setAttribute("aria-selected", String(selected));
-  });
-  document.querySelectorAll("[data-account-add-panel]").forEach((panel) => {
-    panel.hidden = panel.dataset.accountAddPanel !== next;
-  });
-}
-
-function bindAccountSwitcher() {
-  const list = $("account-switcher-list");
-  const addButton = $("account-add-btn");
-  const dialog = $("account-add-dialog");
-  if (!list || !addButton || !dialog) return () => {};
-
-  let live = true;
-  let originalSlotId = "";
-  let busy = false;
-  let latestSlots = [];
-  const removers = [];
-  const bind = (element, eventName, handler) => {
-    if (!element) return;
-    element.addEventListener(eventName, handler);
-    removers.push(() => element.removeEventListener(eventName, handler));
-  };
-
-  const setBusy = (value) => {
-    busy = value;
-    dialog.querySelectorAll("button").forEach((button) => { button.disabled = value; });
-  };
-
-  let phoneTargetSlotId = "";
-  const phoneSignInCleanup = bindPhoneSignInPanel({
-    phoneInputId: "account-add-phone-number",
-    codeInputId: "account-add-phone-code",
-    codeGroupId: "account-add-phone-code-group",
-    sendButtonId: "account-add-phone-send",
-    confirmButtonId: "account-add-phone-confirm",
-    recaptchaContainerId: "account-add-phone-recaptcha",
-    consentCheckboxId: "account-add-phone-consent",
-    statusId: "account-add-phone-status",
-    onBusyChange: setBusy,
-    beforeSend: async () => {
-      const slots = await getAccountSlots();
-      if (!phoneTargetSlotId) {
-        if (slots.filter((slot) => slot.signedIn).length >= 3) {
-          throw new Error("Remove one saved account before adding another.");
-        }
-        if (!originalSlotId) originalSlotId = getActiveAccountSlotId();
-        phoneTargetSlotId = await activateFirstEmptyAccountSlot();
-      }
-    },
-    onSuccess: async (user) => {
-      const duplicate = (await getAccountSlots()).find((slot) => slot.signedIn && !slot.active && slot.uid === user.uid);
-      if (duplicate && phoneTargetSlotId) {
-        await removeAccountSlot(phoneTargetSlotId);
-        await activateAccountSlot(duplicate.id);
-        setStatus("That account is already saved on this device. Switched to it.", "info");
-      } else {
-        setAccountAddStatus("Account added. You can switch to it any time.", "success");
-      }
-      phoneTargetSlotId = "";
-      originalSlotId = "";
-      dialog.close();
-    }
-  });
-  removers.push(phoneSignInCleanup);
-
-  const render = (slots = []) => {
-    if (!live) return;
-    latestSlots = slots;
-    const signedIn = slots.filter((slot) => slot.signedIn);
-    const count = $("account-switcher-count");
-    if (count) count.textContent = `${signedIn.length} of 3`;
-    addButton.disabled = signedIn.length >= 3;
-    addButton.setAttribute("aria-disabled", String(signedIn.length >= 3));
-
-    if (!signedIn.length) {
-      list.innerHTML = '<div class="account-switcher-empty"><span class="account-switcher-empty-icon" aria-hidden="true">＋</span><div><strong>No saved accounts yet</strong><span>Sign in or create an account to keep it ready on this device.</span></div></div>';
-    } else {
-      list.innerHTML = signedIn.map((slot) => {
-        const name = escapeHtml(slot.displayName || "Player");
-        const contacts = [slot.email, slot.phoneNumber].filter(Boolean);
-        let showContact = false;
-        try { showContact = sessionStorage.getItem(`ptg_contact_visible_${slot.uid}`) === "1"; } catch {}
-        const contactLabel = showContact
-          ? escapeHtml(contacts.join(" · ") || "No contact method linked")
-          : "Contact details hidden";
-        const photo = String(slot.photoURL || "");
-        const safePhoto = /^https:\/\//i.test(photo) || /^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(photo);
-        const avatar = safePhoto
-          ? `<img class="account-slot-avatar" src="${escapeHtml(photo)}" alt="" />`
-          : `<span class="account-slot-avatar account-slot-avatar-fallback" aria-hidden="true">${escapeHtml((slot.displayName || "P").trim().slice(0, 1).toUpperCase() || "P")}</span>`;
-        const current = slot.active;
-        return `<article class="account-slot${current ? " is-active" : ""}">
-          ${avatar}
-          <div class="account-slot-identity"><strong>${name}</strong><span>${contactLabel}</span></div>
-          <span class="account-slot-state${current ? " is-current" : ""}">${current ? "Current" : "Ready"}</span>
-          <div class="account-slot-actions">
-            <button type="button" class="account-slot-switch" data-account-switch="${escapeHtml(slot.id)}" ${current ? "disabled aria-current=\"true\"" : ""}>${current ? "Selected" : "Switch"}</button>
-            <button type="button" class="account-slot-remove" data-account-remove="${escapeHtml(slot.id)}" aria-label="Remove ${name} from this device">Remove</button>
-          </div>
-        </article>`;
-      }).join("");
-    }
-
-    const status = $("account-switcher-status");
-    if (status) {
-      status.textContent = signedIn.length >= 3
-        ? "All three account spaces are in use. Remove one from this device to add another."
-        : "Each account stays signed in separately on this device.";
-      status.dataset.kind = signedIn.length >= 3 ? "info" : "";
-    }
-  };
-
-  const unsubscribe = subscribeAccountSlots(render);
-  const onContactVisibilityChange = () => render(latestSlots);
-  window.addEventListener("panategwa:contact-visibility-change", onContactVisibilityChange);
-  removers.push(() => window.removeEventListener("panategwa:contact-visibility-change", onContactVisibilityChange));
-  bind(list, "click", async (event) => {
-    const switchButton = event.target.closest("[data-account-switch]");
-    const removeButton = event.target.closest("[data-account-remove]");
-    try {
-      if (switchButton) {
-        switchButton.disabled = true;
-        await activateAccountSlot(switchButton.dataset.accountSwitch);
-        setStatus("Switched account.", "success");
-      } else if (removeButton) {
-        const slots = await getAccountSlots();
-        const slot = slots.find((entry) => entry.id === removeButton.dataset.accountRemove);
-        if (!slot?.signedIn) return;
-        const label = slot.displayName || slot.email || "this account";
-        if (!window.confirm(`Remove ${label} from this device? This signs it out here but does not delete the account.`)) return;
-        removeButton.disabled = true;
-        await removeAccountSlot(slot.id);
-        setStatus(`${label} was signed out on this device.`, "info");
-      }
-    } catch (error) {
-      setStatus(error?.message || "That account action could not be completed.", "error");
-    }
-  });
-
-  bind(addButton, "click", async () => {
-    const slots = await getAccountSlots();
-    if (slots.filter((slot) => slot.signedIn).length >= 3) {
-      const status = $("account-switcher-status");
-      if (status) status.textContent = "Remove one saved account before adding another.";
-      return;
-    }
-    originalSlotId = getActiveAccountSlotId();
-    setAccountAddMode("login");
-    setAccountAddStatus("Your other signed-in accounts will stay ready to switch back to.");
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
-    $("account-add-login-email")?.focus();
-  });
-
-  bind($("account-add-close"), "click", () => dialog.close());
-  bind(dialog, "cancel", (event) => { if (busy) event.preventDefault(); });
-  bind(dialog, "click", (event) => {
-    if (event.target === dialog && !busy) dialog.close();
-  });
-  bind(dialog, "close", async () => {
-    dialog.querySelectorAll('input[type="password"]').forEach((input) => { input.value = ""; });
-    if ($("account-add-phone-code")) $("account-add-phone-code").value = "";
-    phoneSignInCleanup.reset?.();
-    phoneTargetSlotId = "";
-    if (busy || !originalSlotId) return;
-    try {
-      const slots = await getAccountSlots();
-      const original = slots.find((slot) => slot.id === originalSlotId);
-      const active = slots.find((slot) => slot.active);
-      if (original?.signedIn && active && !active.signedIn) await activateAccountSlot(originalSlotId);
-    } catch (error) {
-      console.warn("Could not restore the previous account after closing the add-account dialog:", error);
-    }
-  });
-
-  for (const tab of dialog.querySelectorAll("[data-account-add-mode]")) {
-    bind(tab, "click", () => setAccountAddMode(tab.dataset.accountAddMode));
-  }
-  for (const radio of dialog.querySelectorAll('input[name="account-add-privacy"]')) {
-    bind(radio, "change", () => {
-      const custom = $("account-add-custom-privacy");
-      if (custom) custom.hidden = radio.value !== "custom" || !radio.checked;
-    });
-  }
-
-  const runInEmptySlot = async (action) => {
-    if (busy) return;
-    const previousSlotId = getActiveAccountSlotId();
-    let targetSlotId = "";
-    setBusy(true);
-    try {
-      targetSlotId = await activateFirstEmptyAccountSlot();
-      const result = await action();
-      const addedUser = result?.user || result;
-      if (addedUser?.uid) {
-        const duplicate = (await getAccountSlots()).find((slot) => slot.signedIn && !slot.active && slot.uid === addedUser.uid);
-        if (duplicate) {
-          await removeAccountSlot(targetSlotId);
-          await activateAccountSlot(duplicate.id);
-          originalSlotId = "";
-          setStatus("That account is already saved on this device. Switched to it.", "info");
-          dialog.close();
-          return null;
-        }
-      }
-      setAccountAddStatus("Account added. You can switch to it any time.", "success");
-      originalSlotId = "";
-      dialog.close();
-      if (result?.needsPrivacySelection) {
-        setStatus("Your new Google profile starts private. Choose what to share in account settings.", "info");
-        window.openAccountArea?.("settings", "privacy");
-      }
-      return result;
-    } catch (error) {
-      try {
-        const slots = await getAccountSlots();
-        if (targetSlotId && slots.some((slot) => slot.id === targetSlotId && slot.signedIn)) {
-          await removeAccountSlot(targetSlotId);
-        }
-        const refreshedSlots = await getAccountSlots();
-        if (refreshedSlots.some((slot) => slot.id === previousSlotId && slot.signedIn)) await activateAccountSlot(previousSlotId);
-      } catch (restoreError) {
-        console.warn("Could not restore the previous active account:", restoreError);
-      }
-      setAccountAddStatus(error?.message || "We couldn't add that account. Check your details and try again.", "error");
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  bind($("account-add-login-form"), "submit", async (event) => {
-    event.preventDefault();
-    await runInEmptySlot(() => login($("account-add-login-email")?.value || "", $("account-add-login-password")?.value || ""));
-  });
-  bind($("account-add-signup-form"), "submit", async (event) => {
-    event.preventDefault();
-    const privacy = accountAddPrivacySettings();
-    const password = $("account-add-signup-password")?.value || "";
-    const confirmation = $("account-add-signup-confirm")?.value || "";
-    if (!privacy) {
-      setAccountAddStatus("Choose a privacy preset before creating your account.", "error");
-      return;
-    }
-    if (password !== confirmation) {
-      setAccountAddStatus("Those passwords don't match yet.", "error");
-      $("account-add-signup-confirm")?.focus();
-      return;
-    }
-    await runInEmptySlot(() => createAccount(
-      $("account-add-signup-email")?.value || "",
-      password,
-      $("account-add-username")?.value || "",
-      privacy
-    ));
-  });
-
-  const signInWithGoogle = (includePrivacy) => runInEmptySlot(async () => {
-    const privacy = includePrivacy ? accountAddPrivacySettings() : null;
-    if (includePrivacy && !privacy) throw new Error("Choose a privacy preset before continuing with Google.");
-    return loginWithGoogle(privacy);
-  });
-  bind($("account-add-google-login"), "click", () => signInWithGoogle(false));
-  bind($("account-add-google-signup"), "click", () => signInWithGoogle(true));
-
-  return () => {
-    live = false;
-    unsubscribe();
-    removers.forEach((remove) => remove());
-    if (dialog.open) dialog.close();
-  };
-}
-
 function disposeAccountModule() {
   stopAchievementSpotlight();
   window.PanategwaAccountPageActive = false;
@@ -2540,7 +2066,6 @@ function start() {
 
   bindNavigation();
   accountUnsubs.push(initializeLoginUI());
-  accountUnsubs.push(bindAccountSwitcher());
   bindFriends();
   bindDirectMessages();
   bindNotifications();
@@ -2607,9 +2132,7 @@ function start() {
       return;
     }
 
-    setStatus(isVerifiedState(user, currentState.profile)
-      ? "Logged in and verified."
-      : "Logged in. Verify your email or link a phone number to unlock friends, messages, and player profiles.", "success");
+    setStatus("Logged in.", "success");
   });
   if (typeof __watchAuthUnsub === "function") accountUnsubs.push(__watchAuthUnsub);
 

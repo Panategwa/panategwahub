@@ -83,7 +83,7 @@ static bool DrawTab(Rectangle rect, const char* label, bool active)
     Color bg = active ? Color{ 74, 118, 196, 255 } : Color{ 36, 45, 72, 255 };
     DrawRectangleRounded(rect, 0.3f, 8, bg);
     DrawRectangleRoundedLinesEx(rect, 0.3f, 8, active ? 2.0f : 1.0f, active ? Color{ 150, 190, 255, 255 } : Color{ 64, 78, 116, 255 });
-    int fs = 22;
+    int fs = 24;
     while (fs > 14 && MeasureText(label, fs) > (int)rect.width - 12) fs -= 1;
     DrawText(label, (int)(rect.x + rect.width / 2 - MeasureText(label, fs) / 2), (int)(rect.y + rect.height / 2 - fs / 2 - 1), fs, RAYWHITE);
     return CheckCollisionPointRec(GetMousePosition(), rect) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
@@ -93,8 +93,8 @@ void DrawAccountPanel(Game& game, int screenWidth, int screenHeight)
 {
     AccountView view = AccountGetView(game.account);
 
-    const int panelW = 1360;
-    const int panelH = 880;
+    const int panelW = 1400;
+    const int panelH = 900;
     Rectangle panel = {
         (float)((screenWidth - panelW) / 2),
         (float)((screenHeight - panelH) / 2),
@@ -102,30 +102,30 @@ void DrawAccountPanel(Game& game, int screenWidth, int screenHeight)
         (float)panelH
     };
 
-    DrawRectangle(0, 0, screenWidth, screenHeight, Color{ 6, 10, 22, 225 });
-    DrawPanelBox(panel, Color{ 20, 26, 46, 252 }, Color{ 110, 136, 194, 255 }, 0.045f, 3.0f);
+    DrawRectangle(0, 0, screenWidth, screenHeight, Color{ 5, 9, 20, 232 });
+    DrawPanelBox(panel, Color{ 21, 28, 48, 252 }, Color{ 104, 132, 190, 255 }, 0.045f, 3.0f);
 
-    DrawText("Panategwa Hub Account", (int)panel.x + 32, (int)panel.y + 22, 36, RAYWHITE);
-    const char* hint = "Press Esc to close";
-    DrawText(hint, (int)(panel.x + panelW - 32 - MeasureText(hint, 20)), (int)panel.y + 30, 20, Color{ 170, 185, 215, 255 });
+    DrawText("Panategwa Account", (int)panel.x + 40, (int)panel.y + 26, 40, RAYWHITE);
+    const char* hint = "Esc to close";
+    DrawText(hint, (int)(panel.x + panelW - 40 - MeasureText(hint, 20)), (int)panel.y + 40, 20, Color{ 165, 180, 212, 255 });
 
     if (!view.signedIn)
     {
-        DrawText("Sign in with the same email and password you use on panategwahub.",
-            (int)panel.x + 32, (int)panel.y + 86, 22, Color{ 190, 200, 220, 255 });
-        DrawText("This syncs your friends, friend requests and messages into the game.",
-            (int)panel.x + 32, (int)panel.y + 116, 22, Color{ 190, 200, 220, 255 });
+        DrawText("Use the same email and password as on the Panategwa Hub website.",
+            (int)panel.x + 40, (int)panel.y + 104, 24, Color{ 195, 206, 228, 255 });
+        DrawText("Your friends, requests and messages sync into the game.",
+            (int)panel.x + 40, (int)panel.y + 140, 22, Color{ 152, 168, 198, 255 });
 
-        int x = (int)panel.x + 220;
-        int w = 560;
+        int w = 620;
+        int x = (int)panel.x + (panelW - w) / 2;
 
-        DrawText("Email", x, (int)panel.y + 190, 22, RAYWHITE);
-        Rectangle emailBox = { (float)x, (float)(panel.y + 220), (float)w, 54 };
+        DrawText("Email", x, (int)panel.y + 236, 24, RAYWHITE);
+        Rectangle emailBox = { (float)x, (float)(panel.y + 270), (float)w, 58 };
         if (DrawInputField(emailBox, emailInput, focusField == 0, false))
             focusField = 0;
 
-        DrawText("Password", x, (int)panel.y + 300, 22, RAYWHITE);
-        Rectangle passwordBox = { (float)x, (float)(panel.y + 330), (float)w, 54 };
+        DrawText("Password", x, (int)panel.y + 364, 24, RAYWHITE);
+        Rectangle passwordBox = { (float)x, (float)(panel.y + 398), (float)w, 58 };
         if (DrawInputField(passwordBox, passwordInput, focusField == 1, true))
             focusField = 1;
 
@@ -134,8 +134,9 @@ void DrawAccountPanel(Game& game, int screenWidth, int screenHeight)
         TypeInto(focusField == 0 ? emailInput : passwordInput,
             focusField == 0 ? (int)sizeof(emailInput) : (int)sizeof(passwordInput));
 
-        Rectangle signInBtn = { (float)x, (float)(panel.y + 418), 240, 56 };
-        bool submit = DrawUiButton(signInBtn, "Sign In", view.busy ? Color{ 120, 124, 136, 255 } : Color{ 96, 200, 140, 255 });
+        Rectangle signInBtn = { (float)x, (float)(panel.y + 494), (float)w, 58 };
+        bool submit = DrawUiButton(signInBtn, view.busy ? "Signing in..." : "Sign In",
+            view.busy ? Color{ 120, 124, 136, 255 } : Color{ 96, 200, 140, 255 });
         if (IsKeyPressed(KEY_ENTER))
         {
             if (focusField == 0 && passwordInput[0] == '\0')
@@ -158,29 +159,25 @@ void DrawAccountPanel(Game& game, int screenWidth, int screenHeight)
         }
 
         if (view.busy)
-            DrawText("Talking to Panategwa Hub...", x, (int)panel.y + 504, 24, Color{ 170, 185, 215, 255 });
+            DrawText("Signing in...", x, (int)panel.y + 580, 24, Color{ 170, 185, 215, 255 });
         else if (!view.status.empty())
-            DrawText(FitText(view.status, 24, panelW - 64).c_str(), x, (int)panel.y + 504, 24, Color{ 255, 160, 140, 255 });
+            DrawText(FitText(view.status, 24, panelW - 80).c_str(), x, (int)panel.y + 580, 24, Color{ 255, 160, 140, 255 });
 
-        DrawText("No account yet, or forgot the password? Use the account page on the panategwahub website.",
-            (int)panel.x + 32, (int)(panel.y + panelH - 50), 20, Color{ 150, 165, 195, 255 });
+        DrawText("No account yet, or forgot your password? Use the account page on the panategwahub website.",
+            (int)panel.x + 40, (int)(panel.y + panelH - 54), 20, Color{ 150, 165, 195, 255 });
         textFocus = 0;
         return;
     }
 
     // ---- Signed in header ----
     std::string name = view.username.empty() ? std::string("Player") : view.username;
-    DrawText(FitText("Signed in as " + name, 28, 700).c_str(), (int)panel.x + 32, (int)panel.y + 76, 28, RAYWHITE);
-    DrawText(FitText(view.email, 18, 700).c_str(), (int)panel.x + 32, (int)panel.y + 112, 18, Color{ 170, 185, 215, 255 });
-    if (view.verified)
-        DrawText("Verified", (int)panel.x + 760, (int)panel.y + 82, 22, Color{ 140, 225, 140, 255 });
-    else
-        DrawText("Email not verified - verify it on panategwahub to use friends and messages.", (int)panel.x + 32, (int)panel.y + 140, 20, Color{ 255, 200, 120, 255 });
+    DrawText(FitText("Signed in as " + name, 32, 760).c_str(), (int)panel.x + 40, (int)panel.y + 90, 32, RAYWHITE);
+    DrawText(FitText(view.email, 20, 760).c_str(), (int)panel.x + 40, (int)panel.y + 134, 20, Color{ 165, 180, 212, 255 });
 
-    Rectangle refreshBtn = { panel.x + panelW - 390, panel.y + 68, 150, 44 };
-    Rectangle signOutBtn = { panel.x + panelW - 222, panel.y + 68, 190, 44 };
+    Rectangle refreshBtn = { panel.x + panelW - 420, panel.y + 88, 170, 48 };
+    Rectangle signOutBtn = { panel.x + panelW - 234, panel.y + 88, 194, 48 };
     if (view.busy)
-        DrawText("Syncing...", (int)(refreshBtn.x - 112), (int)(refreshBtn.y + 10), 20, Color{ 170, 185, 215, 255 });
+        DrawText("Syncing...", (int)(refreshBtn.x - 116), (int)(refreshBtn.y + 12), 20, Color{ 170, 185, 215, 255 });
     if (DrawUiButton(refreshBtn, "Refresh", Color{ 170, 200, 240, 255 }) && !view.busy)
         AccountSync(game.account);
     if (DrawUiButton(signOutBtn, "Sign Out", Color{ 238, 168, 168, 255 }))
@@ -190,7 +187,7 @@ void DrawAccountPanel(Game& game, int screenWidth, int screenHeight)
     }
 
     if (!view.status.empty())
-        DrawText(FitText(view.status, 21, panelW - 64).c_str(), (int)panel.x + 32, (int)panel.y + 166, 21, Color{ 255, 205, 140, 255 });
+        DrawText(FitText(view.status, 21, panelW - 80).c_str(), (int)panel.x + 40, (int)panel.y + 166, 21, Color{ 255, 205, 140, 255 });
 
     int incomingCount = 0;
     for (const auto& m : view.messages)
@@ -200,36 +197,29 @@ void DrawAccountPanel(Game& game, int screenWidth, int screenHeight)
         if (m.unread) unreadCount++;
 
     // ---- Tabs ----
-    int tabX = (int)panel.x + 32;
-    int tabY = (int)panel.y + 200;
-    int tabW = 250;
-    int tabH = 46;
+    int tabX = (int)panel.x + 40;
+    int tabY = (int)panel.y + 206;
+    int tabW = 300;
+    int tabH = 52;
     {
         char label[64];
         std::snprintf(label, sizeof(label), "Friends (%d)", (int)view.friends.size());
         if (DrawTab({ (float)tabX, (float)tabY, (float)tabW, (float)tabH }, label, accountTab == 0)) { accountTab = 0; textFocus = 0; }
-        tabX += tabW + 12;
+        tabX += tabW + 14;
         std::snprintf(label, sizeof(label), "Requests (%d)", incomingCount);
         if (DrawTab({ (float)tabX, (float)tabY, (float)tabW, (float)tabH }, label, accountTab == 1)) { accountTab = 1; textFocus = 0; }
-        tabX += tabW + 12;
+        tabX += tabW + 14;
         std::snprintf(label, sizeof(label), "Messages (%d)", unreadCount > 0 ? unreadCount : (int)view.messages.size());
         if (DrawTab({ (float)tabX, (float)tabY, (float)tabW, (float)tabH }, label, accountTab == 2)) { accountTab = 2; textFocus = 0; }
-        tabX += tabW + 12;
+        tabX += tabW + 14;
         std::snprintf(label, sizeof(label), "Blocked (%d)", (int)view.blocked.size());
         if (DrawTab({ (float)tabX, (float)tabY, (float)tabW, (float)tabH }, label, accountTab == 3)) { accountTab = 3; textFocus = 0; }
     }
 
-    const int contentX = (int)panel.x + 32;
-    const int contentY = (int)panel.y + 268;
-    const int contentW = panelW - 64;
-    const int contentH = (int)(panel.y + panelH - 28) - contentY;
-
-    if (!view.verified)
-    {
-        DrawText("Verify your email on panategwahub to load your friends and messages.",
-            contentX + 10, contentY + 20, 24, Color{ 190, 200, 220, 255 });
-        return;
-    }
+    const int contentX = (int)panel.x + 40;
+    const int contentY = (int)panel.y + 280;
+    const int contentW = panelW - 80;
+    const int contentH = (int)(panel.y + panelH - 32) - contentY;
 
     auto runOp = [&](AccountOp op, const std::string& arg1 = "", const std::string& arg2 = "") {
         if (!view.busy)

@@ -17,7 +17,7 @@
 #include <set>
 
 // Public Firebase Web API key of the Panategwa Hub project (the same key the
-// website ships in website/auth/firebase-config.js). It is not a secret.
+// website ships in auth/firebase-config.js). It is not a secret.
 static const wchar_t* FIREBASE_API_KEY = L"AIzaSyCatgiEb0Z-y34QjFi6O2xMJhFnIdfA34E";
 static const wchar_t* IDENTITY_HOST = L"identitytoolkit.googleapis.com";
 static const wchar_t* TOKEN_HOST = L"securetoken.googleapis.com";
@@ -360,7 +360,7 @@ static bool LookupUser(Account& account, std::string& error)
     std::string mail = user.GetString("email");
     std::string display = user.GetString("displayName");
     std::string localId = user.GetString("localId");
-    bool verified = user.GetBool("emailVerified", false);
+    bool verified = true; // plain email accounts: no verification gate
 
     std::lock_guard<std::mutex> lock(account.mutex);
     if (!mail.empty()) account.email = mail;
@@ -548,7 +548,7 @@ static bool SyncData(Account& account, std::string& error)
         if (answer.status != 200)
         {
             if (answer.status == 403 || answer.status == 401)
-                messageError = "Messages are blocked by the server. Publish website/firestore.rules in Firebase.";
+                messageError = "Messages are blocked by the server. Publish auth/firestore.rules in Firebase.";
             else
                 messageError = "Could not load messages (code " + std::to_string(answer.status) + ").";
         }
@@ -867,8 +867,7 @@ bool AccountVerifyToken(const std::string& idToken, std::string& uid, std::strin
     const JsonValue& user = users->items[0];
     uid = user.GetString("localId");
     name = user.GetString("displayName");
-    std::string phone = user.GetString("phoneNumber");
-    verified = user.GetBool("emailVerified", false) || !phone.empty();
+    verified = true;
     return !uid.empty();
 }
 
@@ -976,7 +975,7 @@ static std::string OpErrorText(int status, const std::string& text)
 {
     if (status == 0) return "Could not reach Panategwa Hub. Check your internet connection.";
     if (status == 403 || status == 401)
-        return text.empty() ? "Panategwa Hub blocked this action. Check that your email is verified." : text;
+        return text.empty() ? "Panategwa Hub blocked this action." : text;
     if (status == 404) return "That player or message was not found.";
     return "Action failed (code " + std::to_string(status) + ").";
 }
@@ -1027,17 +1026,10 @@ static void DoOp(Account& account, AccountOp op, std::string arg1, std::string a
 
     std::string token = account.idToken;
     std::string uid, myName;
-    bool verified = false;
     {
         std::lock_guard<std::mutex> lock(account.mutex);
         uid = account.uid;
         myName = account.username;
-        verified = account.verified;
-    }
-    if (!verified)
-    {
-        SetStatus(account, "Verify your email on panategwahub to use friends and messages.");
-        return;
     }
 
     std::string resultText;
@@ -1068,8 +1060,8 @@ static void DoOp(Account& account, AccountOp op, std::string arg1, std::string a
             std::string fields = FsBuildMessageFields(uid, target, ownName, targetName,
                 "direct-message", "Message", text, uid, "\"status\":" + FsStrField("sent"));
             if (FsCreateMessage(token, fields, status)) resultText = "Message sent.";
-            else errorText = status == 403 ? "You can message friends only, and both accounts must be verified."
-                : OpErrorText(status, "The message was blocked. Publish website/firestore.rules in Firebase.");
+            else errorText = status == 403 ? "You can message friends only."
+                : OpErrorText(status, "The message was blocked. Publish auth/firestore.rules in Firebase.");
         }
     }
     else if (op == AccountOp::SendFriendRequest)
@@ -1078,7 +1070,7 @@ static void DoOp(Account& account, AccountOp op, std::string arg1, std::string a
         std::string targetName;
         JsonValue targetFields;
         if (target.empty() || target == uid) errorText = "Enter a valid player ID.";
-        else if (!FsReadUser(token, target, targetName, &targetFields)) errorText = "That player was not found or is not verified.";
+        else if (!FsReadUser(token, target, targetName, &targetFields)) errorText = "That player was not found.";
         else
         {
             std::string ownName = myName; std::string dirName;
@@ -1089,7 +1081,7 @@ static void DoOp(Account& account, AccountOp op, std::string arg1, std::string a
                 ",\"targetSubSection\":" + FsStrField("requests"));
             if (FsCreateMessage(token, fields, status)) resultText = "Friend request sent.";
             else errorText = status == 403 ? "That player is not accepting friend requests right now."
-                : OpErrorText(status, "Friend requests are blocked. Publish website/firestore.rules in Firebase.");
+                : OpErrorText(status, "Friend requests are blocked. Publish auth/firestore.rules in Firebase.");
         }
     }
     else if (op == AccountOp::AcceptRequest || op == AccountOp::DeclineRequest)
@@ -1120,7 +1112,7 @@ static void DoOp(Account& account, AccountOp op, std::string arg1, std::string a
             if (!FsPatchFields(token, "messages/" + requestId,
                 "updateMask.fieldPaths=status&updateMask.fieldPaths=readBy&updateMask.fieldPaths=updatedAt", patch, status))
             {
-                errorText = OpErrorText(status, "Could not answer the request. Publish website/firestore.rules in Firebase.");
+                errorText = OpErrorText(status, "Could not answer the request. Publish auth/firestore.rules in Firebase.");
             }
             else
             {
@@ -1256,7 +1248,7 @@ static void DoRefreshLobbies(Account& account)
         if (!answer.ok)
             account.lobbyStatus = answer.error;
         else if (answer.status == 403 || answer.status == 401)
-            account.lobbyStatus = "Open worlds are blocked. Publish website/firestore.rules in Firebase.";
+            account.lobbyStatus = "Open worlds are blocked. Publish auth/firestore.rules in Firebase.";
         else
             account.lobbyStatus = "Could not load open worlds (code " + std::to_string(answer.status) + ").";
         account.lobbies.clear();
@@ -1368,7 +1360,7 @@ static void DoPublishLobby(Account& account, AccountLobby lobby, bool removeOnly
     {
         std::lock_guard<std::mutex> lock(account.mutex);
         account.lobbyStatus = (status == 403 || status == 401)
-            ? "Publishing open worlds is blocked. Publish website/firestore.rules in Firebase."
+            ? "Publishing open worlds is blocked. Publish auth/firestore.rules in Firebase."
             : "Could not publish the open world (code " + std::to_string(status) + ").";
     }
     else

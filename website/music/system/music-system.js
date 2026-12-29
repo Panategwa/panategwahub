@@ -2,7 +2,7 @@ import {
   getToastAudioSettings,
   setToastAudioChannelVolume,
   toggleToastAudioChannelMute
-} from "../../auth/toast.js";
+} from "../../../auth/toast.js";
 import { findMusicTrack, getMusicTracks } from "../library/music-library.js";
 
 const MUSIC_STATE_KEY = "ptg_music_state_v1";

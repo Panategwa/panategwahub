@@ -358,6 +358,7 @@ int main(int argc, char** argv)
             game.cursorHidden = true;
         }
 
+        BeginTextureMode(game.target);
         if (game.state == GameState::Playing || game.state == GameState::Paused)
         {
             ClearBackground(Sky::BackgroundColor(game.worldTime));

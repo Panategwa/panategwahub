@@ -4,7 +4,7 @@ import {
   getToastAudioSettings,
   setToastAudioChannelVolume,
   toggleToastAudioChannelMute
-} from "../auth/toast.js";
+} from "../../auth/toast.js";
 
 const $ = (id) => document.getElementById(id);
 

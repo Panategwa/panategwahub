@@ -26,8 +26,8 @@
 //                   which happen after everything above has finished booting.
 import "./menu.js";
 import "./site.js";
-import "../auth/achievements.js";
-import "../auth/social.js";
+import "../../auth/achievements.js";
+import "../../auth/social.js";
 import "../music/system/music-system.js";
 import "../settings/settings.js";
 import "./router.js";
@@ -52,9 +52,9 @@ import "./router.js";
 // To add a module to a page, add a line here. To give a brand new page a
 // module of its own, add a new key.
 var PAGE_MODULES = {
-  "account-page.html": ["../auth/account.js", "../auth/settings.js"],
+  "account-page.html": ["../../auth/account.js", "../../auth/settings.js"],
   "settings-page.html": ["../settings/audio-settings.js", "../settings/settings-page.js"],
-  "streak-page.html": ["../auth/streak.js"],
+  "streak-page.html": ["../../auth/streak.js"],
   // The ?v= tag is a version for the script address. Change it whenever the
   // file changes, so a browser or server cache does not keep an old copy.
   "panategwa-d-map-page.html": ["../main-pages/panategwa-d/panategwa-d-map/panategwa-d-map-3d.js?v=2"]
