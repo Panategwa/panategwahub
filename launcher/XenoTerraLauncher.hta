@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>XenoTerra Launcher 10.5</title>
+    <title>XenoTerra Launcher 10.6</title>
     <hta:application
         id="xenoTerraLauncher"
         applicationname="XenoTerra Launcher"
@@ -1863,6 +1863,62 @@
             .hero-ship-parallax { width:54% !important; min-width:310px !important; }
             .loading-ship-parallax { width:61% !important; min-width:320px !important; }
         }
+        /* Account view (friends, messages, settings) */
+        .account-view { display: none; -ms-flex: 1; flex: 1; min-height: 0; }
+        .app.view-account .account-view { display: -ms-flexbox; display: flex; }
+        .app.view-account .hero, .app.view-account .panel-row { display: none; }
+        .account-grid { display: -ms-flexbox; display: flex; -ms-flex: 1; flex: 1; min-height: 0; width: 100%; }
+        .account-side { -ms-flex: 0 0 32%; flex: 0 0 32%; width: 32%; max-width: 400px; min-width: 290px; overflow-y: auto; }
+        .account-main { -ms-flex: 1; flex: 1; min-width: 0; margin-left: 14px; overflow: hidden; }
+        .acc-label { display: block; margin-top: 11px; color: #7f9bb8; font-size: 8px; font-weight: 800; letter-spacing: 1.3px; }
+        .acc-input { width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid #2b4968; border-radius: 5px; background: #0a1524; color: #e3f1ff; font-family: inherit; font-size: 11px; outline: none; }
+        .acc-input:focus { border-color: #57c9f2; }
+        .acc-hint { margin-top: 10px; color: #7e97b0; font-size: 9px; line-height: 1.5; }
+        .acc-profile { display: -ms-flexbox; display: flex; -ms-flex-align: center; align-items: center; margin-top: 12px; }
+        .acc-avatar { width: 54px; height: 54px; border-radius: 50%; border: 1px solid #2d4d6c; background: #0d1c2f; margin-right: 12px; -ms-flex: 0 0 54px; flex: 0 0 54px; }
+        .acc-profile-name { color: #f1f7ff; font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .acc-profile-sub { color: #8fa9c2; font-size: 9px; margin-top: 3px; word-break: break-all; }
+        .acc-status { margin-top: 10px; min-height: 16px; font-size: 10px; line-height: 1.45; color: #9fb8cf; word-break: break-word; }
+        .acc-status.ok { color: #8cf3d9; }
+        .acc-status.err { color: #ffb0b8; }
+        .acc-tabs { display: -ms-flexbox; display: flex; -ms-flex-wrap: wrap; flex-wrap: wrap; border-bottom: 1px solid #20354b; margin-bottom: 10px; }
+        .acc-tab { padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #8198b3; font-family: inherit; font-size: 9px; font-weight: 800; letter-spacing: 1.1px; cursor: pointer; }
+        .acc-tab:hover { color: #e5f5ff; }
+        .acc-tab.active { color: #c5f7ff; border-bottom-color: #4fd6e8; }
+        .acc-content { -ms-flex: 1; flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
+        .acc-empty { padding: 18px 6px; color: #7e97b0; font-size: 10px; line-height: 1.5; }
+        .acc-section-title { margin-top: 14px; color: #7f9bb8; font-size: 8px; font-weight: 800; letter-spacing: 1.5px; }
+        .acc-add-row { display: -ms-flexbox; display: flex; margin-top: 8px; }
+        .acc-add-row .acc-input { margin-top: 0; -ms-flex: 1; flex: 1; }
+        .acc-add-row .btn { -ms-flex: 0 0 auto; flex: 0 0 auto; min-width: 110px; margin-left: 7px; }
+        .acc-list { margin-top: 8px; }
+        .acc-row { display: -ms-flexbox; display: flex; -ms-flex-align: center; align-items: center; -ms-flex-pack: justify; justify-content: space-between; padding: 8px 10px; margin-top: 7px; border: 1px solid #1e3349; border-radius: 6px; background: rgba(10,21,36,.7); }
+        .acc-row-main { min-width: 0; -ms-flex: 1; flex: 1; }
+        .acc-row-title { color: #dcecff; font-size: 11px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .acc-row-sub { color: #7e97b0; font-size: 8px; margin-top: 2px; word-break: break-all; }
+        .acc-row-actions { margin-left: 10px; display: -ms-flexbox; display: flex; -ms-flex: 0 0 auto; flex: 0 0 auto; }
+        .acc-row-actions .btn { min-width: 66px; margin-left: 6px; font-size: 8px; -ms-flex: 0 0 auto; flex: 0 0 auto; }
+        .acc-bubble { max-width: 78%; padding: 8px 10px; margin-top: 7px; border-radius: 8px; border: 1px solid #23405c; background: #10233a; color: #dcecff; font-size: 10px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+        .acc-bubble.mine { margin-left: auto; border-color: #2a6c72; background: #103338; }
+        .acc-bubble-meta { display: block; margin-bottom: 3px; color: #7e97b0; font-size: 8px; }
+        .acc-chat-head { display: -ms-flexbox; display: flex; -ms-flex-align: center; align-items: center; -ms-flex-pack: justify; justify-content: space-between; margin-bottom: 6px; }
+        .acc-chat-head .btn { -ms-flex: 0 0 auto; flex: 0 0 auto; min-width: 70px; }
+        .acc-chat-title { color: #e4f2ff; font-size: 12px; font-weight: 700; }
+        .acc-chat-input { display: -ms-flexbox; display: flex; margin-top: 10px; }
+        .acc-chat-input .acc-input { margin-top: 0; -ms-flex: 1; flex: 1; }
+        .acc-chat-input .btn { -ms-flex: 0 0 auto; flex: 0 0 auto; min-width: 90px; margin-left: 7px; }
+        .acc-avatar-grid { display: -ms-flexbox; display: flex; -ms-flex-wrap: wrap; flex-wrap: wrap; margin: 6px -4px 0; }
+        .acc-avatar-item { -ms-flex: 0 0 18%; flex: 0 0 18%; width: 18%; margin: 4px 1%; padding: 7px 4px 6px; border: 1px solid #223d57; border-radius: 7px; background: #0b1829; color: #cfe1f3; font-family: inherit; cursor: pointer; text-align: center; outline: none; }
+        .acc-avatar-item:hover { border-color: #4f9bc5; background: #12263d; }
+        .acc-avatar-item.current { border-color: #57d6c9; background: #0f2f33; }
+        .acc-avatar-item:disabled { opacity: .42; cursor: default; border-color: #1b3145; background: #0a1522; }
+        .acc-avatar-item img { width: 38px; height: 38px; border-radius: 50%; display: block; margin: 0 auto 5px; }
+        .acc-avatar-name { display: block; font-size: 8px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .acc-avatar-req { display: block; margin-top: 3px; color: #7e97b0; font-size: 7px; line-height: 1.3; }
+        @media screen and (max-width: 1000px) {
+            .account-side { -ms-flex: 0 0 36%; flex: 0 0 36%; width: 36%; min-width: 240px; }
+            .acc-avatar-item { -ms-flex: 0 0 31%; flex: 0 0 31%; width: 31%; }
+        }
 
     </style>
     <script type="text/javascript">
@@ -1892,7 +1948,7 @@
         var REPO_URL = "https://github.com/Panategwa/PanategwaHub.git";
 
         /* Installed-client settings. The setup file installs Launcher\ and a Game\ folder next to it. */
-        var LAUNCHER_VERSION = "10.5";
+        var LAUNCHER_VERSION = "10.6";
         var SITE_BASE = "https://panategwa.github.io/panategwahub/website/";
         var GAME_MANIFEST_URL = SITE_BASE + "downloads/game-version.json";
         var gameDownloadRunning = false;
@@ -2110,14 +2166,1173 @@
             }
         }
 
+        /* ------------------------------------------------------------------
+           Panategwa account: sign in, settings, friends, requests, messages.
+           Uses the same Firebase account and Firestore data as the website
+           and the game. Runs in the HTA with MSXML XMLHTTP requests.
+           ------------------------------------------------------------------ */
+        var ACC_API_KEY = "AIzaSyCatgiEb0Z-y34QjFi6O2xMJhFnIdfA34E";
+        var ACC_PROJECT = "panategwa-hub";
+        var ACC_ACCOUNT_PAGE = "https://panategwa.github.io/panategwahub/website/main-pages/account/account-page.html";
+        var ACC_AUTH_URL = "https://identitytoolkit.googleapis.com/v1";
+        var ACC_TOKEN_URL = "https://securetoken.googleapis.com/v1";
+        var ACC_FS_URL = "https://firestore.googleapis.com/v1/projects/" + ACC_PROJECT + "/databases/(default)/documents";
+        var ACC_TABS = [
+            { id: "friends", label: "FRIENDS" },
+            { id: "requests", label: "REQUESTS" },
+            { id: "messages", label: "MESSAGES" },
+            { id: "blocked", label: "BLOCKED" },
+            { id: "settings", label: "SETTINGS" }
+        ];
+        var ACC_DEFAULT_AVATAR_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#38bdf8"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#g)"/><circle cx="64" cy="48" r="22" fill="rgba(255,255,255,0.92)"/><path d="M31 104c3-20 17-34 33-34s30 14 33 34" fill="rgba(255,255,255,0.92)"/></svg>';
+        var ACC_AVATARS = [
+            { id: "1", name: "Trail Spark", req: "Adventurer rank", svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#0ea5e9"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#g)"/><circle cx="64" cy="64" r="40" fill="rgba(255,255,255,0.12)"/><path d="M64 24 76 49l28 4-20 19 5 28-25-13-25 13 5-28-20-19 28-4z" fill="rgba(255,255,255,0.96)"/></svg>' },
+            { id: "2", name: "Ember Crest", req: "Adventurer rank", svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#f97316"/><stop offset="1" stop-color="#ef4444"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#g)"/><path d="M64 18 87 36l23 16-8 29-21 21H47L26 81l-8-29 23-16z" fill="rgba(255,255,255,0.94)"/><path d="M64 38 77 50l12 9-5 18-13 13H57L44 77l-5-18 12-9z" fill="rgba(249,115,22,0.42)"/></svg>' },
+            { id: "3", name: "Explorer Beacon", req: "Explorer rank", svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#0f766e"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#g)"/><circle cx="64" cy="64" r="44" fill="rgba(255,255,255,0.08)"/><path d="M64 22 75 50l30 2-23 18 8 28-26-16-26 16 8-28-23-18 30-2z" fill="rgba(255,255,255,0.96)"/><circle cx="64" cy="60" r="8" fill="rgba(15,118,110,0.4)"/></svg>' },
+            { id: "4", name: "Sky Marker", req: "Explorer rank", svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#2563eb"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#g)"/><path d="M64 20c18 10 30 26 30 43 0 21-15 34-30 46-15-12-30-25-30-46 0-17 12-33 30-43z" fill="rgba(255,255,255,0.96)"/><circle cx="64" cy="60" r="12" fill="rgba(37,99,235,0.45)"/></svg>' },
+            { id: "5", name: "Week Flame", req: "Explorer + Week Streak", svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#16a34a"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#g)"/><rect x="26" y="28" width="76" height="72" rx="18" fill="rgba(255,255,255,0.92)"/><path d="M43 20v20m42-20v20" stroke="rgba(255,255,255,0.92)" stroke-width="8" stroke-linecap="round"/><path d="M44 60h14m12 0h14m-26 18h26" stroke="rgba(22,163,74,0.65)" stroke-width="8" stroke-linecap="round"/></svg>' },
+            { id: "6", name: "Settled Signal", req: "Experienced + Settled In", svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#4338ca"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#g)"/><path d="M64 18 90 44v52l-26 14-26-14V44z" fill="rgba(255,255,255,0.94)"/><path d="M64 38v42" stroke="rgba(67,56,202,0.52)" stroke-width="8" stroke-linecap="round"/><path d="M50 54h28" stroke="rgba(67,56,202,0.52)" stroke-width="8" stroke-linecap="round"/></svg>' },
+            { id: "7", name: "Crew Link", req: "Experienced + Small Crew", svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#1d4ed8"/><stop offset="1" stop-color="#0ea5e9"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#g)"/><circle cx="40" cy="48" r="14" fill="rgba(255,255,255,0.94)"/><circle cx="88" cy="48" r="14" fill="rgba(255,255,255,0.94)"/><circle cx="64" cy="84" r="16" fill="rgba(255,255,255,0.94)"/><path d="M48 56 58 72M80 56 70 72M54 84h20" stroke="rgba(29,78,216,0.48)" stroke-width="8" stroke-linecap="round"/></svg>' },
+            { id: "8", name: "Veteran Crest", req: "Veteran + Achievement Collector", svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#7c2d12"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#g)"/><path d="M64 16 92 34l10 28-12 34-26 16-26-16-12-34 10-28z" fill="rgba(255,255,255,0.95)"/><path d="M64 34 74 56h24L79 71l7 23-22-12-22 12 7-23-19-15h24z" fill="rgba(124,45,18,0.5)"/></svg>' },
+            { id: "9", name: "Year Crown", req: "Veteran + Year Streak", svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#64748b"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#g)"/><path d="M38 86c8 0 14-7 14-15-8 0-14 7-14 15zm52-15c0 8 6 15 14 15 0-8-6-15-14-15z" fill="rgba(255,255,255,0.88)"/><path d="M34 58 48 72l16-30 16 30 14-14v18c0 14-12 28-30 28S34 90 34 76z" fill="rgba(255,255,255,0.95)"/><circle cx="64" cy="42" r="10" fill="rgba(100,116,139,0.45)"/></svg>' },
+            { id: "10", name: "Midnight Relic", req: "Veteran + secret achievement", svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#0f172a"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#g)"/><circle cx="64" cy="64" r="44" fill="rgba(255,255,255,0.06)"/><path d="M64 18 76 46l30 4-22 18 7 28-27-14-27 14 7-28-22-18 30-4z" fill="rgba(255,255,255,0.95)"/><circle cx="64" cy="62" r="9" fill="rgba(67,56,202,0.6)"/></svg>' }
+        ];
+
+        var accSession = { idToken: "", refreshToken: "", uid: "", email: "" };
+        var accState = {
+            signedIn: false, busy: false, loaded: false,
+            uid: "", email: "", username: "", dirName: "", photoURL: "", avatarType: "default", avatarPreset: "default", avatarLetter: "",
+            xp: 0, achievements: [], friends: [], blocked: [], names: {}, messages: [],
+            tab: "friends", chatWith: "", statusText: "", statusKind: "info"
+        };
+        var accSyncTimer = null;
+        var accSyncing = false;
+
+        function accEscape(value) {
+            return String(value === null || value === undefined ? "" : value)
+                .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+        }
+        function accAttr(value) { return accEscape(value); }
+        function accJs(value) { return String(value || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;"); }
+        function accContains(list, value) {
+            if (!list) return false;
+            for (var i = 0; i < list.length; i++) if (list[i] === value) return true;
+            return false;
+        }
+        function accUnique(list) {
+            var out = [];
+            for (var i = 0; i < (list || []).length; i++) {
+                var item = String(list[i] || "");
+                if (item && !accContains(out, item)) out.push(item);
+            }
+            return out;
+        }
+        function accWithAdded(list, value) {
+            var out = (list || []).slice();
+            if (value && !accContains(out, value)) out.push(value);
+            return out;
+        }
+        function accWithRemoved(list, value) {
+            var out = [];
+            for (var i = 0; i < (list || []).length; i++) if (list[i] !== value) out.push(list[i]);
+            return out;
+        }
+        function toStringArray(value) {
+            var out = [];
+            if (!value || !value.length) return out;
+            for (var i = 0; i < value.length; i++) {
+                var item = String(value[i] === null || value[i] === undefined ? "" : value[i]);
+                if (item) out.push(item);
+            }
+            return out;
+        }
+        function accNowIso() {
+            try { return new Date().toISOString().replace(/\.\d+Z$/, "Z"); }
+            catch (e) {
+                var d = new Date();
+                function p(n) { return n < 10 ? "0" + n : String(n); }
+                return d.getUTCFullYear() + "-" + p(d.getUTCMonth() + 1) + "-" + p(d.getUTCDate()) + "T" + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()) + ":" + p(d.getUTCSeconds()) + "Z";
+            }
+        }
+        function accNewId() {
+            var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+            var out = "";
+            for (var i = 0; i < 20; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
+            return out;
+        }
+        function accSvgUrl(svg) { return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(trimText(svg)); }
+        function accOwnName() { return accState.username || "Player"; }
+
+        /* ---- Firestore value helpers ---- */
+        function fsStr(value) { return { stringValue: String(value === null || value === undefined ? "" : value) }; }
+        function fsBool(value) { return { booleanValue: !!value }; }
+        function fsTime(iso) { return { timestampValue: iso }; }
+        function fsStrArr(values) {
+            var list = [];
+            for (var i = 0; i < (values || []).length; i++) list.push(fsStr(values[i]));
+            return { arrayValue: { values: list } };
+        }
+        function fsMap(fields) { return { mapValue: { fields: fields } }; }
+        function fsVal(v) {
+            if (!v) return null;
+            if (v.stringValue !== undefined) return v.stringValue;
+            if (v.integerValue !== undefined) return Number(v.integerValue);
+            if (v.doubleValue !== undefined) return Number(v.doubleValue);
+            if (v.booleanValue !== undefined) return !!v.booleanValue;
+            if (v.timestampValue !== undefined) return v.timestampValue;
+            if (v.nullValue !== undefined) return null;
+            if (v.arrayValue !== undefined) {
+                var out = [];
+                var vals = v.arrayValue.values || [];
+                for (var i = 0; i < vals.length; i++) out.push(fsVal(vals[i]));
+                return out;
+            }
+            if (v.mapValue !== undefined) {
+                var o = {};
+                var f = v.mapValue.fields || {};
+                for (var k in f) if (f.hasOwnProperty(k)) o[k] = fsVal(f[k]);
+                return o;
+            }
+            return null;
+        }
+        function fsFields(doc) {
+            var o = {};
+            if (doc && doc.fields) {
+                for (var k in doc.fields) if (doc.fields.hasOwnProperty(k)) o[k] = fsVal(doc.fields[k]);
+            }
+            return o;
+        }
+        function accDocName(path) { return "projects/" + ACC_PROJECT + "/databases/(default)/documents/" + path; }
+
+        /* ---- HTTP ---- */
+        function accRequest(method, url, body, token, contentType, callback) {
+            var xhr;
+            try { xhr = new ActiveXObject("MSXML2.XMLHTTP.6.0"); }
+            catch (e1) {
+                try { xhr = new ActiveXObject("MSXML2.XMLHTTP"); }
+                catch (e2) { callback(0, null, "XMLHTTP is not available."); return; }
+            }
+            var done = false;
+            xhr.onreadystatechange = function () {
+                if (xhr.readyState !== 4 || done) return;
+                done = true;
+                var status = 0, text = "";
+                try { status = xhr.status; } catch (e3) {}
+                try { text = xhr.responseText; } catch (e4) {}
+                var data = null;
+                if (text) { try { data = JSON.parse(text); } catch (e5) { data = null; } }
+                callback(status, data, text);
+            };
+            try {
+                xhr.open(method, url, true);
+                if (body) xhr.setRequestHeader("Content-Type", contentType || "application/json");
+                if (token) xhr.setRequestHeader("Authorization", "Bearer " + token);
+                xhr.send(body ? body : null);
+            } catch (e6) {
+                if (!done) { done = true; callback(0, null, String(e6.message || e6)); }
+            }
+        }
+        function accGetDoc(path, callback) {
+            accRequest("GET", ACC_FS_URL + "/" + path, null, accSession.idToken, "application/json", function (status, data) {
+                callback(status, status === 200 ? data : null);
+            });
+        }
+        function accCommit(writes, token, callback) {
+            accRequest("POST", ACC_FS_URL + ":commit", JSON.stringify({ writes: writes }), token, "application/json", function (status, data) {
+                callback(status, data);
+            });
+        }
+        function accWriteUpdate(path, fields, mask, callback) {
+            var write = {
+                update: { name: accDocName(path), fields: fields },
+                updateMask: { fieldPaths: mask }
+            };
+            accCommit([write], accSession.idToken, function (status) { callback(status); });
+        }
+        function accApiErrorCode(data) {
+            try { return String(data.error.message || "").split(/[ :]/)[0]; }
+            catch (e) { return ""; }
+        }
+        function accFriendlyAuthError(code, status) {
+            if (code === "INVALID_LOGIN_CREDENTIALS" || code === "EMAIL_NOT_FOUND" || code === "INVALID_PASSWORD" || code === "INVALID_CREDENTIAL" || code === "USER_NOT_FOUND") return "That email or password is incorrect.";
+            if (code === "INVALID_EMAIL" || code === "MISSING_EMAIL") return "That email address is not valid.";
+            if (code === "MISSING_PASSWORD") return "Type your password first.";
+            if (code === "TOO_MANY_ATTEMPTS_TRY_LATER") return "Too many attempts. Wait a moment and try again.";
+            if (code === "USER_DISABLED") return "That account is disabled.";
+            if (code === "OPERATION_NOT_ALLOWED" || code === "PASSWORD_LOGIN_DISABLED") return "Email and password sign-in is not enabled for Panategwa Hub.";
+            if (code === "API_KEY_INVALID" || code === "CONFIGURATION_NOT_FOUND") return "Panategwa Hub sign-in is not set up yet.";
+            if (status === 0) return "Could not reach Panategwa Hub. Check your internet connection.";
+            return "Action failed (" + (code || ("code " + status)) + ").";
+        }
+        function accOpError(status, text) {
+            if (status === 0) return "Could not reach Panategwa Hub. Check your internet connection.";
+            if (status === 403 || status === 401) return text || "Panategwa Hub blocked this action.";
+            if (status === 404) return "That player or message was not found.";
+            return "Action failed (code " + status + ").";
+        }
+
+        /* ---- Session file (saved next to the game session in AppData) ---- */
+        function accSessionFile() {
+            try {
+                var dir = fso.BuildPath(wsh.ExpandEnvironmentStrings("%APPDATA%"), "XenoTerra");
+                return fso.BuildPath(dir, "launcher-session.txt");
+            } catch (e) { return ""; }
+        }
+        function accSaveSession() {
+            if (!fso || !wsh || !accSession.refreshToken) return;
+            try {
+                var file = accSessionFile();
+                if (!file) return;
+                var dir = fso.GetParentFolderName(file);
+                if (!fso.FolderExists(dir)) fso.CreateFolder(dir);
+                var out = fso.CreateTextFile(file, true, false);
+                out.Write(JSON.stringify({ refreshToken: accSession.refreshToken, uid: accSession.uid, email: accSession.email }));
+                out.Close();
+            } catch (e) {}
+        }
+        function accLoadSessionFile() {
+            if (!fso || !wsh) return null;
+            try {
+                var file = accSessionFile();
+                if (!file || !fso.FileExists(file)) return null;
+                var input = fso.OpenTextFile(file, 1, false, 0);
+                var text = input.ReadAll();
+                input.Close();
+                var data = JSON.parse(text);
+                if (data && data.refreshToken) return data;
+            } catch (e) {}
+            return null;
+        }
+        function accClearSessionFile() {
+            try {
+                var file = accSessionFile();
+                if (file && fso.FileExists(file)) fso.DeleteFile(file, true);
+            } catch (e) {}
+        }
+
+        function accSetStatus(text, kind) {
+            accState.statusText = String(text || "");
+            accState.statusKind = kind || "info";
+            var node = byId("accStatus");
+            if (node) {
+                node.className = "acc-status" + (accState.statusKind === "ok" ? " ok" : (accState.statusKind === "err" ? " err" : ""));
+                node.innerText = accState.statusText;
+            }
+        }
+
+        function accResetState() {
+            accSession = { idToken: "", refreshToken: "", uid: "", email: "" };
+            accState.signedIn = false;
+            accState.loaded = false;
+            accState.uid = ""; accState.email = ""; accState.username = ""; accState.dirName = "";
+            accState.photoURL = ""; accState.avatarType = "default"; accState.avatarPreset = "default"; accState.avatarLetter = "";
+            accState.xp = 0; accState.achievements = []; accState.friends = []; accState.blocked = [];
+            accState.names = {}; accState.messages = []; accState.tab = "friends"; accState.chatWith = "";
+        }
+
+        /* ---- Auth ---- */
+        function accRefresh(callback) {
+            if (!accSession.refreshToken) { callback("Not signed in.", false); return; }
+            var body = "grant_type=refresh_token&refresh_token=" + encodeURIComponent(accSession.refreshToken);
+            accRequest("POST", ACC_TOKEN_URL + "/token?key=" + ACC_API_KEY, body, "", "application/x-www-form-urlencoded", function (status, data) {
+                if (status !== 200 || !data || !data.access_token) {
+                    var expired = status === 400 || status === 401 || status === 403;
+                    callback(status === 0 ? "Could not reach Panategwa Hub. Check your internet connection." : "Your session has ended. Sign in again.", expired);
+                    return;
+                }
+                accSession.idToken = data.access_token;
+                if (data.refresh_token) accSession.refreshToken = data.refresh_token;
+                if (data.user_id) accSession.uid = data.user_id;
+                accSaveSession();
+                callback(null, false);
+            });
+        }
+
+        function accountEnter() {
+            if (!accState.signedIn || accState.busy || accSyncing) { accRender(); return; }
+            accSyncInternal(true, function () { accRender(); });
+        }
+
+        function accountSignIn() {
+            if (accState.busy) return;
+            var email = trimText(byId("accEmail").value);
+            var pass = byId("accPass").value || "";
+            if (!email) { accSetStatus("Type your email first.", "err"); return; }
+            if (!pass) { accSetStatus("Type your password first.", "err"); return; }
+            accState.busy = true;
+            accSetStatus("Signing in...", "info");
+            accRender();
+            var body = JSON.stringify({ email: email, password: pass, returnSecureToken: true });
+            accRequest("POST", ACC_AUTH_URL + "/accounts:signInWithPassword?key=" + ACC_API_KEY, body, "", "application/json", function (status, data) {
+                if (status !== 200 || !data || !data.idToken || !data.refreshToken) {
+                    accState.busy = false;
+                    accSetStatus(accFriendlyAuthError(accApiErrorCode(data), status), "err");
+                    accRender();
+                    return;
+                }
+                accSession.idToken = data.idToken;
+                accSession.refreshToken = data.refreshToken;
+                accSession.uid = data.localId || "";
+                accSession.email = data.email || email;
+                accState.signedIn = true;
+                accState.uid = accSession.uid;
+                accState.email = accSession.email;
+                accState.username = data.displayName || email.split("@")[0] || "Player";
+                accState.tab = "friends";
+                accState.chatWith = "";
+                accSaveSession();
+                byId("accPass").value = "";
+                accSetStatus("Loading account data...", "info");
+                accSyncInternal(true, function () {
+                    accState.busy = false;
+                    if (accState.loaded) accSetStatus("Signed in. Friends and messages are up to date.", "ok");
+                    accRender();
+                });
+            });
+        }
+
+        function accountSignOut() {
+            accClearSessionFile();
+            accResetState();
+            accSetStatus("Signed out.", "info");
+            accRender();
+        }
+
+        function accountRefresh() {
+            if (accState.busy) return;
+            accState.busy = true;
+            accSetStatus("Refreshing account...", "info");
+            accRender();
+            accSyncInternal(false, function () {
+                accState.busy = false;
+                if (accState.loaded && accState.statusKind !== "err") accSetStatus("Account updated.", "ok");
+                accRender();
+            });
+        }
+
+        function accountOpenWebsite() {
+            try {
+                if (!shell) throw new Error("The launcher is still starting.");
+                shell.ShellExecute(ACC_ACCOUNT_PAGE, "", "", "open", 1);
+            } catch (e) {
+                accSetStatus("Could not open the account page: " + e.message, "err");
+            }
+        }
+
+        function accountSendReset() {
+            if (accState.busy) return;
+            var email = accState.signedIn ? (accState.email || "") : trimText(byId("accEmail").value);
+            if (!email) { accSetStatus("Type your email first.", "err"); return; }
+            accState.busy = true;
+            accSetStatus("Sending reset email...", "info");
+            accRender();
+            accRequest("POST", ACC_AUTH_URL + "/accounts:sendOobCode?key=" + ACC_API_KEY, JSON.stringify({ requestType: "PASSWORD_RESET", email: email }), "", "application/json", function (status, data) {
+                accState.busy = false;
+                if (status === 200) accSetStatus("A password reset link was sent to " + email + ".", "ok");
+                else accSetStatus(accFriendlyEmailError(status, data), "err");
+                accRender();
+            });
+        }
+        function accFriendlyEmailError(status, data) {
+            var code = accApiErrorCode(data);
+            if (code === "EMAIL_NOT_FOUND") return "That email is not used by an account.";
+            if (code === "INVALID_EMAIL" || code === "MISSING_EMAIL") return "That email address is not valid.";
+            if (status === 0) return "Could not reach Panategwa Hub. Check your internet connection.";
+            return accFriendlyAuthError(code, status);
+        }
+
+        function accClearSession() {
+            accClearSessionFile();
+            accResetState();
+        }
+
+        /* ---- Sync ---- */
+        function accSyncInternal(silent, callback) {
+            if (accSyncing) { window.setTimeout(function () { accSyncInternal(silent, callback); }, 350); return; }
+            accSyncing = true;
+            accRefresh(function (err, expired) {
+                if (err) {
+                    accSyncing = false;
+                    if (expired) { accClearSession(); accSetStatus(err, "err"); }
+                    else if (!silent) accSetStatus(err, "err");
+                    if (callback) callback();
+                    return;
+                }
+                accLoadData(function (loadErr) {
+                    accSyncing = false;
+                    if (loadErr) accSetStatus(loadErr, "err");
+                    if (callback) callback();
+                });
+            });
+        }
+
+        function accLoadData(callback) {
+            var uid = accState.uid || accSession.uid;
+            if (!uid) { callback("Your account could not be read."); return; }
+            accGetDoc("privateUsers/" + uid, function (st, doc) {
+                if (st === 0) { callback("Could not reach Panategwa Hub. Check your internet connection."); return; }
+                if (st !== 200 && st !== 404) { callback(st === 401 || st === 403 ? "Could not load your profile." : "Could not load your profile (code " + st + ")."); return; }
+                var p = st === 200 ? fsFields(doc) : {};
+                accGetDoc("users/" + uid, function (st2, dir) {
+                    if (st2 === 0) { callback("Could not reach Panategwa Hub. Check your internet connection."); return; }
+                    var d = st2 === 200 ? fsFields(dir) : {};
+                    accState.dirName = String(d.username || "");
+                    accState.username = String(p.username || d.username || accState.username || String(accState.email || "").split("@")[0] || "Player");
+                    accState.photoURL = String(p.photoURL || "");
+                    accState.avatarType = String(p.avatarType || "default");
+                    accState.avatarPreset = String(p.avatarPreset || "default");
+                    accState.avatarLetter = String(p.avatarLetter || "");
+                    accState.xp = typeof p.xp === "number" ? p.xp : 0;
+                    accState.achievements = toStringArray(p.achievements);
+                    accState.friends = accUnique(toStringArray(p.friends));
+                    accState.blocked = accUnique(toStringArray(p.blocked));
+                    var ids = accUnique(accState.friends.concat(accState.blocked));
+                    accLoadNames(ids, 0, {}, function (names) {
+                        accState.names = names;
+                        accLoadMessages(function (msgErr) {
+                            if (msgErr) { accState.loaded = true; callback(msgErr); return; }
+                            accState.loaded = true;
+                            callback(null);
+                        });
+                    });
+                });
+            });
+        }
+
+        function accLoadNames(ids, index, names, callback) {
+            if (index >= ids.length) { callback(names); return; }
+            var id = ids[index];
+            accGetDoc("users/" + id, function (status, doc) {
+                if (status === 200) {
+                    var f = fsFields(doc);
+                    var name = String(f.username || "");
+                    if (name) names[id] = name;
+                }
+                accLoadNames(ids, index + 1, names, callback);
+            });
+        }
+
+        function accLoadMessages(callback) {
+            var uid = accState.uid;
+            var query = JSON.stringify({
+                structuredQuery: {
+                    from: [{ collectionId: "messages" }],
+                    where: { fieldFilter: { field: { fieldPath: "participants" }, op: "ARRAY_CONTAINS", value: { stringValue: uid } } },
+                    limit: 200
+                }
+            });
+            accRequest("POST", ACC_FS_URL + ":runQuery", query, accSession.idToken, "application/json", function (status, data) {
+                if (status === 0) { callback("Could not reach Panategwa Hub. Check your internet connection."); return; }
+                if (status === 401 || status === 403) { callback("Messages are blocked. Publish auth/firestore.rules in Firebase."); return; }
+                if (status !== 200) { callback("Could not load messages (code " + status + ")."); return; }
+                var out = [];
+                if (data && data.length) {
+                    for (var i = 0; i < data.length; i++) {
+                        var row = data[i];
+                        if (!row || !row.document) continue;
+                        var f = fsFields(row.document);
+                        var parts = toStringArray(f.participants);
+                        if (!accContains(parts, uid)) continue;
+                        if (accContains(toStringArray(f.deletedFor), uid)) continue;
+                        var fullName = String(row.document.name || "");
+                        var id = fullName.substring(fullName.lastIndexOf("/") + 1);
+                        var readBy = toStringArray(f.readBy);
+                        var incoming = String(f.toUid || "") === uid;
+                        var kind = String(f.kind || "");
+                        out.push({
+                            id: id, kind: kind,
+                            fromUid: String(f.fromUid || ""), toUid: String(f.toUid || ""),
+                            fromName: String(f.fromName || "Player"), toName: String(f.toName || "Player"),
+                            title: String(f.title || ""), body: String(f.body || ""),
+                            status: String(f.status || ""), requestId: String(f.requestId || ""),
+                            targetId: String(f.targetId || ""), readBy: readBy,
+                            createdAt: String(f.createdAt || ""), incoming: incoming,
+                            unread: incoming && kind === "direct-message" && !accContains(readBy, uid)
+                        });
+                    }
+                }
+                out.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : (a.createdAt > b.createdAt ? -1 : 0); });
+                accState.messages = out;
+                callback(null);
+            });
+        }
+
+        function accReadDirectoryName(uid, callback) {
+            accGetDoc("users/" + uid, function (status, doc) {
+                if (status === 200) {
+                    var f = fsFields(doc);
+                    callback(String(f.username || ""), null);
+                    return;
+                }
+                if (status === 0) { callback("", "Could not reach Panategwa Hub. Check your internet connection."); return; }
+                if (status === 404) { callback("", "That player was not found."); return; }
+                if (status === 401 || status === 403) { callback("", "That player cannot receive messages or requests right now."); return; }
+                callback("", "Could not read that player (code " + status + ").");
+            });
+        }
+
+        function accRunAction(label, worker) {
+            if (accState.busy) return;
+            accState.busy = true;
+            accSetStatus(label, "info");
+            accRender();
+            accRefresh(function (err, expired) {
+                if (err) {
+                    accState.busy = false;
+                    if (expired) accClearSession();
+                    accSetStatus(err, "err");
+                    accRender();
+                    return;
+                }
+                worker(function (opErr, okText) {
+                    accSyncInternal(true, function () {
+                        accState.busy = false;
+                        if (opErr) accSetStatus(opErr, "err");
+                        else if (okText) accSetStatus(okText, "ok");
+                        accRender();
+                    });
+                });
+            });
+        }
+
+        /* ---- Data actions ---- */
+        function accCreateMessage(payload, callback) {
+            var now = accNowIso();
+            var fields = {
+                participants: fsStrArr(payload.participants),
+                fromUid: fsStr(payload.fromUid),
+                toUid: fsStr(payload.toUid),
+                fromName: fsStr(payload.fromName),
+                toName: fsStr(payload.toName),
+                kind: fsStr(payload.kind),
+                title: fsStr(payload.title),
+                body: fsStr(payload.body),
+                readBy: fsStrArr(payload.readBy),
+                createdAt: fsTime(now),
+                updatedAt: fsTime(now)
+            };
+            if (payload.status) fields.status = fsStr(payload.status);
+            if (payload.requestId === null) fields.requestId = { nullValue: null };
+            else if (payload.requestId) fields.requestId = fsStr(payload.requestId);
+            if (payload.targetId) fields.targetId = fsStr(payload.targetId);
+            if (payload.targetSection) fields.targetSection = fsStr(payload.targetSection);
+            if (payload.targetSubSection) fields.targetSubSection = fsStr(payload.targetSubSection);
+            var write = {
+                update: { name: accDocName("messages/" + accNewId()), fields: fields },
+                currentDocument: { exists: false }
+            };
+            accCommit([write], accSession.idToken, function (status) { callback(status); });
+        }
+
+        function accPatchLists(addFriends, removeFriends, addBlocked, removeBlocked, callback) {
+            var uid = accState.uid;
+            accGetDoc("privateUsers/" + uid, function (status, doc) {
+                if (status !== 200) { callback(status); return; }
+                var f = fsFields(doc);
+                var friends = toStringArray(f.friends);
+                var blocked = toStringArray(f.blocked);
+                var i;
+                for (i = 0; i < addFriends.length; i++) friends = accWithAdded(friends, addFriends[i]);
+                for (i = 0; i < removeFriends.length; i++) friends = accWithRemoved(friends, removeFriends[i]);
+                for (i = 0; i < addBlocked.length; i++) blocked = accWithAdded(blocked, addBlocked[i]);
+                for (i = 0; i < removeBlocked.length; i++) blocked = accWithRemoved(blocked, removeBlocked[i]);
+                accWriteUpdate("privateUsers/" + uid, {
+                    friends: fsStrArr(friends),
+                    blocked: fsStrArr(blocked),
+                    updatedAt: fsTime(accNowIso())
+                }, ["friends", "blocked", "updatedAt"], function (st) { callback(st); });
+            });
+        }
+
+        function accFindMessage(id) {
+            for (var i = 0; i < accState.messages.length; i++) if (accState.messages[i].id === id) return accState.messages[i];
+            return null;
+        }
+
+        function accountSendRequest() {
+            if (accState.busy) return;
+            var input = byId("accFriendUid");
+            var target = trimText(input ? input.value : "");
+            var uid = accState.uid;
+            if (!target) { accSetStatus("Type a player ID first.", "err"); return; }
+            if (target === uid) { accSetStatus("You cannot add yourself.", "err"); return; }
+            if (accContains(accState.friends, target)) { accSetStatus("You are already friends with that player.", "err"); return; }
+            accRunAction("Sending friend request...", function (done) {
+                accReadDirectoryName(target, function (targetName, err) {
+                    if (err) { done(err); return; }
+                    accCreateMessage({
+                        participants: [uid, target], fromUid: uid, toUid: target,
+                        fromName: accState.dirName || accOwnName(), toName: targetName,
+                        kind: "friend-request", status: "pending", title: "Friend request",
+                        body: (accState.dirName || accOwnName()) + " sent you a friend request.",
+                        requestId: null, targetSection: "messages", targetSubSection: "requests",
+                        readBy: [uid]
+                    }, function (status) {
+                        if (status === 200) done(null, "Friend request sent.");
+                        else done(status === 403 ? "That player is not accepting friend requests right now." : accOpError(status, "Friend requests are blocked. Publish auth/firestore.rules in Firebase."));
+                    });
+                });
+            });
+        }
+
+        function accountAcceptRequest(id) { accRespondRequest(id, true); }
+        function accountDeclineRequest(id) { accRespondRequest(id, false); }
+        function accRespondRequest(id, accept) {
+            if (accState.busy) return;
+            var req = accFindMessage(id);
+            if (!req) { accSetStatus("That request was not found.", "err"); return; }
+            if (req.kind !== "friend-request" || req.toUid !== accState.uid) { accSetStatus("You cannot edit this request.", "err"); return; }
+            if (req.status && req.status !== "pending") { accSetStatus("That request is no longer pending.", "err"); return; }
+            accRunAction(accept ? "Accepting request..." : "Declining request...", function (done) {
+                var uid = accState.uid;
+                var readBy = accWithAdded(req.readBy, uid);
+                var patchFields = {
+                    status: fsStr(accept ? "accepted" : "declined"),
+                    readBy: fsStrArr(readBy),
+                    updatedAt: fsTime(accNowIso())
+                };
+                accWriteUpdate("messages/" + id, patchFields, ["status", "readBy", "updatedAt"], function (status) {
+                    if (status !== 200) { done(accOpError(status, "Could not answer the request. Publish auth/firestore.rules in Firebase.")); return; }
+                    accReadDirectoryName(req.fromUid, function (senderName, nameErr) {
+                        if (nameErr) senderName = req.fromName || "Player";
+                        accCreateMessage({
+                            participants: [uid, req.fromUid], fromUid: uid, toUid: req.fromUid,
+                            fromName: accState.dirName || accOwnName(), toName: senderName,
+                            kind: accept ? "friend-accepted" : "friend-declined",
+                            title: accept ? "Friend request accepted" : "Friend request declined",
+                            body: (accState.dirName || accOwnName()) + (accept ? " accepted your friend request." : " declined your friend request."),
+                            requestId: id, targetId: uid, targetSection: "messages", targetSubSection: "requests",
+                            readBy: [uid]
+                        }, function (noteStatus) {
+                            if (!accept) { done(null, "Friend request declined."); return; }
+                            accPatchLists([req.fromUid], [], [], [req.fromUid], function (listStatus) {
+                                if (listStatus !== 200) { done(accOpError(listStatus, "Could not add the friend.")); return; }
+                                done(null, "Friend request accepted.");
+                            });
+                        });
+                    });
+                });
+            });
+        }
+
+        function accountBlock(target) {
+            if (accState.busy) return;
+            target = String(target || "");
+            if (!target || target === accState.uid) { accSetStatus("That player was not found.", "err"); return; }
+            accRunAction("Blocking player...", function (done) {
+                var uid = accState.uid;
+                accPatchLists([], [target], [target], [], function (status) {
+                    if (status !== 200) { done(accOpError(status, "Could not block that player.")); return; }
+                    accReadDirectoryName(target, function (targetName, err) {
+                        if (err) { done(null, "Player blocked."); return; }
+                        accCreateMessage({
+                            participants: [uid, target], fromUid: uid, toUid: target,
+                            fromName: accState.dirName || accOwnName(), toName: targetName,
+                            kind: "friend-blocked", title: "Blocked",
+                            body: (accState.dirName || accOwnName()) + " blocked you.",
+                            targetId: uid, targetSection: "messages", targetSubSection: "blocked",
+                            readBy: [uid]
+                        }, function () { done(null, "Player blocked."); });
+                    });
+                });
+            });
+        }
+
+        function accountUnblock(target) {
+            if (accState.busy || !target) return;
+            accRunAction("Unblocking player...", function (done) {
+                accPatchLists([], [], [], [target], function (status) {
+                    if (status !== 200) { done(accOpError(status, "Could not unblock that player.")); return; }
+                    done(null, "Player unblocked.");
+                });
+            });
+        }
+
+        function accountRemoveFriend(target) {
+            if (accState.busy || !target) return;
+            accRunAction("Removing friend...", function (done) {
+                var uid = accState.uid;
+                accReadDirectoryName(target, function (targetName, err) {
+                    function patch() {
+                        accPatchLists([], [target], [], [], function (status) {
+                            if (status !== 200) { done(accOpError(status, "Could not remove that friend.")); return; }
+                            done(null, "Friend removed.");
+                        });
+                    }
+                    if (err) { patch(); return; }
+                    accCreateMessage({
+                        participants: [uid, target], fromUid: uid, toUid: target,
+                        fromName: accState.dirName || accOwnName(), toName: targetName,
+                        kind: "friend-removed", title: "Friend removed",
+                        body: (accState.dirName || accOwnName()) + " removed you from their friends list.",
+                        targetId: uid, targetSection: "messages", targetSubSection: "friends",
+                        readBy: [uid]
+                    }, function () { patch(); });
+                });
+            });
+        }
+
+        function accountSendChat() {
+            if (accState.busy) return;
+            var target = accState.chatWith;
+            var input = byId("accChatInput");
+            var text = trimText(input ? input.value : "");
+            if (!target) return;
+            if (!text) { accSetStatus("Write a message first.", "err"); return; }
+            if (text.length > 2000) { accSetStatus("Messages can be up to 2,000 characters.", "err"); return; }
+            if (!accContains(accState.friends, target)) { accSetStatus("You can message friends only.", "err"); return; }
+            accRunAction("Sending message...", function (done) {
+                var uid = accState.uid;
+                accReadDirectoryName(target, function (targetName, err) {
+                    if (err) { done(err); return; }
+                    accCreateMessage({
+                        participants: [uid, target], fromUid: uid, toUid: target,
+                        fromName: accState.dirName || accOwnName(), toName: targetName,
+                        kind: "direct-message", status: "sent", title: "Message", body: text,
+                        readBy: [uid]
+                    }, function (status) {
+                        if (status === 200) done(null, "Message sent.");
+                        else done(status === 403 ? "You can message friends only." : accOpError(status, "The message was blocked. Publish auth/firestore.rules in Firebase."));
+                    });
+                });
+            });
+        }
+
+        function accMarkChatRead(target) {
+            if (accState.busy || !target) return;
+            var pending = [];
+            for (var i = 0; i < accState.messages.length; i++) {
+                var m = accState.messages[i];
+                if (m.kind === "direct-message" && m.incoming && m.unread && m.fromUid === target) pending.push(m);
+            }
+            if (!pending.length) return;
+            accRunAction("", function (done) {
+                var uid = accState.uid;
+                function next(index, firstError) {
+                    if (index >= pending.length) { done(firstError, null); return; }
+                    var msg = pending[index];
+                    var fields = {
+                        readBy: fsStrArr(accWithAdded(msg.readBy, uid)),
+                        readAt: fsTime(accNowIso()),
+                        updatedAt: fsTime(accNowIso())
+                    };
+                    accWriteUpdate("messages/" + msg.id, fields, ["readBy", "readAt", "updatedAt"], function (status) {
+                        next(index + 1, firstError || (status !== 200 ? accOpError(status, "Could not mark the messages as read.") : null));
+                    });
+                }
+                next(0, null);
+            });
+        }
+
+        /* ---- Settings ---- */
+        function accountSaveUsername() {
+            if (accState.busy) return;
+            var input = byId("accUsernameInput");
+            var name = trimText(input ? input.value : "").substring(0, 20);
+            if (!name) { accSetStatus("Type a username first.", "err"); return; }
+            accRunAction("Saving username...", function (done) {
+                var uid = accState.uid;
+                accGetDoc("users/" + uid, function (status, doc) {
+                    if (status === 0) { done("Could not reach Panategwa Hub. Check your internet connection."); return; }
+                    var f = status === 200 ? fsFields(doc) : {};
+                    var social = f.socialSettings && typeof f.socialSettings === "object" ? f.socialSettings : {};
+                    var dirFields = {
+                        uid: fsStr(uid),
+                        username: fsStr(name),
+                        socialSettings: fsMap({
+                            systemEnabled: fsBool(social.systemEnabled !== false),
+                            requestsEnabled: fsBool(social.requestsEnabled !== false)
+                        }),
+                        profileVisibility: fsStr("public")
+                    };
+                    var now = accNowIso();
+                    var writes = [
+                        {
+                            update: { name: accDocName("privateUsers/" + uid), fields: { username: fsStr(name), usernameUpdatedAt: { integerValue: String(new Date().getTime()) }, updatedAt: fsTime(now) } },
+                            updateMask: { fieldPaths: ["username", "usernameUpdatedAt", "updatedAt"] }
+                        },
+                        {
+                            update: { name: accDocName("users/" + uid), fields: dirFields },
+                            updateMask: { fieldPaths: ["uid", "username", "socialSettings", "profileVisibility"] }
+                        }
+                    ];
+                    accCommit(writes, accSession.idToken, function (st) {
+                        if (st !== 200) { done(accOpError(st, "Could not save your username.")); return; }
+                        accRequest("POST", ACC_AUTH_URL + "/accounts:update?key=" + ACC_API_KEY, JSON.stringify({ idToken: accSession.idToken, displayName: name }), "", "application/json", function () {
+                            done(null, "Username updated.");
+                        });
+                    });
+                });
+            });
+        }
+
+        function accAvatarUnlocked(presetId, xp, achievements) {
+            var x = Number(xp || 0);
+            function has(id) { return accContains(achievements, id); }
+            if (presetId === "1" || presetId === "2") return x >= 0;
+            if (presetId === "3" || presetId === "4") return x >= 10;
+            if (presetId === "5") return x >= 10 && has("week_streak");
+            if (presetId === "6") return x >= 20 && has("site_20_minutes");
+            if (presetId === "7") return x >= 20 && has("three_friends");
+            if (presetId === "8") return x >= 30 && has("achievement_collector");
+            if (presetId === "9") return x >= 30 && has("year_streak");
+            if (presetId === "10") return x >= 30 && has("nocturnal");
+            return false;
+        }
+
+        function accAvatarPreset(presetId) {
+            for (var i = 0; i < ACC_AVATARS.length; i++) if (ACC_AVATARS[i].id === presetId) return ACC_AVATARS[i];
+            return null;
+        }
+
+        function accountSetAvatar(id) {
+            if (accState.busy) return;
+            var presetId = String(id || "default");
+            var preset = presetId === "default" ? null : accAvatarPreset(presetId);
+            if (presetId !== "default" && !preset) { accSetStatus("That profile picture does not exist.", "err"); return; }
+            if (preset && !accAvatarUnlocked(presetId, accState.xp, accState.achievements)) { accSetStatus("That profile picture is still locked.", "err"); accRender(); return; }
+            accRunAction("Updating profile picture...", function (done) {
+                var uid = accState.uid;
+                accGetDoc("privateUsers/" + uid, function (status, doc) {
+                    if (status !== 200) { done(accOpError(status, "Could not update your profile picture.")); return; }
+                    var f = fsFields(doc);
+                    if (preset && !accAvatarUnlocked(presetId, Number(f.xp || 0), toStringArray(f.achievements))) {
+                        done("That profile picture is still locked.");
+                        return;
+                    }
+                    var dataUrl = preset ? accSvgUrl(preset.svg) : accSvgUrl(ACC_DEFAULT_AVATAR_SVG);
+                    var fields = {
+                        photoURL: fsStr(dataUrl),
+                        avatarType: fsStr(preset ? "preset" : "default"),
+                        avatarPreset: fsStr(preset ? presetId : "default"),
+                        avatarLetter: fsStr(""),
+                        updatedAt: fsTime(accNowIso())
+                    };
+                    var mask = ["photoURL", "avatarType", "avatarPreset", "avatarLetter", "updatedAt"];
+                    var writes = [{ update: { name: accDocName("privateUsers/" + uid), fields: fields }, updateMask: { fieldPaths: mask } }];
+                    accGetDoc("friendProfiles/" + uid, function (st2) {
+                        if (st2 === 200) {
+                            writes.push({ update: { name: accDocName("friendProfiles/" + uid), fields: fields }, updateMask: { fieldPaths: mask } });
+                        }
+                        accCommit(writes, accSession.idToken, function (st) {
+                            if (st !== 200) { done(accOpError(st, "Could not update your profile picture.")); return; }
+                            done(null, "Profile picture updated.");
+                        });
+                    });
+                });
+            });
+        }
+
+        /* ---- UI ---- */
+        function accountSetTab(tab) {
+            if (!accState.signedIn) return;
+            accState.tab = tab;
+            if (tab !== "messages") accState.chatWith = "";
+            accRender();
+        }
+        function accountOpenChat(uid) {
+            if (!uid || accState.busy) return;
+            accState.tab = "messages";
+            accState.chatWith = uid;
+            accRender();
+            accMarkChatRead(uid);
+        }
+        function accountBackToMessages() {
+            accState.chatWith = "";
+            accRender();
+        }
+
+        function accFriendName(uid) {
+            if (uid === accState.uid) return "You";
+            var name = accState.names && accState.names[uid];
+            return name ? name : "Player";
+        }
+        function accShortTime(iso) {
+            var text = String(iso || "");
+            if (text.length >= 16) return text.substring(0, 10) + " " + text.substring(11, 16);
+            return text;
+        }
+        function accShortBody(value, max) {
+            var text = String(value || "").replace(/\s+/g, " ");
+            var limit = max || 90;
+            return text.length > limit ? text.substring(0, limit - 3) + "..." : text;
+        }
+
+        function accIncomingRequests() {
+            var out = [];
+            for (var i = 0; i < accState.messages.length; i++) {
+                var m = accState.messages[i];
+                if (m.kind === "friend-request" && m.toUid === accState.uid && (m.status || "pending") === "pending") out.push(m);
+            }
+            return out;
+        }
+        function accOutgoingRequests() {
+            var out = [];
+            for (var i = 0; i < accState.messages.length; i++) {
+                var m = accState.messages[i];
+                if (m.kind === "friend-request" && m.fromUid === accState.uid && (m.status || "pending") === "pending") out.push(m);
+            }
+            return out;
+        }
+        function accUnreadCount() {
+            var count = 0;
+            for (var i = 0; i < accState.messages.length; i++) if (accState.messages[i].unread) count++;
+            return count;
+        }
+
+        function accRender() {
+            if (!byId("accountView")) return;
+            var pill = byId("accountPill");
+            var signedOut = byId("accountSignedOut");
+            var signedIn = byId("accountSignedIn");
+            if (pill && signedOut && signedIn) {
+                if (!accState.signedIn) {
+                    signedOut.style.display = "block";
+                    signedIn.style.display = "none";
+                    pill.className = "status-pill";
+                    pill.innerText = "SIGNED OUT";
+                } else {
+                    signedOut.style.display = "none";
+                    signedIn.style.display = "block";
+                    pill.className = accState.loaded ? "status-pill ok" : "status-pill warn";
+                    pill.innerText = accState.loaded ? "SIGNED IN" : "SYNCING";
+                    accRenderProfileBox();
+                }
+            }
+            var signInBtn = byId("accSignInBtn");
+            if (signInBtn) signInBtn.disabled = !!accState.busy;
+            var resetBtn = byId("accResetBtn");
+            if (resetBtn) resetBtn.disabled = !!accState.busy;
+            var status = byId("accStatus");
+            if (status) {
+                status.className = "acc-status" + (accState.statusKind === "ok" ? " ok" : (accState.statusKind === "err" ? " err" : ""));
+                status.innerText = accState.statusText || "";
+            }
+            accRenderMain();
+        }
+
+        function accRenderProfileBox() {
+            var box = byId("accountProfileBox");
+            if (!box) return;
+            var avatar = accState.photoURL || accSvgUrl(ACC_DEFAULT_AVATAR_SVG);
+            box.innerHTML = '<div class="acc-profile"><img class="acc-avatar" alt="" src="' + accAttr(avatar) + '" />' +
+                '<div style="min-width:0;"><div class="acc-profile-name">' + accEscape(accState.username || "Player") + '</div>' +
+                '<div class="acc-profile-sub">' + accEscape(accState.email || "") + '</div>' +
+                '<div class="acc-profile-sub">ID: ' + accEscape(accState.uid || "") + '</div></div></div>';
+            var note = byId("accountSyncNote");
+            if (note) note.innerText = accState.loaded ? "Friends and messages are shared with the website and the game." : "Loading account data...";
+            var refresh = byId("accRefreshBtn");
+            if (refresh) refresh.disabled = !!accState.busy;
+            var signOut = byId("accSignOutBtn");
+            if (signOut) signOut.disabled = false;
+        }
+
+        function accRenderMain() {
+            var tabsBox = byId("accTabs");
+            var content = byId("accTabContent");
+            if (!tabsBox || !content) return;
+            if (!accState.signedIn) {
+                tabsBox.innerHTML = "";
+                content.innerHTML = '<div class="acc-empty">Sign in to see your friends, requests, and messages.<br/><br/>This is the same account you use on the Panategwa Hub website and inside the XenoTerra game.</div>';
+                return;
+            }
+            var incoming = accIncomingRequests();
+            var unread = accUnreadCount();
+            var tabsHtml = "";
+            for (var t = 0; t < ACC_TABS.length; t++) {
+                var tab = ACC_TABS[t];
+                var label = tab.label;
+                if (tab.id === "requests" && incoming.length) label += " (" + incoming.length + ")";
+                if (tab.id === "messages" && unread) label += " (" + unread + ")";
+                tabsHtml += '<button class="acc-tab' + (accState.tab === tab.id ? " active" : "") + '" onclick="accountSetTab(\'' + tab.id + '\')">' + label + '</button>';
+            }
+            tabsBox.innerHTML = '<div class="acc-tabs">' + tabsHtml + '</div>';
+            if (!accState.loaded) { content.innerHTML = '<div class="acc-empty">Loading account data...</div>'; return; }
+            if (accState.tab === "friends") content.innerHTML = accRenderFriends();
+            else if (accState.tab === "requests") content.innerHTML = accRenderRequests();
+            else if (accState.tab === "messages") content.innerHTML = accRenderMessages();
+            else if (accState.tab === "blocked") content.innerHTML = accRenderBlocked();
+            else content.innerHTML = accRenderSettings();
+        }
+
+        function accDisabled() { return accState.busy ? " disabled" : ""; }
+
+        function accRenderFriends() {
+            var html = '<div class="acc-add-row"><input class="acc-input" id="accFriendUid" type="text" placeholder="Player ID (UID)" onkeydown="if (event.keyCode === 13) { accountSendRequest(); return false; }" /><button class="btn primary" onclick="accountSendRequest()"' + accDisabled() + '>SEND REQUEST</button></div>';
+            html += '<p class="acc-hint">Ask your friend for their player ID. They can copy it from this launcher or from the website account page.</p>';
+            if (!accState.friends.length) return html + '<div class="acc-empty">No friends yet. Send a request with a player ID above.</div>';
+            html += '<div class="acc-list">';
+            for (var i = 0; i < accState.friends.length; i++) {
+                var id = accState.friends[i];
+                html += '<div class="acc-row"><div class="acc-row-main"><div class="acc-row-title">' + accEscape(accFriendName(id)) + '</div><div class="acc-row-sub">ID: ' + accEscape(id) + '</div></div><div class="acc-row-actions">' +
+                    '<button class="btn primary" onclick="accountOpenChat(\'' + accJs(id) + '\')"' + accDisabled() + '>MESSAGE</button>' +
+                    '<button class="btn danger" onclick="accountRemoveFriend(\'' + accJs(id) + '\')"' + accDisabled() + '>REMOVE</button>' +
+                    '<button class="btn danger" onclick="accountBlock(\'' + accJs(id) + '\')"' + accDisabled() + '>BLOCK</button></div></div>';
+            }
+            return html + '</div>';
+        }
+
+        function accRenderRequests() {
+            var html = '<div class="acc-section-title">INCOMING</div>';
+            var incoming = accIncomingRequests();
+            var outgoing = accOutgoingRequests();
+            if (!incoming.length) html += '<div class="acc-empty">No incoming friend requests.</div>';
+            else {
+                html += '<div class="acc-list">';
+                for (var i = 0; i < incoming.length; i++) {
+                    var m = incoming[i];
+                    var name = accState.names && accState.names[m.fromUid] ? accState.names[m.fromUid] : (m.fromName || "Player");
+                    html += '<div class="acc-row"><div class="acc-row-main"><div class="acc-row-title">' + accEscape(name) + '</div><div class="acc-row-sub">' + accEscape(m.body || "Sent you a friend request.") + '</div></div><div class="acc-row-actions">' +
+                        '<button class="btn primary" onclick="accountAcceptRequest(\'' + accJs(m.id) + '\')"' + accDisabled() + '>ACCEPT</button>' +
+                        '<button class="btn" onclick="accountDeclineRequest(\'' + accJs(m.id) + '\')"' + accDisabled() + '>DECLINE</button>' +
+                        '<button class="btn danger" onclick="accountBlock(\'' + accJs(m.fromUid) + '\')"' + accDisabled() + '>BLOCK</button></div></div>';
+                }
+                html += '</div>';
+            }
+            html += '<div class="acc-section-title">SENT</div>';
+            if (!outgoing.length) html += '<div class="acc-empty">No sent requests are waiting.</div>';
+            else {
+                html += '<div class="acc-list">';
+                for (var j = 0; j < outgoing.length; j++) {
+                    var o = outgoing[j];
+                    var toName = accState.names && accState.names[o.toUid] ? accState.names[o.toUid] : (o.toName || "Player");
+                    html += '<div class="acc-row"><div class="acc-row-main"><div class="acc-row-title">' + accEscape(toName) + '</div><div class="acc-row-sub">Waiting for a reply. ID: ' + accEscape(o.toUid) + '</div></div></div>';
+                }
+                html += '</div>';
+            }
+            return html;
+        }
+
+        function accConversations() {
+            var uid = accState.uid;
+            var map = {};
+            var order = [];
+            for (var i = 0; i < accState.messages.length; i++) {
+                var m = accState.messages[i];
+                if (m.kind !== "direct-message") continue;
+                var other = m.fromUid === uid ? m.toUid : m.fromUid;
+                if (!other || other === uid) continue;
+                if (!map[other]) {
+                    map[other] = { uid: other, name: m.fromUid === uid ? m.toName : m.fromName, preview: m.body, time: m.createdAt, unread: 0 };
+                    order.push(other);
+                }
+                if (m.unread) map[other].unread++;
+            }
+            var list = [];
+            for (var k = 0; k < order.length; k++) list.push(map[order[k]]);
+            list.sort(function (a, b) { return a.time < b.time ? 1 : (a.time > b.time ? -1 : 0); });
+            return list;
+        }
+
+        function accRenderMessages() {
+            var html = "";
+            var uid = accState.uid;
+            if (accState.chatWith) {
+                var target = accState.chatWith;
+                var name = accState.names && accState.names[target] ? accState.names[target] : "Player";
+                html += '<div class="acc-chat-head"><div class="acc-chat-title">' + accEscape(name) + '</div><button class="btn" onclick="accountBackToMessages()">BACK</button></div>';
+                var thread = [];
+                for (var i = 0; i < accState.messages.length; i++) {
+                    var m = accState.messages[i];
+                    if (m.kind !== "direct-message") continue;
+                    if ((m.fromUid === uid && m.toUid === target) || (m.fromUid === target && m.toUid === uid)) thread.push(m);
+                }
+                thread.sort(function (a, b) { return a.createdAt < b.createdAt ? -1 : (a.createdAt > b.createdAt ? 1 : 0); });
+                if (!thread.length) html += '<div class="acc-empty">No messages yet. Write the first one below.</div>';
+                for (var j = 0; j < thread.length; j++) {
+                    var msg = thread[j];
+                    var mine = msg.fromUid === uid;
+                    html += '<div class="acc-bubble' + (mine ? " mine" : "") + '"><span class="acc-bubble-meta">' + (mine ? "You" : accEscape(msg.fromName || name)) + " &middot; " + accEscape(accShortTime(msg.createdAt)) + '</span>' + accEscape(msg.body) + '</div>';
+                }
+                html += '<div class="acc-chat-input"><input class="acc-input" id="accChatInput" type="text" maxlength="2000" placeholder="Write a message..." onkeydown="if (event.keyCode === 13) { accountSendChat(); return false; }" /><button class="btn primary" onclick="accountSendChat()"' + accDisabled() + '>SEND</button></div>';
+                return html;
+            }
+            var convos = accConversations();
+            if (!convos.length) return '<div class="acc-empty">No messages yet. Open the FRIENDS tab and click MESSAGE on a friend.</div>';
+            html += '<div class="acc-list">';
+            for (var c = 0; c < convos.length; c++) {
+                var convo = convos[c];
+                var convoName = accState.names && accState.names[convo.uid] ? accState.names[convo.uid] : (convo.name || "Player");
+                html += '<div class="acc-row"><div class="acc-row-main"><div class="acc-row-title">' + (convo.unread ? "* " : "") + accEscape(convoName) + '</div><div class="acc-row-sub">' + accEscape(accShortBody(convo.preview)) + '</div></div><div class="acc-row-actions">' +
+                    '<button class="btn" onclick="accountOpenChat(\'' + accJs(convo.uid) + '\')"' + accDisabled() + '>OPEN</button></div></div>';
+            }
+            return html + '</div>';
+        }
+
+        function accRenderBlocked() {
+            if (!accState.blocked.length) return '<div class="acc-empty">You have not blocked any players.</div>';
+            var html = '<div class="acc-list">';
+            for (var i = 0; i < accState.blocked.length; i++) {
+                var id = accState.blocked[i];
+                html += '<div class="acc-row"><div class="acc-row-main"><div class="acc-row-title">' + accEscape(accFriendName(id)) + '</div><div class="acc-row-sub">ID: ' + accEscape(id) + '</div></div><div class="acc-row-actions">' +
+                    '<button class="btn primary" onclick="accountUnblock(\'' + accJs(id) + '\')"' + accDisabled() + '>UNBLOCK</button></div></div>';
+            }
+            return html + '</div>';
+        }
+
+        function accAvatarItem(id, name, req, svg, selected, locked) {
+            var dis = locked || accState.busy;
+            return '<button class="acc-avatar-item' + (selected ? " current" : "") + '" ' + (dis ? "disabled " : "") + 'onclick="accountSetAvatar(\'' + id + '\')" title="' + accAttr(req || name) + '">' +
+                '<img alt="" src="' + accAttr(accSvgUrl(svg)) + '" />' +
+                '<span class="acc-avatar-name">' + accEscape(name) + '</span>' +
+                '<span class="acc-avatar-req">' + accEscape(req || "") + '</span></button>';
+        }
+
+        function accRenderSettings() {
+            var html = '<div class="acc-section-title">PROFILE PICTURE</div><div class="acc-avatar-grid">';
+            var isPreset = accState.avatarType === "preset" && accState.avatarPreset && accState.avatarPreset !== "default";
+            html += accAvatarItem("default", "Default pfp", "None", ACC_DEFAULT_AVATAR_SVG, !isPreset, false);
+            for (var i = 0; i < ACC_AVATARS.length; i++) {
+                var p = ACC_AVATARS[i];
+                var unlocked = accAvatarUnlocked(p.id, accState.xp, accState.achievements);
+                var selected = isPreset && String(accState.avatarPreset) === p.id;
+                html += accAvatarItem(p.id, p.name, p.req, p.svg, selected, !unlocked);
+            }
+            html += '</div>';
+            html += '<div class="acc-section-title">USERNAME</div>';
+            html += '<div class="acc-add-row"><input class="acc-input" id="accUsernameInput" type="text" maxlength="20" value="' + accAttr(accState.username || "") + '" onkeydown="if (event.keyCode === 13) { accountSaveUsername(); return false; }" /><button class="btn primary" onclick="accountSaveUsername()"' + accDisabled() + '>SAVE</button></div>';
+            html += '<div class="acc-section-title">PASSWORD</div>';
+            html += '<p class="acc-hint">Send a password reset link to ' + accEscape(accState.email || "your email") + '.</p>';
+            html += '<div class="panel-actions" style="margin-top:8px;"><button class="btn" onclick="accountSendReset()"' + accDisabled() + '>SEND PASSWORD RESET EMAIL</button></div>';
+            return html;
+        }
+
+        function accountInit() {
+            var saved = accLoadSessionFile();
+            if (saved) {
+                accSession.refreshToken = saved.refreshToken;
+                accSession.uid = saved.uid || "";
+                accSession.email = saved.email || "";
+                accState.signedIn = true;
+                accState.uid = accSession.uid;
+                accState.email = accSession.email;
+                accState.username = String(accSession.email || "").split("@")[0] || "Player";
+                accRender();
+                accSyncInternal(true, function () {
+                    if (!accState.signedIn) accSetStatus("Your session has ended. Sign in again.", "err");
+                    accRender();
+                });
+            } else {
+                accRender();
+            }
+            if (accSyncTimer) window.clearInterval(accSyncTimer);
+            accSyncTimer = window.setInterval(function () {
+                if (!accState.signedIn || accState.busy || accSyncing || currentView !== "account") return;
+                accSyncInternal(true, function () { accRender(); });
+            }, 60000);
+        }
+
         function switchView(viewName) {
-            currentView = viewName === "updates" ? "updates" : "home";
+            currentView = (viewName === "updates" || viewName === "account") ? viewName : "home";
             var app = byId("appRoot");
             app.className = "app boot-complete view-" + currentView;
             byId("navHome").className = currentView === "home" ? "nav-tab active" : "nav-tab";
             byId("navUpdates").className = currentView === "updates" ? "nav-tab active" : "nav-tab";
+            byId("navAccount").className = currentView === "account" ? "nav-tab active" : "nav-tab";
             byId("navSettings").className = "nav-tab";
             if (currentView === "updates" && !checkingUpdates && !commandRunning) checkUpdates();
+            if (currentView === "account") accountEnter();
         }
 
         function openSettings() {
@@ -2130,6 +3345,7 @@
             byId("settingsOverlay").className = "settings-overlay";
             byId("navHome").className = currentView === "home" ? "nav-tab active" : "nav-tab";
             byId("navUpdates").className = currentView === "updates" ? "nav-tab active" : "nav-tab";
+            byId("navAccount").className = currentView === "account" ? "nav-tab active" : "nav-tab";
             byId("navSettings").className = "nav-tab";
         }
 
@@ -2273,6 +3489,7 @@
                     }
                     gameDir = fso.GetAbsolutePathName(fso.BuildPath(repoRoot, "Game"));
                     gameExe = getInstalledGameExe(gameDir);
+                    accountInit();
 
                     setLoading(66, "Checking game installation...");
                     refreshGameStatus();
@@ -3293,7 +4510,7 @@
             <div class="loading-status" id="loadingStatus">Checking game files...</div>
             <div class="loading-track"><div class="loading-progress" id="loadingProgress"></div></div>
         </div>
-        <div class="loading-bottomline"><span>STARTING</span><span>VERSION 10.5</span></div>
+        <div class="loading-bottomline"><span>STARTING</span><span>VERSION 10.6</span></div>
     </div>
 
     <div class="app" id="appRoot">
@@ -3305,11 +4522,12 @@
             <nav class="top-nav" aria-label="Launcher navigation">
                 <button class="nav-tab active" id="navHome" onclick="switchView('home')">PLAY</button>
                 <button class="nav-tab" id="navUpdates" onclick="switchView('updates')">UPDATES</button>
+                <button class="nav-tab" id="navAccount" onclick="switchView('account')">ACCOUNT</button>
                 <button class="nav-tab" id="navSettings" onclick="openSettings()">SETTINGS</button>
             </nav>
             <div class="topbar-right">
                 <div class="activity"><span class="channel-dot" id="activityDot"></span><span id="activityStatus">LOCAL SYSTEMS</span></div>
-                <div class="version">CLIENT &nbsp; 10.5</div>
+                <div class="version">CLIENT &nbsp; 10.6</div>
             </div>
         </header>
 
@@ -3505,6 +4723,42 @@
                     
                 </section>
             </div>
+            <section class="account-view" id="accountView">
+                <div class="account-grid">
+                    <section class="panel account-side">
+                        <div class="panel-head"><div class="panel-kicker">PANATEGWA ACCOUNT</div><span id="accountPill" class="status-pill">SIGNED OUT</span></div>
+                        <div id="accountSignedOut">
+                            <h2 class="panel-title">Sign in</h2>
+                            <p class="panel-copy">One account for the launcher, the website, and the game.</p>
+                            <div class="acc-label">EMAIL</div>
+                            <input class="acc-input" id="accEmail" type="text" autocomplete="off" />
+                            <div class="acc-label">PASSWORD</div>
+                            <input class="acc-input" id="accPass" type="password" onkeydown="if (event.keyCode === 13) { accountSignIn(); return false; }" />
+                            <div class="panel-actions" style="margin-top:12px;">
+                                <button class="btn primary" id="accSignInBtn" onclick="accountSignIn()">SIGN IN</button>
+                                <button class="btn" id="accResetBtn" onclick="accountSendReset()">RESET PASSWORD</button>
+                            </div>
+                            <p class="acc-hint">New here? Create an account on the Panategwa Hub website. Then use the same email and password here and in the game.</p>
+                            <div class="panel-actions" style="margin-top:10px;">
+                                <button class="btn" onclick="accountOpenWebsite()">OPEN ACCOUNT PAGE</button>
+                            </div>
+                        </div>
+                        <div id="accountSignedIn" style="display:none;">
+                            <div id="accountProfileBox"></div>
+                            <div class="panel-actions" style="margin-top:14px;">
+                                <button class="btn" id="accRefreshBtn" onclick="accountRefresh()">REFRESH</button>
+                                <button class="btn danger" id="accSignOutBtn" onclick="accountSignOut()">SIGN OUT</button>
+                            </div>
+                            <p class="acc-hint" id="accountSyncNote"></p>
+                        </div>
+                        <div class="acc-status" id="accStatus"></div>
+                    </section>
+                    <section class="panel account-main">
+                        <div id="accTabs"></div>
+                        <div class="acc-content" id="accTabContent"></div>
+                    </section>
+                </div>
+            </section>
             <div class="error-bar" id="errorMessage"></div>
         </main>
 
@@ -3516,7 +4770,7 @@
             </div>
             <button class="btn primary play-button" id="playButton" onclick="launchGame()" disabled><span class="play-arrow">&#9654;</span> LAUNCH GAME</button>
         </section>
-        <footer class="footer"><div><strong>XENOTERRA</strong> &nbsp; / &nbsp; GAME LAUNCHER</div><div>VERSION 10.5</div></footer>
+        <footer class="footer"><div><strong>XENOTERRA</strong> &nbsp; / &nbsp; GAME LAUNCHER</div><div>VERSION 10.6</div></footer>
         <div class="settings-overlay" id="settingsOverlay" tabindex="-1">
             <section class="settings-modal" role="dialog" aria-label="Launcher settings">
                 <div class="settings-modal-head">
