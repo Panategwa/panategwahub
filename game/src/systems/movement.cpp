@@ -53,9 +53,9 @@ static const float SLIDE_DECEL = 2.2f;        // speed lost per second
 static const float SLIDE_COOLDOWN = 5.0f;     // wait after a slide ends
 
 // --- Charged jump ---
-static const float JUMP_HOLD_MAX = 2.0f;      // longest charge in seconds
-static const float JUMP_SPEED_MIN = 3.8f;     // short tap
-static const float JUMP_SPEED_MAX = 8.0f;     // full 2 second charge
+static const float JUMP_HOLD_MAX = 1.0f;      // longest charge in seconds
+static const float JUMP_SPEED_MIN = 4.7f;     // short tap
+static const float JUMP_SPEED_MAX = 7.2f;     // full 1 second charge
 static const float JUMP_CHARGE_DROP = 0.35f;  // body lowers up to this while charging
 static const float JUMP_CHARGE_SLOW = 0.65f;  // move speed factor while charging
 

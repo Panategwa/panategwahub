@@ -254,8 +254,8 @@ struct Player
     float slideDirX = 0.0f;
     float slideDirZ = 0.0f;
     bool jumpCharging = false;  // Space is held down on the ground
-    float jumpHold = 0.0f;      // seconds Space has been held (max 2)
-    float jumpCharge = 0.0f;    // jumpHold / 2, from 0 to 1
+    float jumpHold = 0.0f;      // seconds Space has been held (max 1)
+    float jumpCharge = 0.0f;    // jumpHold / 1, from 0 to 1
     float stamina = 100.0f;
     float maxStamina = 100.0f;
     float timeSinceSprintEnded = 0.0f; // Timer for regen delay
