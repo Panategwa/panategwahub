@@ -13,6 +13,7 @@ add_executable(XenoterraEngine
     src/systems/terrain.cpp
     src/systems/sky.cpp
     src/systems/sunlight.cpp
+    src/systems/godrays.cpp
     src/systems/texture.cpp
     src/systems/inventory.cpp
     src/systems/crafting.cpp

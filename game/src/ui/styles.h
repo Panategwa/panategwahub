@@ -15,7 +15,7 @@ namespace Styles
     // ---- Version ----
     // Change this to release a new version. It is saved into every world file
     // and into the game package, so the launcher can keep every version.
-    inline const char* game_version = "v0.0.1 - Alpha";
+    inline const char* game_version = "v0.0.2 - Alpha";
 
     // ---- Background ----
     inline const Color AppBg       = Color{ 245, 245, 250, 255 };

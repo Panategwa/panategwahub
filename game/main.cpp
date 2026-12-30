@@ -3,6 +3,7 @@
 #include "src/systems/terrain.h"
 #include "src/systems/sky.h"
 #include "src/systems/sunlight.h"
+#include "src/systems/godrays.h"
 #include "src/systems/multiplayer.h"
 #include "src/systems/account.h"
 #include "src/systems/settings.h"
@@ -230,6 +231,7 @@ int main(int argc, char** argv)
     game.target = LoadRenderTexture(DESIGN_WIDTH, DESIGN_HEIGHT);
     SetTextureFilter(game.target.texture, TEXTURE_FILTER_BILINEAR);
     SunLight::Init();
+    GodRays::Init(game.target);
     InitBlurShader();
     Terrain::SetSceneShader(SunLight::TerrainShader());
     InitGame(game);
@@ -675,6 +677,12 @@ int main(int argc, char** argv)
 
         EndTextureMode();
 
+        // Real sun rays: built from the scene depth of this frame, so objects
+        // in front of the sun stop the rays at their edge.
+        bool showRays = (game.state == GameState::Playing || game.state == GameState::Paused) && !game.player.dead;
+        if (showRays)
+            GodRays::Render(game.player, game.worldTime);
+
         BeginDrawing();
         ClearBackground(BLACK);
         Rectangle source = { 0.0f, 0.0f, (float)game.target.texture.width, -(float)game.target.texture.height };
@@ -706,6 +714,11 @@ int main(int argc, char** argv)
         DrawTexturePro(game.target.texture, source, dest, Vector2{ 0.0f, 0.0f }, 0.0f, WHITE);
         if (useBlur)
             EndShaderMode();
+
+        // Rays sit on top of the scene, in the same screen rectangle.
+        if (showRays)
+            GodRays::Draw(dest, Sky::SunColor(game.worldTime));
+
         EndDrawing();
         if (devLocal)
             std::fflush(stdout);
@@ -724,6 +737,7 @@ int main(int argc, char** argv)
     AudioShutdown();
     Terrain::Unload();
     SunLight::Unload();
+    GodRays::Unload();
     if (g_blurReady) UnloadShader(g_blurShader);
     UnloadRenderTexture(game.target);
     CloseWindow();

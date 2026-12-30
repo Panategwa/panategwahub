@@ -9,10 +9,10 @@
 
 namespace
 {
-    const int SHADOW_SIZE = 2048;
+    const int SHADOW_SIZE = 4096;
     // The covered square is wide so shadows stay visible when you look at the
     // land ahead, not only at your feet. The map cost is the same at any size.
-    const float SHADOW_HALF = 90.0f;     // half size of the covered square (world units)
+    const float SHADOW_HALF = 70.0f;     // half size of the covered square (world units)
     const float LIGHT_DISTANCE = 200.0f; // light camera distance from the centre
     const float LIGHT_NEAR = 1.0f;
     const float LIGHT_FAR = 460.0f;
@@ -129,29 +129,32 @@ namespace
         "                float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));\n"
         "                float fade = smoothstep(0.0, 0.07, edge);\n"
         "                vec2 texel = 1.0 / vec2(textureSize(shadowMap, 0));\n"
-        "                // Soft shadow: 12 taps on a rotated Poisson disk. The\n"
-        "                // rotation hides banding, and the wider disk gives a\n"
-        "                // penumbra that grows softer toward the shadow edge.\n"
-        "                const vec2 POISSON[12] = vec2[12](\n"
+        "                // Soft shadow: 16 taps on a rotated Poisson disk, reading\n"
+        "                // the depth map with bilinear filtering. The rotation and\n"
+        "                // the wide disk turn the hard map edge into a smooth\n"
+        "                // penumbra, so the shadow is no longer pixelated.\n"
+        "                const vec2 POISSON[16] = vec2[16](\n"
         "                    vec2(-0.326, -0.406), vec2(-0.840, -0.074),\n"
         "                    vec2(-0.696,  0.457), vec2(-0.203,  0.621),\n"
         "                    vec2( 0.962, -0.195), vec2( 0.473, -0.480),\n"
         "                    vec2( 0.519,  0.767), vec2( 0.185, -0.893),\n"
         "                    vec2( 0.507,  0.064), vec2( 0.896,  0.412),\n"
-        "                    vec2(-0.322, -0.933), vec2(-0.792, -0.598)\n"
+        "                    vec2(-0.322, -0.933), vec2(-0.792, -0.598),\n"
+        "                    vec2(-0.080,  0.280), vec2(-0.540,  0.850),\n"
+        "                    vec2( 0.720, -0.620), vec2( 0.120, -0.560)\n"
         "                );\n"
         "                float seed = fract(sin(dot(fragWorldPos.xz, vec2(12.9898, 78.233))) * 43758.5453);\n"
         "                float angle = seed * 6.2831853;\n"
         "                float sr = sin(angle), cr = cos(angle);\n"
-        "                float radius = 1.55;\n"
+        "                float radius = 2.10;\n"
         "                float sum = 0.0;\n"
-        "                for (int i = 0; i < 12; i++)\n"
+        "                for (int i = 0; i < 16; i++)\n"
         "                {\n"
         "                    vec2 offset = vec2(POISSON[i].x * cr - POISSON[i].y * sr, POISSON[i].x * sr + POISSON[i].y * cr);\n"
         "                    float occluder = texture(shadowMap, uv + offset * texel * radius).r;\n"
         "                    sum += step(depth - depthBias, occluder);\n"
         "                }\n"
-        "                float open = smoothstep(0.04, 0.96, sum / 12.0);\n"
+        "                float open = smoothstep(0.06, 0.94, sum / 16.0);\n"
         "                open = mix(1.0, open, fade);\n"
         "                lit = mix(1.0, open, clamp(shadowStrength, 0.0, 1.0));\n"
         "            }\n"
@@ -238,6 +241,9 @@ namespace SunLight
         }
 
         g_depthTexture = rlLoadTextureDepth(SHADOW_SIZE, SHADOW_SIZE, false);
+        // Bilinear depth reads: each PCF tap covers a soft area, not one texel.
+        rlTextureParameters(g_depthTexture, RL_TEXTURE_MIN_FILTER, RL_TEXTURE_FILTER_LINEAR);
+        rlTextureParameters(g_depthTexture, RL_TEXTURE_MAG_FILTER, RL_TEXTURE_FILTER_LINEAR);
         g_fbo = rlLoadFramebuffer();
         if (g_depthTexture == 0 || g_fbo == 0)
         {
