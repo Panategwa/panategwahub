@@ -44,6 +44,24 @@ function Get-VersionSlug {
     return $slug
 }
 
+# Make LinkDir a junction to SharedDir. A real folder from an older layout is
+# merged into SharedDir first, so no saved data is lost.
+function Ensure-SharedLink {
+    param([string]$LinkDir, [string]$SharedDir)
+    $item = Get-Item -LiteralPath $LinkDir -Force -ErrorAction SilentlyContinue
+    if ($item) {
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return }
+        foreach ($child in @(Get-ChildItem -LiteralPath $LinkDir -Force)) {
+            $target = Join-Path $SharedDir $child.Name
+            if (-not (Test-Path -LiteralPath $target)) {
+                Copy-Item -LiteralPath $child.FullName -Destination $target -Recurse -Force
+            }
+        }
+        Remove-Item -LiteralPath $LinkDir -Recurse -Force
+    }
+    try { New-Item -ItemType Junction -Path $LinkDir -Target $SharedDir | Out-Null } catch { }
+}
+
 $zipPath = Join-Path ([IO.Path]::GetTempPath()) ("XenoTerra-game-" + [Guid]::NewGuid().ToString("N") + ".zip")
 $extractDir = Join-Path ([IO.Path]::GetTempPath()) ("XenoTerra-game-" + [Guid]::NewGuid().ToString("N"))
 
@@ -162,37 +180,20 @@ try {
 
     foreach ($item in @(Get-ChildItem -LiteralPath $sourceRoot -Force)) {
         if ($item.Name -ieq "worlds") { continue }
-        if ($item.Name -ieq "sounds") {
-            # Copy default sounds only when they are missing, so custom sounds
-            # the player added are never overwritten.
-            $destSounds = Join-Path $versionDir "sounds"
-            if ($item.PSIsContainer) {
-                if (-not (Test-Path -LiteralPath $destSounds)) { New-Item -ItemType Directory -Path $destSounds -Force | Out-Null }
-                foreach ($soundFile in @(Get-ChildItem -LiteralPath $item.FullName -Force)) {
-                    $soundTarget = Join-Path $destSounds $soundFile.Name
-                    if (-not (Test-Path -LiteralPath $soundTarget)) {
-                        Copy-Item -LiteralPath $soundFile.FullName -Destination $soundTarget -Recurse -Force
-                    }
-                }
-            }
-            continue
-        }
+        if ($item.Name -ieq "sounds") { continue }
         Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $versionDir $item.Name) -Recurse -Force
     }
     [IO.File]::WriteAllText((Join-Path $versionDir "installed-version.txt"), $version, (New-Object Text.UTF8Encoding($false)))
 
-    # Shared worlds folder for all versions. Older builds read worlds next to
-    # the exe, so link that folder to the shared one (junctions need no admin).
+    # Shared worlds and sounds folders for all versions. Every build reads next
+    # to the exe, so link those folders to the shared ones (junctions need no admin).
     $sharedWorlds = Join-Path $GameDir "worlds"
     if (-not (Test-Path -LiteralPath $sharedWorlds)) { New-Item -ItemType Directory -Path $sharedWorlds -Force | Out-Null }
-    $worldsLink = Join-Path $versionDir "worlds"
-    if (-not (Test-Path -LiteralPath $worldsLink)) {
-        try { New-Item -ItemType Junction -Path $worldsLink -Target $sharedWorlds | Out-Null } catch { }
-    }
-
-    # Shared sounds folder for all versions. Custom files are kept.
     $sharedSounds = Join-Path $GameDir "sounds"
     if (-not (Test-Path -LiteralPath $sharedSounds)) { New-Item -ItemType Directory -Path $sharedSounds -Force | Out-Null }
+
+    # Copy default sounds only when they are missing, so custom sounds the
+    # player added are never overwritten.
     $packageSounds = Join-Path $sourceRoot "sounds"
     if (Test-Path -LiteralPath $packageSounds) {
         foreach ($soundFile in @(Get-ChildItem -LiteralPath $packageSounds -Force)) {
@@ -202,6 +203,8 @@ try {
             }
         }
     }
+    Ensure-SharedLink -LinkDir (Join-Path $versionDir "worlds") -SharedDir $sharedWorlds
+    Ensure-SharedLink -LinkDir (Join-Path $versionDir "sounds") -SharedDir $sharedSounds
 
     Write-Status "done" 100 "XenoTerra $version is installed."
     exit 0

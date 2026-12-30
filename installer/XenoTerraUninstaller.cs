@@ -80,11 +80,25 @@ namespace XenoTerraUninstall
             Report(worker, 45, "Removing XenoTerra files...");
             string gameDir = Path.Combine(rootDir, "Game");
             string worldsDir = Path.Combine(gameDir, "worlds");
+            string soundsDir = Path.Combine(gameDir, "sounds");
+            string versionsDir = Path.Combine(gameDir, "versions");
             try { DeleteDirectory(Path.Combine(rootDir, "Launcher")); } catch { }
             try { DeleteFile(Path.Combine(rootDir, "Uninstall XenoTerra.bat")); } catch { }
+            try
+            {
+                if (Directory.Exists(versionsDir))
+                {
+                    foreach (string versionDir in Directory.GetDirectories(versionsDir))
+                    {
+                        try { DeleteVersionFolder(versionDir); } catch { }
+                    }
+                }
+            }
+            catch { }
             if (deleteSaves)
             {
                 try { DeleteDirectory(worldsDir); } catch { }
+                try { DeleteDirectory(soundsDir); } catch { }
                 try { DeleteDirectory(gameDir); } catch { }
             }
             else
@@ -96,6 +110,7 @@ namespace XenoTerraUninstall
                         foreach (string dir in Directory.GetDirectories(gameDir))
                         {
                             if (string.Equals(Path.GetFullPath(dir), Path.GetFullPath(worldsDir), StringComparison.OrdinalIgnoreCase)) continue;
+                            if (string.Equals(Path.GetFullPath(dir), Path.GetFullPath(soundsDir), StringComparison.OrdinalIgnoreCase)) continue;
                             try { Directory.Delete(dir, true); } catch { }
                         }
                         foreach (string file in Directory.GetFiles(gameDir))
@@ -151,6 +166,27 @@ namespace XenoTerraUninstall
             }
             catch { }
             Report(worker, 100, "XenoTerra was removed.");
+        }
+
+        // Delete one version folder. Remove the junctions to the shared worlds
+        // and sounds folders first so their targets stay intact.
+        private static void DeleteVersionFolder(string dir)
+        {
+            if (!Directory.Exists(dir)) return;
+            foreach (string name in new string[] { "worlds", "sounds" })
+            {
+                string link = Path.Combine(dir, name);
+                try
+                {
+                    if (Directory.Exists(link))
+                    {
+                        FileAttributes attributes = File.GetAttributes(link);
+                        if ((attributes & FileAttributes.ReparsePoint) != 0) Directory.Delete(link, false);
+                    }
+                }
+                catch { }
+            }
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
 
         private static void DeleteFile(string path)

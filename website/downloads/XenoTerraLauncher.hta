@@ -3661,7 +3661,9 @@
                 var legacyExe = fso.BuildPath(gameDir, "XenoterraEngine.exe");
                 if (!fso.FileExists(legacyExe)) return;
                 var version = readVersionFile(gameDir) || "legacy";
-                var target = fso.BuildPath(fso.BuildPath(gameDir, "versions"), versionSlug(version));
+                var versionsRoot = fso.BuildPath(gameDir, "versions");
+                if (!fso.FolderExists(versionsRoot)) fso.CreateFolder(versionsRoot);
+                var target = fso.BuildPath(versionsRoot, versionSlug(version));
                 if (!fso.FolderExists(target)) fso.CreateFolder(target);
                 var names = ["XenoterraEngine.exe", "textures", "sounds", "installed-version.txt"];
                 for (var i = 0; i < names.length; i++) {
@@ -3683,17 +3685,64 @@
             } catch (migrateError) { }
         }
 
-        /* Every version uses the shared Game\\worlds folder. A folder junction lets
-           older builds (which read worlds next to the exe) see the same worlds. */
-        function ensureWorldsLink(versionDir) {
+        function isJunction(path) {
+            try {
+                return wsh.Run('cmd.exe /c fsutil reparsepoint query "' + path + '" >nul 2>nul', 0, true) === 0;
+            } catch (reparseError) { return false; }
+        }
+
+        /* Every version uses the shared Game\\worlds and Game\\sounds folders.
+           A folder junction lets every build (also older ones that read next to
+           the exe) see the same worlds and custom sounds. */
+        function ensureSharedLink(versionDir, name) {
             try {
                 if (!fso || !wsh || !gameDir || !versionDir) return;
-                var worldsDir = fso.BuildPath(gameDir, "worlds");
-                if (!fso.FolderExists(worldsDir)) fso.CreateFolder(worldsDir);
-                var linkDir = fso.BuildPath(versionDir, "worlds");
-                if (fso.FolderExists(linkDir)) return;
-                wsh.Run('cmd.exe /c mklink /J "' + linkDir + '" "' + worldsDir + '"', 0, true);
-            } catch (worldsLinkError) { }
+                var sharedDir = fso.BuildPath(gameDir, name);
+                if (!fso.FolderExists(sharedDir)) fso.CreateFolder(sharedDir);
+                var linkDir = fso.BuildPath(versionDir, name);
+                if (fso.FolderExists(linkDir)) {
+                    if (isJunction(linkDir)) return;
+                    /* A real folder from an older layout: merge its files into the
+                       shared folder, then replace it with a junction. */
+                    var folder = fso.GetFolder(linkDir);
+                    var files = new Enumerator(folder.Files);
+                    for (; !files.atEnd(); files.moveNext()) {
+                        var file = files.item();
+                        var fileTarget = fso.BuildPath(sharedDir, file.Name);
+                        if (!fso.FileExists(fileTarget)) fso.CopyFile(file.Path, fileTarget, false);
+                        fso.DeleteFile(file.Path, true);
+                    }
+                    var subs = new Enumerator(folder.SubFolders);
+                    for (; !subs.atEnd(); subs.moveNext()) {
+                        var sub = subs.item();
+                        var subTarget = fso.BuildPath(sharedDir, sub.Name);
+                        if (!fso.FolderExists(subTarget)) fso.CopyFolder(sub.Path, subTarget, false);
+                        fso.DeleteFolder(sub.Path, true);
+                    }
+                    fso.DeleteFolder(linkDir, true);
+                }
+                wsh.Run('cmd.exe /c mklink /J "' + linkDir + '" "' + sharedDir + '"', 0, true);
+            } catch (sharedLinkError) { }
+        }
+
+        function ensureWorldsLink(versionDir) {
+            ensureSharedLink(versionDir, "worlds");
+            ensureSharedLink(versionDir, "sounds");
+        }
+
+        /* Delete one version folder without touching the shared worlds and
+           sounds. FSO DeleteFolder follows junctions and would delete their
+           target, so remove the junction links first. */
+        function removeVersionFolder(dir) {
+            if (!fso || !dir || !fso.FolderExists(dir)) return;
+            var linked = ["worlds", "sounds"];
+            for (var i = 0; i < linked.length; i++) {
+                var link = fso.BuildPath(dir, linked[i]);
+                if (fso.FolderExists(link) && isJunction(link)) {
+                    try { wsh.Run('cmd.exe /c rmdir "' + link + '"', 0, true); } catch (unlinkError) { }
+                }
+            }
+            if (fso.FolderExists(dir)) fso.DeleteFolder(dir, true);
         }
 
         function scanInstalledVersions() {
@@ -3837,7 +3886,7 @@
             }
             if (!confirm("Delete XenoTerra " + info.version + "? Your worlds and custom sounds stay in the Game folder.")) return;
             try {
-                if (fso.FolderExists(info.dir)) fso.DeleteFolder(info.dir, true);
+                removeVersionFolder(info.dir);
                 if (selectedVersionFolder === folder) selectedVersionFolder = "";
                 scanInstalledVersions();
                 refreshGameStatus();
@@ -4448,7 +4497,7 @@
                 if (!confirm("Delete XenoTerra " + selectedInfo.version + "? Your worlds and custom sounds stay in the Game folder.")) return;
                 clearError();
                 try {
-                    fso.DeleteFolder(selectedInfo.dir, true);
+                    removeVersionFolder(selectedInfo.dir);
                     selectedVersionFolder = "";
                     scanInstalledVersions();
                     refreshGameStatus();
@@ -4917,7 +4966,7 @@
             <div class="loading-status" id="loadingStatus">Checking game files...</div>
             <div class="loading-track"><div class="loading-progress" id="loadingProgress"></div></div>
         </div>
-        <div class="loading-bottomline"><span>STARTING</span><span>VERSION 10.7</span></div>
+        <div class="loading-bottomline"><span>STARTING</span><span>VERSION 10.8</span></div>
     </div>
 
     <div class="app" id="appRoot">
@@ -4934,7 +4983,7 @@
             </nav>
             <div class="topbar-right">
                 <div class="activity"><span class="channel-dot" id="activityDot"></span><span id="activityStatus">LOCAL SYSTEMS</span></div>
-                <div class="version">CLIENT &nbsp; 10.7</div>
+                <div class="version">CLIENT &nbsp; 10.8</div>
             </div>
         </header>
 
