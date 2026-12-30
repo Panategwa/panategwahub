@@ -13,14 +13,14 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("XenoTerra")]
 [assembly: AssemblyCompany("Panategwa")]
 [assembly: AssemblyDescription("Installs XenoTerra: the game, the launcher and the uninstaller.")]
-[assembly: AssemblyVersion("10.7.0.0")]
-[assembly: AssemblyFileVersion("10.7.0.0")]
+[assembly: AssemblyVersion("10.8.0.0")]
+[assembly: AssemblyFileVersion("10.8.0.0")]
 
 namespace XenoTerraSetup
 {
     internal static class Program
     {
-        internal const string LauncherVersion = "10.7";
+        internal const string LauncherVersion = "10.8";
 
         [STAThread]
         private static int Main(string[] args)

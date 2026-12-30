@@ -11,8 +11,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("XenoTerra")]
 [assembly: AssemblyCompany("Panategwa")]
 [assembly: AssemblyDescription("Removes XenoTerra from this computer.")]
-[assembly: AssemblyVersion("10.7.0.0")]
-[assembly: AssemblyFileVersion("10.7.0.0")]
+[assembly: AssemblyVersion("10.8.0.0")]
+[assembly: AssemblyFileVersion("10.8.0.0")]
 
 namespace XenoTerraUninstall
 {

@@ -4,12 +4,26 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
+#include <string>
 #include <vector>
 
 static Sound g_sounds[20];
+static bool g_custom[20] = {};
+static float g_baseVolume[20] = {};
 static bool g_ready = false;
 static float g_master = 0.8f;
 static float g_effects = 0.8f;
+
+// File names in the sounds folder, in the same order as GameSound.
+static const char* const SOUND_FILES[] = {
+    "click", "pickup", "craft", "place", "break", "chop", "chat", "step",
+    "jump", "land", "deny", "join", "leave", "drink", "eat", "hurt", "heartbeat"
+};
+static const float SOUND_VOLUMES[] = {
+    0.35f, 0.5f, 0.5f, 0.6f, 0.65f, 0.65f, 0.4f, 0.22f,
+    0.4f, 0.5f, 0.45f, 0.45f, 0.4f, 0.45f, 0.5f, 0.5f, 0.75f
+};
 
 static const int AUDIO_RATE = 44100;
 static const float AUDIO_PI = 3.14159265f;
@@ -51,6 +65,46 @@ void AudioSetVolumes(float master, float effects)
     g_effects = std::clamp(effects, 0.0f, 1.0f);
     if (g_ready)
         SetMasterVolume(g_master * g_effects);
+}
+
+// Folder for custom sound effects. In an installed multi-version setup the
+// shared Game\\sounds folder is used, so custom sounds work in every version.
+static std::filesystem::path GetSoundsDirectory()
+{
+    namespace fs = std::filesystem;
+    fs::path appDirectory = GetApplicationDirectory();
+    if (appDirectory.parent_path().filename() == "versions")
+    {
+        fs::path shared = appDirectory.parent_path().parent_path() / "sounds";
+        std::error_code error;
+        if (fs::exists(shared, error))
+            return shared;
+    }
+    return appDirectory / "sounds";
+}
+
+static bool TryLoadCustomSound(const char* name, Sound& out)
+{
+    namespace fs = std::filesystem;
+    std::error_code error;
+    fs::path directory = GetSoundsDirectory();
+    if (!fs::exists(directory, error))
+        return false;
+
+    const char* extensions[] = { ".wav", ".ogg", ".mp3" };
+    for (const char* extension : extensions)
+    {
+        fs::path path = directory / (std::string(name) + extension);
+        if (!fs::is_regular_file(path, error))
+            continue;
+        Sound sound = LoadSound(path.string().c_str());
+        if (IsSoundValid(sound))
+        {
+            out = sound;
+            return true;
+        }
+    }
+    return false;
 }
 
 void AudioInit()
@@ -190,6 +244,22 @@ void AudioInit()
         return thump(0.02f, 1.0f) + thump(0.30f, 0.62f);
     });
 
+    // Custom sound files override the generated sounds. Missing files keep the
+    // built-in sound, so the game always has effects.
+    const int soundCount = (int)(sizeof(SOUND_FILES) / sizeof(SOUND_FILES[0]));
+    for (int i = 0; i < soundCount; i++)
+    {
+        g_baseVolume[i] = SOUND_VOLUMES[i];
+        Sound custom{};
+        if (TryLoadCustomSound(SOUND_FILES[i], custom))
+        {
+            UnloadSound(g_sounds[i]);
+            g_sounds[i] = custom;
+            g_custom[i] = true;
+        }
+        SetSoundVolume(g_sounds[i], g_baseVolume[i]);
+    }
+
     g_ready = true;
     SetMasterVolume(g_master * g_effects);
 }
@@ -197,8 +267,11 @@ void AudioInit()
 void AudioShutdown()
 {
     if (!g_ready) return;
-    for (Sound& sound : g_sounds)
-        UnloadSound(sound);
+    for (int i = 0; i < (int)(sizeof(g_sounds) / sizeof(g_sounds[0])); i++)
+    {
+        UnloadSound(g_sounds[i]);
+        g_custom[i] = false;
+    }
     g_ready = false;
     CloseAudioDevice();
 }
@@ -206,7 +279,9 @@ void AudioShutdown()
 void AudioPlay(GameSound sound)
 {
     if (!g_ready) return;
-    Sound& s = g_sounds[(int)sound];
+    int index = (int)sound;
+    Sound& s = g_sounds[index];
+    SetSoundVolume(s, g_baseVolume[index]);
     if (sound == GameSound::Step)
     {
         // Small pitch change per step so walking does not sound robotic.

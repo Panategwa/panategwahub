@@ -1,13 +1,17 @@
 param(
     [Parameter(Mandatory = $true)][string]$ManifestUrl,
     [Parameter(Mandatory = $true)][string]$GameDir,
-    [Parameter(Mandatory = $true)][string]$StatusFile
+    [Parameter(Mandatory = $true)][string]$StatusFile,
+    [string]$TargetVersion = ""
 )
 
-# Downloads the latest XenoTerra game package, checks it, and installs it into
-# GameDir. The launcher starts this script and reads StatusFile for progress.
+# Downloads one XenoTerra game version, checks it, and installs it into
+# GameDir\versions\<version>. The launcher starts this script and reads
+# StatusFile for progress.
 # StatusFile format: phase|percent|message   (phases: manifest, download,
-# extract, done, error). Saved worlds are never overwritten or removed.
+# extract, done, error).
+# Saved worlds (GameDir\worlds) and custom sounds (GameDir\sounds) are never
+# overwritten or removed.
 
 $ErrorActionPreference = "Stop"
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
@@ -32,27 +36,49 @@ function Get-TextNoCache {
     finally { $client.Dispose() }
 }
 
+function Get-VersionSlug {
+    param([string]$Version)
+    $slug = ([string]$Version).Trim()
+    $slug = ($slug -replace '[^A-Za-z0-9._-]+', '-').Trim('-')
+    if (-not $slug) { $slug = "version" }
+    return $slug
+}
+
 $zipPath = Join-Path ([IO.Path]::GetTempPath()) ("XenoTerra-game-" + [Guid]::NewGuid().ToString("N") + ".zip")
 $extractDir = Join-Path ([IO.Path]::GetTempPath()) ("XenoTerra-game-" + [Guid]::NewGuid().ToString("N"))
 
 try {
-    Write-Status "manifest" 5 "Checking the latest game version..."
+    Write-Status "manifest" 5 "Checking the game version list..."
     $manifestRequestUrl = $ManifestUrl
     if ($manifestRequestUrl.IndexOf("?") -ge 0) { $manifestRequestUrl += "&t=" + [DateTime]::UtcNow.Ticks }
     else { $manifestRequestUrl += "?t=" + [DateTime]::UtcNow.Ticks }
     $manifest = (Get-TextNoCache $manifestRequestUrl) | ConvertFrom-Json
     if (-not $manifest -or -not $manifest.url) { throw "The game version file has no download link." }
 
-    $version = ([string]$manifest.version).Trim()
-    $url = ([string]$manifest.url).Trim()
+    # Pick the requested version from the history, or the latest one.
+    $entry = $manifest
+    $wanted = ([string]$TargetVersion).Trim()
+    if ($wanted -and $manifest.versions) {
+        foreach ($candidate in @($manifest.versions)) {
+            if ($candidate -and ([string]$candidate.version).Trim() -eq $wanted) {
+                $entry = $candidate
+                break
+            }
+        }
+    }
+
+    $version = ([string]$entry.version).Trim()
+    if (-not $version) { $version = ([string]$manifest.version).Trim() }
+    $url = ([string]$entry.url).Trim()
+    if (-not $url) { $url = ([string]$manifest.url).Trim() }
     if ($url -notmatch '^https?://') {
         $base = $ManifestUrl.Substring(0, $ManifestUrl.LastIndexOf('/') + 1)
         $url = $base + $url.TrimStart('/')
     }
     $expectedHash = ""
-    if ($manifest.sha256) { $expectedHash = ([string]$manifest.sha256).Trim().ToLowerInvariant() }
+    if ($entry.sha256) { $expectedHash = ([string]$entry.sha256).Trim().ToLowerInvariant() }
     $expectedSize = 0
-    try { if ($manifest.size) { $expectedSize = [int64]$manifest.size } } catch { }
+    try { if ($entry.size) { $expectedSize = [int64]$entry.size } } catch { }
 
     Write-Status "download" 8 "Downloading XenoTerra $version..."
     $request = [Net.HttpWebRequest]::Create($url)
@@ -121,20 +147,61 @@ try {
         throw "The downloaded package does not contain XenoterraEngine.exe."
     }
     if (Get-Process -Name "XenoterraEngine" -ErrorAction SilentlyContinue) {
-        throw "Close XenoTerra before you install an update."
+        throw "Close XenoTerra before you install or update it."
     }
 
-    if (-not (Test-Path -LiteralPath $GameDir)) { New-Item -ItemType Directory -Path $GameDir -Force | Out-Null }
-    $oldExe = Join-Path $GameDir "XenoterraEngine.exe"
+    # Each version has its own folder: GameDir\versions\<version>.
+    $versionsDir = Join-Path $GameDir "versions"
+    $versionDir = Join-Path $versionsDir (Get-VersionSlug $version)
+    if (-not (Test-Path -LiteralPath $versionDir)) { New-Item -ItemType Directory -Path $versionDir -Force | Out-Null }
+
+    $oldExe = Join-Path $versionDir "XenoterraEngine.exe"
     if (Test-Path -LiteralPath $oldExe) { Remove-Item -LiteralPath $oldExe -Force }
-    $oldTextures = Join-Path $GameDir "textures"
+    $oldTextures = Join-Path $versionDir "textures"
     if (Test-Path -LiteralPath $oldTextures) { Remove-Item -LiteralPath $oldTextures -Recurse -Force }
 
     foreach ($item in @(Get-ChildItem -LiteralPath $sourceRoot -Force)) {
         if ($item.Name -ieq "worlds") { continue }
-        Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $GameDir $item.Name) -Recurse -Force
+        if ($item.Name -ieq "sounds") {
+            # Copy default sounds only when they are missing, so custom sounds
+            # the player added are never overwritten.
+            $destSounds = Join-Path $versionDir "sounds"
+            if ($item.PSIsContainer) {
+                if (-not (Test-Path -LiteralPath $destSounds)) { New-Item -ItemType Directory -Path $destSounds -Force | Out-Null }
+                foreach ($soundFile in @(Get-ChildItem -LiteralPath $item.FullName -Force)) {
+                    $soundTarget = Join-Path $destSounds $soundFile.Name
+                    if (-not (Test-Path -LiteralPath $soundTarget)) {
+                        Copy-Item -LiteralPath $soundFile.FullName -Destination $soundTarget -Recurse -Force
+                    }
+                }
+            }
+            continue
+        }
+        Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $versionDir $item.Name) -Recurse -Force
     }
-    [IO.File]::WriteAllText((Join-Path $GameDir "installed-version.txt"), $version, (New-Object Text.UTF8Encoding($false)))
+    [IO.File]::WriteAllText((Join-Path $versionDir "installed-version.txt"), $version, (New-Object Text.UTF8Encoding($false)))
+
+    # Shared worlds folder for all versions. Older builds read worlds next to
+    # the exe, so link that folder to the shared one (junctions need no admin).
+    $sharedWorlds = Join-Path $GameDir "worlds"
+    if (-not (Test-Path -LiteralPath $sharedWorlds)) { New-Item -ItemType Directory -Path $sharedWorlds -Force | Out-Null }
+    $worldsLink = Join-Path $versionDir "worlds"
+    if (-not (Test-Path -LiteralPath $worldsLink)) {
+        try { New-Item -ItemType Junction -Path $worldsLink -Target $sharedWorlds | Out-Null } catch { }
+    }
+
+    # Shared sounds folder for all versions. Custom files are kept.
+    $sharedSounds = Join-Path $GameDir "sounds"
+    if (-not (Test-Path -LiteralPath $sharedSounds)) { New-Item -ItemType Directory -Path $sharedSounds -Force | Out-Null }
+    $packageSounds = Join-Path $sourceRoot "sounds"
+    if (Test-Path -LiteralPath $packageSounds) {
+        foreach ($soundFile in @(Get-ChildItem -LiteralPath $packageSounds -Force)) {
+            $soundTarget = Join-Path $sharedSounds $soundFile.Name
+            if (-not (Test-Path -LiteralPath $soundTarget)) {
+                Copy-Item -LiteralPath $soundFile.FullName -Destination $soundTarget -Recurse -Force
+            }
+        }
+    }
 
     Write-Status "done" 100 "XenoTerra $version is installed."
     exit 0

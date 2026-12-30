@@ -13,7 +13,9 @@ namespace Styles
     inline const int ScreenHeight = 1080;
 
     // ---- Version ----
-    inline const char* GameVersion = "25";
+    // Change this to release a new version. It is saved into every world file
+    // and into the game package, so the launcher can keep every version.
+    inline const char* game_version = "v0.0.1 - Alpha";
 
     // ---- Background ----
     inline const Color AppBg       = Color{ 245, 245, 250, 255 };

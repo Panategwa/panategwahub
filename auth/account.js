@@ -68,6 +68,8 @@ let viewedProfileLoadKey = "";
 let viewedProfileLoadVersion = 0;
 const directMessageReadInFlight = new Set();
 const directMessageReadRequested = new Set();
+// True when a render was skipped because the user is selecting text.
+let selectionRenderPending = false;
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -1571,7 +1573,31 @@ function renderNotifications(state) {
   syncNotificationHistoryButtons();
 }
 
+function hasActiveTextSelection() {
+  // While text is selected, do not replace the DOM. A live update (for
+  // example the site-time refresh or a message sync) would otherwise delete
+  // the selected nodes and clear the selection before the user can copy.
+  try {
+    const selection = window.getSelection ? window.getSelection() : null;
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return false;
+    return String(selection).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function flushSelectionRender() {
+  if (!selectionRenderPending) return;
+  if (hasActiveTextSelection()) return;
+  renderAll(currentState);
+}
+
 function renderAll(state) {
+  if (hasActiveTextSelection()) {
+    selectionRenderPending = true;
+    return;
+  }
+  selectionRenderPending = false;
   const user = resolvedUser(state);
   const profile = resolvedProfile(state) || {};
   ensureViewedProfileLoaded(state);
@@ -1754,6 +1780,17 @@ function bindNavigation() {
   document.addEventListener("click", onDocumentClick);
   accountUnsubs.push(() => document.removeEventListener("click", onSectionClick));
   accountUnsubs.push(() => document.removeEventListener("click", onDocumentClick));
+
+  // Once the selection is cleared (copy, click away, Esc), apply the update
+  // that was held back while the text was selected.
+  const onSelectionChange = () => flushSelectionRender();
+  const onPointerUp = () => window.setTimeout(flushSelectionRender, 0);
+  document.addEventListener("selectionchange", onSelectionChange);
+  document.addEventListener("mouseup", onPointerUp);
+  document.addEventListener("keyup", onPointerUp);
+  accountUnsubs.push(() => document.removeEventListener("selectionchange", onSelectionChange));
+  accountUnsubs.push(() => document.removeEventListener("mouseup", onPointerUp));
+  accountUnsubs.push(() => document.removeEventListener("keyup", onPointerUp));
 }
 
 function bindFriends() {

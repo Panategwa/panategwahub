@@ -42,7 +42,7 @@ static const float HEIGHT_RATE = 16.0f;        // how fast the body lowers/raise
 // --- Stamina ---
 static const float SPRINT_STAMINA_RATE = 2.0f;   // per second of sprinting
 static const float SLIDE_STAMINA_RATE = 5.0f;    // per second of sliding
-static const float JUMP_STAMINA_RATE = 5.0f;     // 1 stamina per 0.2 s of charging
+static const float JUMP_STAMINA_RATE = 5.0f;     // 1 stamina per 0.2 s of charging (a full jump)
 static const float STAMINA_REGEN_RATE = 12.5f;   // per second when resting
 static const float SPRINT_END_DELAY = 0.5f;      // wait before stamina comes back
 
@@ -54,9 +54,9 @@ static const float SLIDE_DECEL = 2.2f;        // speed lost per second
 static const float SLIDE_COOLDOWN = 5.0f;     // wait after a slide ends
 
 // --- Charged jump ---
-static const float JUMP_HOLD_MAX = 1.0f;      // longest charge in seconds
+static const float JUMP_HOLD_MAX = 0.2f;      // longest charge in seconds
 static const float JUMP_SPEED_MIN = 4.7f;     // short tap
-static const float JUMP_SPEED_MAX = 7.2f;     // full 1 second charge
+static const float JUMP_SPEED_MAX = 7.2f;     // full charge (0.2 s hold)
 static const float JUMP_CHARGE_DROP = 0.35f;  // body lowers up to this while charging
 static const float JUMP_CHARGE_SLOW = 0.65f;  // move speed factor while charging
 
@@ -407,7 +407,7 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
     float lowSeverity = LowHealthSeverity(player);
     float speedFactor = 1.0f - 0.42f * lowSeverity;   // walking, running, swimming
     float jumpPowerFactor = 1.0f - 0.30f * lowSeverity; // jump height
-    float jumpChargeFactor = 1.0f - 0.50f * lowSeverity; // time to charge a jump
+    float jumpChargeFactor = 1.0f - 0.50f * lowSeverity; // charge speed at low health
 
     // Cooldown counts down all the time, even in the air.
     if (player.slideCooldown > 0.0f)

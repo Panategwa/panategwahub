@@ -211,7 +211,7 @@ int main(int argc, char** argv)
     if (GetSettings().vsync)
         SetConfigFlags(FLAG_VSYNC_HINT);
 
-    std::string windowTitle = std::string("Xenoterra v") + Styles::GameVersion;
+    std::string windowTitle = std::string("Xenoterra ") + Styles::game_version;
     InitWindow(dev.windowed ? 1280 : screenWidth, dev.windowed ? 720 : screenHeight, windowTitle.c_str());
     if (!dev.windowed)
         ToggleFullscreen();

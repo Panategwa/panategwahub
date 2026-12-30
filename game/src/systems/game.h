@@ -33,6 +33,7 @@ struct WorldData
 {
     std::string name;
     bool friendsAllowed = false;
+    std::string gameVersion; // version that saved this world; empty for old saves
 };
 
 enum class PauseMenuAction
@@ -352,6 +353,7 @@ struct Game
     bool warnedThirst = false;
     RenderTexture2D target;
     std::string currentWorldName = "";
+    std::string worldGameVersion = ""; // game_version loaded from the current world file
     bool friendsAllowed = false;
     float saveToastTimer = 0.0f; // > 0 while the "World saved" notice is shown
 
@@ -440,3 +442,7 @@ bool IsValidWorldName(const std::string& worldName);
 bool WorldExists(const std::string& worldName);
 bool DeleteWorld(const std::string& worldName);
 bool RenameWorld(const std::string& oldName, const std::string& newName);
+// True when a saved world version is not the current game_version.
+bool IsOldWorldVersion(const std::string& savedVersion);
+// Readable label for a saved world version ("an older version" when empty).
+std::string WorldVersionLabel(const std::string& savedVersion);

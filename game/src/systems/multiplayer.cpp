@@ -6,6 +6,7 @@
 #include "crafting.h"
 #include "audio.h"
 #include "settings.h"
+#include "../ui/styles.h"
 
 #include <algorithm>
 #include <cmath>
@@ -199,6 +200,8 @@ bool MultiplayerHostWorld(Game& game, const std::string& worldName, std::string&
         error = "Could not load that world.";
         return false;
     }
+    bool oldWorldVersion = IsOldWorldVersion(game.worldGameVersion);
+    std::string oldWorldLabel = WorldVersionLabel(game.worldGameVersion);
 
     g_selfUid = uid;
     g_selfName = username.empty() ? std::string("Player") : username;
@@ -217,6 +220,11 @@ bool MultiplayerHostWorld(Game& game, const std::string& worldName, std::string&
     }
     g_status = "Hosting \"" + worldName + "\" on port " + std::to_string(MultiplayerPort()) + ".";
     AddChat(game, "", "World is open on port " + std::to_string(MultiplayerPort()) + ". Friends can join from Multiplayer.", false, 12.0f);
+    if (oldWorldVersion)
+    {
+        AddChat(game, "", "Warning: this world was saved with " + oldWorldLabel + ". You are running " + Styles::game_version + ".", false, 15.0f);
+        ShowGameMessage(game, "Warning: this is an old-version world.");
+    }
     game.state = GameState::Playing;
     return true;
 }
@@ -861,6 +869,8 @@ void MultiplayerUpdate(Game& game, float dt)
             bool savedBleeding = game.player.bleeding;
             float savedBleedTimer = game.player.bleedTimer;
             LoadWorldFromText(game, worldText, "Multiplayer");
+            bool oldHostWorldVersion = IsOldWorldVersion(game.worldGameVersion);
+            std::string oldHostWorldLabel = WorldVersionLabel(game.worldGameVersion);
             game.player.hunger = savedHunger;
             game.player.thirst = savedThirst;
             game.player.health = savedHealth;
@@ -885,6 +895,11 @@ void MultiplayerUpdate(Game& game, float dt)
             g_status.clear();
             AudioPlay(GameSound::Join);
             AddChat(game, "", rejoin ? "Reconnected to " + g_hostName + "'s world." : "Joined " + g_hostName + "'s world.", false, 10.0f);
+            if (oldHostWorldVersion)
+            {
+                AddChat(game, "", "Warning: this world was saved with " + oldHostWorldLabel + ". You are running " + Styles::game_version + ". Some things may not work correctly.", false, 15.0f);
+                ShowGameMessage(game, "Warning: this world was made with an older version.");
+            }
             MpLog("WELCOME: joined %s's world as %s (%s)%s", g_hostName.c_str(), g_selfName.c_str(), g_selfUid.c_str(), rejoin ? " [rejoin]" : "");
         }
         else if (tag == "DENIED" && f.size() >= 2)
