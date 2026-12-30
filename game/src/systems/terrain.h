@@ -23,8 +23,17 @@ namespace Terrain
     constexpr float WaterLevel = 0.0f;        // every basin below this holds water
     constexpr float FloatDepth = 0.9f;        // feet sink this far under the water
 
+    // Small impact crater around the crashed ship near the spawn point.
+    constexpr float CrashX = 0.0f;
+    constexpr float CrashZ = 45.0f;
+    constexpr float CrashRadius = 6.5f;
+
     // Builds the heightmap for the given seed.
     void Generate(unsigned int seed);
+
+    // True when the point lies inside the brown impact crater (used for the
+    // brown ground layer and for keeping plants and trees away from it).
+    bool InCrashCrater(float x, float z, float extraRadius = 0.0f);
 
     // Ground height at a world position (bilinear sample between grid points).
     float Height(float x, float z);

@@ -293,29 +293,50 @@ namespace Sky
                     Color rayColor = MixColor(Color{ 255, 190, 110, 255 }, Color{ 255, 244, 214, 255 }, s.daylight);
                     float beamBase = vis * (0.35f + 0.65f * s.daylight);
 
+                    // Soft shafts of light. Each shaft is a narrow quad that
+                    // widens with distance and fades to nothing at the tip.
+                    // Two layers (wide dim glow and thin bright beams) give a
+                    // natural look instead of a hard starburst.
                     rlDisableDepthMask();
                     rlDisableBackfaceCulling();
                     BeginBlendMode(BLEND_ADDITIVE);
                     rlBegin(RL_TRIANGLES);
-                    for (int i = 0; i < 26; i++)
+                    auto shaft = [&](float angle, float halfAngle, float inner, float length, int baseAlpha) {
+                        Vector3 tipDir = Vector3Add(Vector3Scale(right, std::cos(angle)), Vector3Scale(upv, std::sin(angle)));
+                        Vector3 leftDir = Vector3Add(Vector3Scale(right, std::cos(angle - halfAngle)), Vector3Scale(upv, std::sin(angle - halfAngle)));
+                        Vector3 rightDir = Vector3Add(Vector3Scale(right, std::cos(angle + halfAngle)), Vector3Scale(upv, std::sin(angle + halfAngle)));
+                        float midDist = inner + length * 0.42f;
+                        float midHalf = halfAngle * 2.2f;
+                        Vector3 midLeftDir = Vector3Add(Vector3Scale(right, std::cos(angle - midHalf)), Vector3Scale(upv, std::sin(angle - midHalf)));
+                        Vector3 midRightDir = Vector3Add(Vector3Scale(right, std::cos(angle + midHalf)), Vector3Scale(upv, std::sin(angle + midHalf)));
+                        Vector3 bL = Vector3Add(p, Vector3Scale(leftDir, inner));
+                        Vector3 bR = Vector3Add(p, Vector3Scale(rightDir, inner));
+                        Vector3 mL = Vector3Add(p, Vector3Scale(midLeftDir, midDist));
+                        Vector3 mR = Vector3Add(p, Vector3Scale(midRightDir, midDist));
+                        Vector3 tip = Vector3Add(p, Vector3Scale(tipDir, inner + length));
+                        int midAlpha = baseAlpha + baseAlpha / 4;
+                        if (midAlpha > 255) midAlpha = 255;
+                        auto v = [&](Vector3 pos, int alpha) {
+                            rlColor4ub(rayColor.r, rayColor.g, rayColor.b, (unsigned char)alpha);
+                            rlVertex3f(pos.x, pos.y, pos.z);
+                        };
+                        v(bL, baseAlpha); v(bR, baseAlpha); v(mR, midAlpha);
+                        v(bL, baseAlpha); v(mR, midAlpha); v(mL, midAlpha);
+                        v(mL, midAlpha); v(mR, midAlpha); v(tip, 0);
+                    };
+                    const float inner = 52.0f;
+                    for (int pass = 0; pass < 2; pass++)
                     {
-                        float a = PI2 * (float)i / 26.0f + 0.11f + 0.07f * Hash01(i, 5u);
-                        float len = (0.40f + 0.70f * Hash01(i, 23u)) * 460.0f;
-                        float inner = 50.0f;
-                        Vector3 d = Vector3Add(Vector3Scale(right, std::cos(a)), Vector3Scale(upv, std::sin(a)));
-                        Vector3 perp = Vector3Add(Vector3Scale(right, -std::sin(a)), Vector3Scale(upv, std::cos(a)));
-                        Vector3 base = Vector3Add(p, Vector3Scale(d, inner));
-                        Vector3 tip = Vector3Add(p, Vector3Scale(d, inner + len));
-                        Vector3 v1 = Vector3Subtract(base, Vector3Scale(perp, 2.5f));
-                        Vector3 v2 = Vector3Add(base, Vector3Scale(perp, 2.5f));
-                        int ai = (int)(beamBase * (55.0f + 75.0f * Hash01(i, 67u)));
-                        if (ai > 255) ai = 255;
-                        rlColor4ub(rayColor.r, rayColor.g, rayColor.b, (unsigned char)ai);
-                        rlVertex3f(v1.x, v1.y, v1.z);
-                        rlColor4ub(rayColor.r, rayColor.g, rayColor.b, (unsigned char)ai);
-                        rlVertex3f(v2.x, v2.y, v2.z);
-                        rlColor4ub(rayColor.r, rayColor.g, rayColor.b, 0);
-                        rlVertex3f(tip.x, tip.y, tip.z);
+                        int count = (pass == 0) ? 8 : 12;
+                        for (int i = 0; i < count; i++)
+                        {
+                            float a = PI2 * ((float)i + 0.28f * Hash01(i, pass * 31 + 5u)) / (float)count + pass * 0.19f;
+                            float halfAngle = (pass == 0 ? 0.055f : 0.016f) * (0.65f + 0.75f * Hash01(i, pass * 17 + 23u));
+                            float len = (pass == 0 ? 380.0f : 480.0f) * (0.55f + 0.65f * Hash01(i, pass * 13 + 67u));
+                            int baseAlpha = (int)(beamBase * (pass == 0 ? (6.0f + 8.0f * Hash01(i, 91u)) : (9.0f + 12.0f * Hash01(i, 97u))));
+                            if (baseAlpha > 255) baseAlpha = 255;
+                            shaft(a, halfAngle, inner, len, baseAlpha);
+                        }
                     }
                     rlEnd();
                     EndBlendMode();

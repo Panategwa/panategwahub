@@ -222,6 +222,7 @@ struct BoxCollider
     Vector3 center;
     Vector3 halfSize;
     bool placed = false;   // true for stone blocks placed by the player
+    bool fixed = false;    // true for static crash-site parts (ship, rim rocks)
     bool tree = false;     // true for a tree trunk (chopped with the pickaxe)
     int treeKind = 0;      // TreeKind; 0 = oak for old blocks
     int fruit = 0;         // apples left on an apple tree
@@ -320,10 +321,11 @@ inline float HeartbeatPulse(float phase)
     return v > 1.0f ? 1.0f : v;
 }
 
-// Where the player spawns in a world: the deck of the ship base.
+// Where the player spawns in a world: just outside the crash crater, looking
+// at the crashed ship.
 inline Vector3 ShipSpawnPoint()
 {
-    return { 0.0f, 0.0f, 40.0f };
+    return { 0.0f, 0.0f, 32.0f };
 }
 
 // Eye height above the feet. The eye stays 0.6 above the top of the body box,

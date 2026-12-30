@@ -477,6 +477,8 @@ static bool ApplyEvent(Game& game, const std::string& payload, const std::string
         for (size_t i = 0; i < game.boulders.size(); i++)
         {
             const BoxCollider& box = game.boulders[i];
+            if (box.fixed)
+                continue;
             if (std::fabs(box.center.x - x) < 0.25f && std::fabs(box.center.y - y) < 0.25f &&
                 std::fabs(box.center.z - z) < 0.25f)
             {

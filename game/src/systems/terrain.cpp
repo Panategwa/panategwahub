@@ -302,6 +302,47 @@ namespace Terrain
                 }
             }
         }
+
+        // Carve the small brown impact crater around the crashed ship. The
+        // centre is a shallow bowl; the rim is slightly raised and blends
+        // softly into the flat spawn ground. Physics and the drawn mesh use
+        // this same height grid, so the player walks down into the crater.
+        const float craterDepth = 0.90f;
+        const float craterRim = 0.24f;
+        const float craterBlend = 2.2f;
+        for (int j = 0; j < Resolution; j++)
+        {
+            for (int i = 0; i < Resolution; i++)
+            {
+                float x = -HalfSize + i * Step;
+                float z = -HalfSize + j * Step;
+                float dx = x - CrashX;
+                float dz = z - CrashZ;
+                float d = std::sqrt(dx * dx + dz * dz);
+                if (d > CrashRadius + craterBlend)
+                    continue;
+                if (d <= CrashRadius)
+                {
+                    float t = d / CrashRadius;
+                    float bowl = spawnHeight - craterDepth * (1.0f - t * t) + craterRim * t * t * t * t;
+                    g_heights[j][i] = bowl;
+                }
+                else
+                {
+                    float edgeHeight = spawnHeight + craterRim;
+                    float t = Smooth((d - CrashRadius) / craterBlend);
+                    g_heights[j][i] = edgeHeight * (1.0f - t) + g_heights[j][i] * t;
+                }
+            }
+        }
+    }
+
+    bool InCrashCrater(float x, float z, float extraRadius)
+    {
+        float dx = x - CrashX;
+        float dz = z - CrashZ;
+        float r = CrashRadius + extraRadius;
+        return dx * dx + dz * dz <= r * r;
     }
 
     float Height(float x, float z)
