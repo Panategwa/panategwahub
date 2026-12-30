@@ -454,7 +454,8 @@ void DrawChatOverlay(Game& game, int screenWidth, int screenHeight)
         }
     }
 
-    int baseY = screenHeight - 138;
+    // Above the large stat bars in the bottom-left corner.
+    int baseY = screenHeight - 300;
     for (int i = (int)game.chatLog.size() - 1; i >= 0; i--)
     {
         const ChatEntry& entry = game.chatLog[i];
@@ -469,7 +470,7 @@ void DrawChatOverlay(Game& game, int screenWidth, int screenHeight)
 
     if (game.chatTyping)
     {
-        Rectangle box = { (float)(screenWidth / 2 - 400), (float)(screenHeight - 150), 800.0f, 46.0f };
+        Rectangle box = { (float)(screenWidth / 2 - 400), (float)(screenHeight - 340), 800.0f, 46.0f };
         DrawRectangleRounded(box, 0.25f, 8, Color{ 16, 22, 40, 235 });
         DrawRectangleRoundedLinesEx(box, 0.25f, 8, 2.0f, Color{ 120, 160, 230, 255 });
         DrawText("Say:", (int)box.x + 14, (int)box.y + 11, 22, Color{ 160, 185, 230, 255 });

@@ -25,6 +25,8 @@ static Color GetItemIconColor(ItemType type)
         case ItemType::Bush: return Color{ 34, 104, 48, 255 };
         case ItemType::Apple: return Color{ 206, 44, 48, 255 };
         case ItemType::Berries: return Color{ 150, 40, 120, 255 };
+        case ItemType::Bandage: return Color{ 236, 232, 220, 255 };
+        case ItemType::Medkit: return Color{ 215, 65, 65, 255 };
         default: return Color{ 140, 140, 140, 255 };
     }
 }
@@ -49,6 +51,8 @@ static const char* GetItemIconLetter(ItemType type)
         case ItemType::Bush: return "U";
         case ItemType::Apple: return "A";
         case ItemType::Berries: return "E";
+        case ItemType::Bandage: return "D";
+        case ItemType::Medkit: return "+";
         default: return "";
     }
 }

@@ -19,11 +19,15 @@ enum class GameSound
     Leave,
     Drink,
     Eat,
-    Hurt
+    Hurt,
+    Heartbeat
 };
 
 void AudioInit();
 void AudioShutdown();
 void AudioPlay(GameSound sound);
+// Low-health heartbeat. strength is 0..1 and sets volume and pitch.
+// The caller plays it once per beat, on the same beat as the screen pulse.
+void AudioPlayHeartbeat(float strength);
 // master and effects are 0..1. The applied volume is master * effects.
 void AudioSetVolumes(float master, float effects);

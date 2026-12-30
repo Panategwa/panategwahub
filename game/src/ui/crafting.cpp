@@ -12,6 +12,8 @@ static Color GetRecipeColor(ItemType type)
         case ItemType::Campfire: return Color{ 255, 150, 40, 255 };
         case ItemType::Pickaxe: return Color{ 120, 135, 160, 255 };
         case ItemType::Block: return Color{ 175, 175, 182, 255 };
+        case ItemType::Bandage: return Color{ 236, 232, 220, 255 };
+        case ItemType::Medkit: return Color{ 215, 65, 65, 255 };
         default: return Color{ 140, 140, 140, 255 };
     }
 }
@@ -23,17 +25,19 @@ static const char* GetRecipeLetter(ItemType type)
         case ItemType::Campfire: return "C";
         case ItemType::Pickaxe: return "K";
         case ItemType::Block: return "B";
+        case ItemType::Bandage: return "D";
+        case ItemType::Medkit: return "+";
         default: return "?";
     }
 }
 
 void DrawCraftingOverlay(Game& game, int screenWidth, int screenHeight)
 {
-    const int panelW = 1000;
-    const int rowH = 104;
-    const int rowGap = 14;
-    const int headerH = 104;
-    const int footerH = 62;
+    const int panelW = 1180;
+    const int rowH = 112;
+    const int rowGap = 16;
+    const int headerH = 114;
+    const int footerH = 70;
     const int recipeCount = (int)RecipeId::Count;
     const int panelH = headerH + recipeCount * (rowH + rowGap) + footerH;
 
@@ -47,11 +51,11 @@ void DrawCraftingOverlay(Game& game, int screenWidth, int screenHeight)
     DrawRectangle(0, 0, screenWidth, screenHeight, Color{ 0, 0, 0, 120 });
     DrawPanelBox(panel, Color{ 20, 26, 46, 248 }, Color{ 110, 136, 194, 255 }, 0.04f, 3.0f);
 
-    DrawText("Crafting", (int)panel.x + 28, (int)panel.y + 18, 36, RAYWHITE);
+    DrawText("Crafting", (int)panel.x + 32, (int)panel.y + 16, 42, RAYWHITE);
     const char* hint = "Press C to close";
-    DrawText(hint, (int)(panel.x + panelW - 28 - MeasureText(hint, 22)), (int)panel.y + 26, 22, Color{ 170, 185, 215, 255 });
+    DrawText(hint, (int)(panel.x + panelW - 32 - MeasureText(hint, 26)), (int)panel.y + 24, 26, Color{ 180, 195, 225, 255 });
     DrawText("Gather rocks, sticks and plants in the world, then turn them into useful things.",
-        (int)panel.x + 28, (int)panel.y + 64, 20, Color{ 170, 185, 215, 255 });
+        (int)panel.x + 32, (int)panel.y + 70, 23, Color{ 180, 195, 225, 255 });
 
     // Any rock counts as Rock and any stick, twig or branch counts as Stick.
     auto CountForRecipe = [&](ItemType ingredient) -> int {
@@ -82,26 +86,26 @@ void DrawCraftingOverlay(Game& game, int screenWidth, int screenHeight)
         DrawRectangleRoundedLinesEx(row, 0.16f, 8, 1.5f, Color{ 72, 90, 130, 255 });
 
         // Result icon
-        Rectangle icon = { row.x + 18, row.y + 22, 60, 60 };
+        Rectangle icon = { row.x + 20, row.y + 22, 68, 68 };
         DrawRectangleRec(icon, GetRecipeColor(recipe.output));
         DrawRectangleLinesEx(icon, 2.0f, Color{ 20, 24, 34, 255 });
-        DrawText(GetRecipeLetter(recipe.output), (int)icon.x + 18, (int)icon.y + 14, 32, BLACK);
+        DrawText(GetRecipeLetter(recipe.output), (int)icon.x + 22, (int)icon.y + 14, 38, BLACK);
         if (recipe.outputCount > 1)
         {
             const char* countText = TextFormat("x%d", recipe.outputCount);
-            DrawText(countText, (int)(row.x + 18), (int)(row.y + 82), 16, Color{ 190, 200, 220, 255 });
+            DrawText(countText, (int)(row.x + 20), (int)(row.y + 92), 17, Color{ 190, 200, 220, 255 });
         }
 
         // Name and description
-        DrawText(recipe.name, (int)row.x + 96, (int)row.y + 12, 28, RAYWHITE);
-        DrawText(recipe.description, (int)row.x + 96, (int)row.y + 46, 18, Color{ 190, 200, 220, 255 });
+        DrawText(recipe.name, (int)row.x + 108, (int)row.y + 10, 32, RAYWHITE);
+        DrawText(recipe.description, (int)row.x + 108, (int)row.y + 50, 20, Color{ 200, 210, 228, 255 });
 
         // Materials: "Needs: 3 Rock (have 1)   2 Stick (have 5)"
-        int mx = (int)row.x + 96;
-        int my = (int)row.y + 74;
+        int mx = (int)row.x + 108;
+        int my = (int)row.y + 82;
         const char* needs = "Needs:";
-        DrawText(needs, mx, my, 18, Color{ 170, 185, 215, 255 });
-        mx += MeasureText(needs, 18) + 8;
+        DrawText(needs, mx, my, 20, Color{ 180, 195, 225, 255 });
+        mx += MeasureText(needs, 20) + 8;
         for (int k = 0; k < recipe.inputCount; k++)
         {
             const RecipeIngredient& ingredient = recipe.inputs[k];
@@ -109,12 +113,12 @@ void DrawCraftingOverlay(Game& game, int screenWidth, int screenHeight)
             bool enough = have >= ingredient.count;
             char part[80];
             std::snprintf(part, sizeof(part), "%d %s (have %d)", ingredient.count, GetItemTypeName(ingredient.type), have);
-            DrawText(part, mx, my, 18, enough ? Color{ 140, 225, 140, 255 } : Color{ 240, 130, 130, 255 });
-            mx += MeasureText(part, 18) + 22;
+            DrawText(part, mx, my, 20, enough ? Color{ 150, 235, 150, 255 } : Color{ 245, 135, 135, 255 });
+            mx += MeasureText(part, 20) + 22;
         }
 
         // Craft button
-        Rectangle craftBtn = { row.x + row.width - 170, row.y + 28, 150, 50 };
+        Rectangle craftBtn = { row.x + row.width - 190, row.y + 30, 165, 56 };
         bool clicked = DrawUiButton(craftBtn, "Craft",
             canCraft ? Color{ 150, 220, 150, 255 } : Color{ 120, 124, 136, 255 });
         if (clicked && canCraft)

@@ -10,10 +10,12 @@
 namespace
 {
     const int SHADOW_SIZE = 2048;
-    const float SHADOW_HALF = 52.0f;     // half size of the covered square (world units)
-    const float LIGHT_DISTANCE = 140.0f; // light camera distance from the centre
+    // The covered square is wide so shadows stay visible when you look at the
+    // land ahead, not only at your feet. The map cost is the same at any size.
+    const float SHADOW_HALF = 90.0f;     // half size of the covered square (world units)
+    const float LIGHT_DISTANCE = 200.0f; // light camera distance from the centre
     const float LIGHT_NEAR = 1.0f;
-    const float LIGHT_FAR = 320.0f;
+    const float LIGHT_FAR = 460.0f;
 
     Shader g_depthShader = { 0 };
     Shader g_sceneShader = { 0 };

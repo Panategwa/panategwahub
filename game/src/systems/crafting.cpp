@@ -25,6 +25,18 @@ static const Recipe RECIPES[] =
         { { ItemType::Rock, 2 }, { ItemType::Empty, 0 } }, 1,
         ItemType::Block, 2
     },
+    {
+        RecipeId::Bandage, "Bandage",
+        "Select it and press F: +10 health and stops bleeding. Hold E near a hurt friend to bandage them.",
+        { { ItemType::Plant, 2 }, { ItemType::Stick, 1 } }, 2,
+        ItemType::Bandage, 1
+    },
+    {
+        RecipeId::Medkit, "Medkit",
+        "Hold E near a fallen friend within 10 seconds of their death to revive them with 10 health.",
+        { { ItemType::Bandage, 1 }, { ItemType::Herb, 1 } }, 2,
+        ItemType::Medkit, 1
+    },
 };
 
 const Recipe& GetRecipe(RecipeId id)

@@ -46,6 +46,10 @@ static const char* GetItemDescription(ItemType type)
             return "A fresh apple. Select it and press F to eat. Restores hunger and a little thirst.";
         case ItemType::Berries:
             return "Sweet berries. Select them and press F to eat. Restores hunger.";
+        case ItemType::Bandage:
+            return "Select it and press F: restores 10 health and stops bleeding. Hold E near a hurt friend to bandage them.";
+        case ItemType::Medkit:
+            return "Hold E near a fallen friend within 10 seconds of their death to revive them with 10 health.";
         case ItemType::Empty:
         default:
             return "This slot is empty.";

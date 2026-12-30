@@ -633,6 +633,56 @@ static bool ApplyEvent(Game& game, const std::string& payload, const std::string
                 plant.variant = 0;
         return true;
     }
+
+    if (f[0] == "REVIVE" && f.size() >= 2)
+    {
+        // A Medkit was used on this player: bring them back with 10 health.
+        std::string targetUid = f[1];
+        for (auto& remote : game.remotePlayers)
+        {
+            if (remote.uid == targetUid)
+            {
+                remote.dead = false;
+                remote.deadAge = 0.0f;
+            }
+        }
+        if (targetUid == g_selfUid && game.player.dead)
+        {
+            game.player.dead = false;
+            game.player.health = std::min(game.player.maxHealth, 10.0f);
+            game.player.bleeding = false;
+            game.player.bleedTimer = 0.0f;
+            game.player.heartPhase = 0.0f;
+            game.player.velocity = { 0.0f, 0.0f, 0.0f };
+            if (game.state == GameState::Dead)
+                game.state = GameState::Playing;
+            ShowGameMessage(game, "You were revived. Health 10.");
+            AudioPlay(GameSound::Join);
+        }
+        return true;
+    }
+
+    if (f[0] == "HEAL" && f.size() >= 3)
+    {
+        // A bandage was used on this player: +health and stop bleeding.
+        std::string targetUid = f[1];
+        float amount = (float)std::atof(f[2].c_str());
+        bool stopBleed = (f.size() > 3 && std::atoi(f[3].c_str()) != 0);
+        if (!std::isfinite(amount) || amount < 0.0f || amount > 100.0f)
+            return false;
+        if (targetUid == g_selfUid && !game.player.dead)
+        {
+            game.player.health = std::min(game.player.maxHealth, game.player.health + amount);
+            if (stopBleed)
+            {
+                game.player.bleeding = false;
+                game.player.bleedTimer = 0.0f;
+                game.player.bleedTick = 0.0f;
+            }
+            ShowGameMessage(game, "A friend bandaged you.");
+        }
+        return true;
+    }
     return false;
 }
 
@@ -761,7 +811,7 @@ static void HandleMigrate(Game& game, const std::string& line, const std::vector
             return;
         }
         SaveWorld(game, localName);
-        game.state = GameState::Playing;
+        game.state = game.player.dead ? GameState::Dead : GameState::Playing;
         g_status = "You are now the host of \"" + localName + "\".";
         ShowGameMessage(game, "You are now the host.");
         AddChat(game, "", "The old host left. You are now the host. The world stays open.", false, 12.0f);
@@ -807,10 +857,17 @@ void MultiplayerUpdate(Game& game, float dt)
             float savedHunger = game.player.hunger;
             float savedThirst = game.player.thirst;
             float savedHealth = game.player.health;
+            bool savedDead = game.player.dead;
+            bool savedBleeding = game.player.bleeding;
+            float savedBleedTimer = game.player.bleedTimer;
             LoadWorldFromText(game, worldText, "Multiplayer");
             game.player.hunger = savedHunger;
             game.player.thirst = savedThirst;
             game.player.health = savedHealth;
+            game.player.dead = savedDead;
+            game.player.bleeding = savedBleeding;
+            game.player.bleedTimer = savedBleedTimer;
+            game.player.heartPhase = 0.0f;
             InitInventory(game.inventory);
             game.player.position.x += 1.5f;
             game.player.position.z += 1.5f;
@@ -824,7 +881,7 @@ void MultiplayerUpdate(Game& game, float dt)
             game.mpWorldName = g_hostName + "'s world";
             game.remotePlayers.clear();
             game.chatLog.clear();
-            game.state = GameState::Playing;
+            game.state = game.player.dead ? GameState::Dead : GameState::Playing;
             g_status.clear();
             AudioPlay(GameSound::Join);
             AddChat(game, "", rejoin ? "Reconnected to " + g_hostName + "'s world." : "Joined " + g_hostName + "'s world.", false, 10.0f);
@@ -936,6 +993,13 @@ void MultiplayerUpdate(Game& game, float dt)
             target->position.z = (float)std::atof(f[5].c_str());
             target->yaw = (float)std::atof(f[6].c_str());
             target->pitch = (float)std::atof(f[7].c_str());
+            bool wasDead = target->dead;
+            target->dead = (f.size() > 8 && std::atoi(f[8].c_str()) != 0);
+            target->bleeding = (f.size() > 10 && std::atoi(f[10].c_str()) != 0);
+            if (target->dead && !wasDead)
+                target->deadAge = 0.0f;
+            if (!target->dead)
+                target->deadAge = 0.0f;
         }
         else if (tag == "LEAVE" && f.size() >= 2)
         {
@@ -997,6 +1061,12 @@ void MultiplayerUpdate(Game& game, float dt)
             i++;
     }
 
+    // Count how long each other player has been dead, for the 10 second
+    // Medkit revive window.
+    for (auto& remote : game.remotePlayers)
+        if (remote.dead)
+            remote.deadAge += dt;
+
     UpdateRedirect(game, dt);
 
     // Send this player's position to the host (or to every client when hosting).
@@ -1006,7 +1076,7 @@ void MultiplayerUpdate(Game& game, float dt)
         g_sendTimer = 0.0f;
         Player& p = game.player;
         std::string state = Fmt(p.position.x) + "|" + Fmt(p.position.y) + "|" + Fmt(p.position.z) + "|" +
-            Fmt(p.yaw) + "|" + Fmt(p.pitch);
+            Fmt(p.yaw) + "|" + Fmt(p.pitch) + "|" + (p.dead ? "1" : "0") + "|0|" + (p.bleeding ? "1" : "0");
         if (game.hostingWorld)
             g_session.Send("P|" + NetEncode(g_selfUid) + "|" + NetEncode(g_selfName) + "|" + state);
         else

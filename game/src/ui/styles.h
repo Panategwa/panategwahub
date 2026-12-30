@@ -94,7 +94,7 @@ namespace Styles
     // ---- Button: Default ----
     inline const Color  ButtonDefaultBg    = Color{ 214, 224, 240, 255 };
     inline const float  ButtonBorderWidth  = 3.0f;
-    inline const float  ButtonFontSize     = 28;
+    inline const float  ButtonFontSize     = 31;
     inline const Color  ButtonTextColor    = BLACK;
 
     // ---- Button: hover state ----

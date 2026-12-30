@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <vector>
 
-static Sound g_sounds[16];
+static Sound g_sounds[20];
 static bool g_ready = false;
 static float g_master = 0.8f;
 static float g_effects = 0.8f;
@@ -177,6 +177,19 @@ void AudioInit()
         return (square * 0.4f + std::sin(2.0f * AUDIO_PI * f * t) * 0.5f) * (1.0f - u);
     });
 
+    // Heartbeat: two low thumps (lub-dub), about half a second long.
+    g_sounds[(int)GameSound::Heartbeat] = BuildSound(0.55f, 0.75f, [](float t, float) {
+        auto thump = [t](float start, float amp) {
+            float lt = t - start;
+            if (lt < 0.0f || lt > 0.22f) return 0.0f;
+            float env = std::exp(-lt * 16.0f) * (1.0f - lt / 0.24f);
+            float body = std::sin(2.0f * AUDIO_PI * (62.0f - 26.0f * lt) * lt);
+            float knock = 0.35f * std::sin(2.0f * AUDIO_PI * 104.0f * lt);
+            return (body + knock) * env * amp;
+        };
+        return thump(0.02f, 1.0f) + thump(0.30f, 0.62f);
+    });
+
     g_ready = true;
     SetMasterVolume(g_master * g_effects);
 }
@@ -202,4 +215,14 @@ void AudioPlay(GameSound sound)
         SetSoundPitch(s, 0.88f + (float)((stepSeed >> 16) & 0xFF) / 255.0f * 0.28f);
     }
     PlaySound(s);
+}
+
+void AudioPlayHeartbeat(float strength)
+{
+    if (!g_ready) return;
+    float s = std::clamp(strength, 0.0f, 1.0f);
+    Sound& beat = g_sounds[(int)GameSound::Heartbeat];
+    SetSoundVolume(beat, 0.28f + 0.62f * s);
+    SetSoundPitch(beat, 0.92f + 0.16f * s);
+    PlaySound(beat);
 }

@@ -44,6 +44,64 @@ extern char renameInput[];
 extern bool friendsToggle;
 Game* currentGame = nullptr;
 
+// Full-screen blur used when health is low. The blur radius grows with the
+// heartbeat pulse, so the picture breathes with the sound.
+static Shader g_blurShader = { 0 };
+static int g_blurTexelLoc = -1;
+static int g_blurAmountLoc = -1;
+static bool g_blurReady = false;
+
+static void InitBlurShader()
+{
+    const char* vs =
+        "#version 330\n"
+        "in vec3 vertexPosition;\n"
+        "in vec2 vertexTexCoord;\n"
+        "in vec4 vertexColor;\n"
+        "uniform mat4 mvp;\n"
+        "out vec2 fragTexCoord;\n"
+        "out vec4 fragColor;\n"
+        "void main()\n"
+        "{\n"
+        "    fragTexCoord = vertexTexCoord;\n"
+        "    fragColor = vertexColor;\n"
+        "    gl_Position = mvp*vec4(vertexPosition, 1.0);\n"
+        "}\n";
+    const char* fs =
+        "#version 330\n"
+        "in vec2 fragTexCoord;\n"
+        "in vec4 fragColor;\n"
+        "out vec4 finalColor;\n"
+        "uniform sampler2D texture0;\n"
+        "uniform vec4 colDiffuse;\n"
+        "uniform vec2 texelSize;\n"
+        "uniform float blurAmount;\n"
+        "void main()\n"
+        "{\n"
+        "    vec4 color = texture(texture0, fragTexCoord);\n"
+        "    if (blurAmount > 0.001)\n"
+        "    {\n"
+        "        vec2 o = texelSize * blurAmount;\n"
+        "        vec4 sum = color * 0.40;\n"
+        "        sum += (texture(texture0, fragTexCoord + vec2(o.x, 0.0)) + texture(texture0, fragTexCoord - vec2(o.x, 0.0)) + texture(texture0, fragTexCoord + vec2(0.0, o.y)) + texture(texture0, fragTexCoord - vec2(0.0, o.y))) * 0.12;\n"
+        "        sum += (texture(texture0, fragTexCoord + o) + texture(texture0, fragTexCoord - o) + texture(texture0, fragTexCoord + vec2(o.x, -o.y)) + texture(texture0, fragTexCoord + vec2(-o.x, o.y))) * 0.03;\n"
+        "        color = sum;\n"
+        "    }\n"
+        "    finalColor = color * colDiffuse * fragColor;\n"
+        "}\n";
+    g_blurShader = LoadShaderFromMemory(vs, fs);
+    if (g_blurShader.id != 0)
+    {
+        g_blurTexelLoc = GetShaderLocation(g_blurShader, "texelSize");
+        g_blurAmountLoc = GetShaderLocation(g_blurShader, "blurAmount");
+        g_blurReady = true;
+    }
+    else
+    {
+        TraceLog(LOG_WARNING, "Low-health blur shader could not be loaded; blur is off");
+    }
+}
+
 struct Viewport
 {
     int realWidth;
@@ -172,6 +230,7 @@ int main(int argc, char** argv)
     game.target = LoadRenderTexture(DESIGN_WIDTH, DESIGN_HEIGHT);
     SetTextureFilter(game.target.texture, TEXTURE_FILTER_BILINEAR);
     SunLight::Init();
+    InitBlurShader();
     Terrain::SetSceneShader(SunLight::TerrainShader());
     InitGame(game);
     if (!devLocal)
@@ -264,7 +323,7 @@ int main(int argc, char** argv)
         if (!devLocal)
             AccountAutoSync(game.account, frameTime);
 
-        if (game.state == GameState::Playing || game.state == GameState::Multiplayer)
+        if (game.state == GameState::Playing || game.state == GameState::Multiplayer || game.state == GameState::Dead)
         {
             MultiplayerUpdate(game, frameTime);
         }
@@ -367,6 +426,8 @@ int main(int argc, char** argv)
             ClearBackground(Sky::BackgroundColor(game.worldTime));
             Sky::DrawSkyGradient(game.player, game.worldTime, screenWidth, screenHeight);
         }
+        else if (game.state == GameState::Dead)
+            ClearBackground(BLACK);
         else
             ClearBackground(SKYBLUE);
 
@@ -425,7 +486,8 @@ int main(int argc, char** argv)
                 {
                     if (LoadWorld(game, worlds[selectedWorldIndex].name))
                     {
-                        game.state = GameState::Playing;
+                        // A dead player who rejoins sees the death screen again.
+                        game.state = game.player.dead ? GameState::Dead : GameState::Playing;
                     }
                 }
             }
@@ -489,6 +551,24 @@ int main(int argc, char** argv)
             else if (action == MainMenuAction::Quit)
             {
                 game.state = GameState::MainMenu;
+            }
+        }
+        else if (game.state == GameState::Dead)
+        {
+            // Black screen with the death screen on top at once.
+            DeathMenuAction action = DrawDeathScreen(screenWidth, screenHeight);
+            if (action == DeathMenuAction::Respawn)
+            {
+                RespawnPlayer(game);
+            }
+            else if (action == DeathMenuAction::MainMenu)
+            {
+                if (!game.currentWorldName.empty() && (!game.mpConnected || game.hostingWorld))
+                    SaveWorld(game, game.currentWorldName);
+                MultiplayerLeave(game);
+                ResetWorld(game);
+                game.state = GameState::MainMenu;
+                selectedWorldIndex = -1;
             }
         }
         else
@@ -598,13 +678,34 @@ int main(int argc, char** argv)
         BeginDrawing();
         ClearBackground(BLACK);
         Rectangle source = { 0.0f, 0.0f, (float)game.target.texture.width, -(float)game.target.texture.height };
+
+        // Low health: the picture zooms a little and blurs more with each
+        // heartbeat, on the same beat phase as the sound and the red pulse.
+        float severity = 0.0f;
+        if ((game.state == GameState::Playing || game.state == GameState::Paused) && !game.player.dead)
+            severity = LowHealthSeverity(game.player);
+        float pulse = HeartbeatPulse(game.player.heartPhase) * severity;
+        float zoom = 1.0f + (0.012f + 0.030f * pulse) * severity;
+        float destW = DESIGN_WIDTH * viewport.scale;
+        float destH = DESIGN_HEIGHT * viewport.scale;
         Rectangle dest = {
-            viewport.offsetX,
-            viewport.offsetY,
-            DESIGN_WIDTH * viewport.scale,
-            DESIGN_HEIGHT * viewport.scale
+            viewport.offsetX - destW * (zoom - 1.0f) * 0.5f,
+            viewport.offsetY - destH * (zoom - 1.0f) * 0.5f,
+            destW * zoom,
+            destH * zoom
         };
+        bool useBlur = g_blurReady && severity > 0.001f;
+        if (useBlur)
+        {
+            float texel[2] = { 1.0f / (float)DESIGN_WIDTH, 1.0f / (float)DESIGN_HEIGHT };
+            float amount = 1.2f + 4.2f * severity + 3.0f * pulse;
+            SetShaderValue(g_blurShader, g_blurTexelLoc, texel, SHADER_UNIFORM_VEC2);
+            SetShaderValue(g_blurShader, g_blurAmountLoc, &amount, SHADER_UNIFORM_FLOAT);
+            BeginShaderMode(g_blurShader);
+        }
         DrawTexturePro(game.target.texture, source, dest, Vector2{ 0.0f, 0.0f }, 0.0f, WHITE);
+        if (useBlur)
+            EndShaderMode();
         EndDrawing();
         if (devLocal)
             std::fflush(stdout);
@@ -613,7 +714,7 @@ int main(int argc, char** argv)
     // Closing the window (or any quit path) while in a world must save it.
     if (!game.currentWorldName.empty() &&
         (!game.mpConnected || game.hostingWorld) &&
-        (game.state == GameState::Playing || game.state == GameState::Paused))
+        (game.state == GameState::Playing || game.state == GameState::Paused || game.state == GameState::Dead))
     {
         SaveWorld(game, game.currentWorldName);
     }
@@ -623,6 +724,7 @@ int main(int argc, char** argv)
     AudioShutdown();
     Terrain::Unload();
     SunLight::Unload();
+    if (g_blurReady) UnloadShader(g_blurShader);
     UnloadRenderTexture(game.target);
     CloseWindow();
     return 0;

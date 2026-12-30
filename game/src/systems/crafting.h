@@ -6,6 +6,8 @@ enum class RecipeId
     Campfire = 0,
     Pickaxe,
     Block,
+    Bandage,
+    Medkit,
     Count
 };
 

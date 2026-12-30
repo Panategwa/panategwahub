@@ -70,6 +70,8 @@ Vector3 GetItemHalfExtents(ItemType type)
         case ItemType::Campfire: return { 0.35f, 0.15f, 0.35f };
         case ItemType::Pickaxe:  return { 0.4f, 0.1f, 0.1f };
         case ItemType::Block:    return { 0.5f, 0.5f, 0.5f };
+        case ItemType::Bandage:  return { 0.18f, 0.08f, 0.14f };
+        case ItemType::Medkit:   return { 0.26f, 0.12f, 0.20f };
         default:                 return { 0.45f, 0.45f, 0.45f };
     }
 }
@@ -246,9 +248,10 @@ static void PopulateWorld(Game& game)
 
 void ResetPlayer(Player& player)
 {
-    // Feet rest on the ground: the center is one half height above it.
-    float startY = GetTerrainHeight(0.0f, 40.0f) + PLAYER_HALF_SIZE.y;
-    player.position = { 0.0f, startY, 40.0f };
+    // Player spawns on the deck of the ship base, in the middle of the map.
+    Vector3 spawn = ShipSpawnPoint();
+    float startY = GetTerrainHeight(spawn.x, spawn.z) + PLAYER_HALF_SIZE.y;
+    player.position = { spawn.x, startY, spawn.z };
     player.velocity = { 0.0f, 0.0f, 0.0f };
     player.yaw = PI;
     player.pitch = 0.0f;
@@ -268,6 +271,11 @@ void ResetPlayer(Player& player)
     player.hunger = player.maxHunger;
     player.thirst = player.maxThirst;
     player.health = player.maxHealth;
+    player.dead = false;
+    player.bleeding = false;
+    player.bleedTimer = 0.0f;
+    player.bleedTick = 0.0f;
+    player.heartPhase = 0.0f;
 }
 
 // Very simple heightmap terrain: flat near spawn, one small hill near center.
@@ -338,6 +346,10 @@ void ResetWorld(Game& game)
     game.warnedThirst = false;
     game.message.clear();
     game.messageTimer = 0.0f;
+    game.holdKind = 0;
+    game.holdProgress = 0.0f;
+    game.holdLabel.clear();
+    game.holdTargetUid.clear();
     game.explored.assign(MAP_CELLS * MAP_CELLS, 0);
     RevealExplored(game, game.player.position.x, game.player.position.z, EXPLORE_RADIUS);
 
@@ -1187,11 +1199,59 @@ static void UpdateItemPhysics(Item& item, const std::vector<BoxCollider>& boxes,
     Separate(allFoods);
 }
 
+// Player died: the screen goes black at once and the death screen opens. The
+// dead state is saved, so a player who rejoins the world is still dead.
+static void KillPlayer(Game& game)
+{
+    Player& p = game.player;
+    if (p.dead)
+        return;
+    p.dead = true;
+    p.health = 0.0f;
+    p.bleeding = false;
+    p.bleedTimer = 0.0f;
+    p.bleedTick = 0.0f;
+    p.heartPhase = 0.0f;
+    p.velocity = { 0.0f, 0.0f, 0.0f };
+    p.jumpCharging = false;
+    game.holdKind = 0;
+    game.holdProgress = 0.0f;
+    game.holdLabel.clear();
+    game.holdTargetUid.clear();
+    AudioPlay(GameSound::Hurt);
+    game.state = GameState::Dead;
+    if (!game.currentWorldName.empty() && (!game.mpConnected || game.hostingWorld))
+        SaveWorld(game, game.currentWorldName);
+}
+
+void RespawnPlayer(Game& game)
+{
+    ResetPlayer(game.player);
+    game.warnedHunger = false;
+    game.warnedThirst = false;
+    game.message.clear();
+    game.messageTimer = 0.0f;
+    game.state = GameState::Playing;
+    if (!game.currentWorldName.empty() && (!game.mpConnected || game.hostingWorld))
+        SaveWorld(game, game.currentWorldName);
+}
+
 // Survival: hunger and thirst slowly fall. Empty stats hurt the player;
-// good stats and a nearby campfire heal.
+// good stats and a nearby campfire heal. Bleeding hurts over time. When health
+// reaches 0 the player dies. Below 50 health the heartbeat starts, slowly at
+// first and stronger as health gets lower.
 static void UpdateSurvival(Game& game, float dt)
 {
     Player& p = game.player;
+    if (p.dead)
+        return;
+    // Zero health means dead, checked before any healing takes place.
+    if (p.health <= 0.0f)
+    {
+        KillPlayer(game);
+        return;
+    }
+
     p.hunger = std::max(0.0f, p.hunger - 0.18f * dt);
     p.thirst = std::max(0.0f, p.thirst - 0.28f * dt);
 
@@ -1218,26 +1278,153 @@ static void UpdateSurvival(Game& game, float dt)
         }
     }
 
+    // Bleeding: about 1.35 health lost each second. It stops by itself after
+    // the timer runs out, or at once with a bandage.
+    if (p.bleeding)
+    {
+        p.bleedTimer -= dt;
+        p.bleedTick += dt;
+        while (p.bleedTick >= 1.0f)
+        {
+            p.bleedTick -= 1.0f;
+            p.health = std::max(0.0f, p.health - 1.35f);
+        }
+        if (p.bleedTimer <= 0.0f)
+        {
+            p.bleeding = false;
+            p.bleedTimer = 0.0f;
+            if (p.health > 0.0f)
+                ShowGameMessage(game, "The bleeding stopped.");
+        }
+    }
+
+    float lowSeverity = LowHealthSeverity(p);
     float damage = 0.0f;
     if (p.hunger <= 0.0f) damage += 1.2f;
     if (p.thirst <= 0.0f) damage += 1.6f;
     if (damage > 0.0f)
+    {
         p.health = std::max(0.0f, p.health - damage * dt);
-    else if (p.hunger > 50.0f && p.thirst > 50.0f && p.health < p.maxHealth)
-        p.health = std::min(p.maxHealth, p.health + (nearFire ? 2.0f : 0.8f) * dt);
+    }
+    else if (!p.bleeding && p.hunger > 50.0f && p.thirst > 50.0f && p.health < p.maxHealth)
+    {
+        // Health comes back slower when health is low.
+        float heal = (nearFire ? 2.0f : 0.8f) * (1.0f - 0.70f * lowSeverity);
+        p.health = std::min(p.maxHealth, p.health + heal * dt);
+    }
 
     if (p.health <= 0.0f)
     {
-        // Fainted: wake up at the spawn point with a little health back.
-        ResetPlayer(p);
-        p.health = 40.0f;
-        p.hunger = 40.0f;
-        p.thirst = 40.0f;
-        game.warnedHunger = false;
-        game.warnedThirst = false;
-        ShowGameMessage(game, "You fainted. You wake up at the camp.");
-        AudioPlay(GameSound::Hurt);
+        KillPlayer(game);
+        return;
     }
+
+    // Heartbeat. The sound plays at the start of each beat, and the camera
+    // pulse (drawn in DrawGameScene and main.cpp) reads the same phase.
+    if (lowSeverity > 0.0f)
+    {
+        float bpm = HeartbeatBpm(lowSeverity);
+        p.heartPhase += dt * bpm / 60.0f;
+        if (p.heartPhase >= 1.0f)
+        {
+            p.heartPhase -= std::floor(p.heartPhase);
+            AudioPlayHeartbeat(lowSeverity);
+        }
+    }
+    else
+    {
+        p.heartPhase = 0.0f;
+    }
+}
+
+// Nearest other player in reach for a revive or a bandage.
+static RemotePlayer* NearestCoopTarget(Game& game, float maxDist)
+{
+    RemotePlayer* best = nullptr;
+    float bestDist = maxDist * maxDist;
+    for (auto& remote : game.remotePlayers)
+    {
+        float dx = remote.position.x - game.player.position.x;
+        float dz = remote.position.z - game.player.position.z;
+        float dy = remote.position.y - game.player.position.y;
+        float d = dx * dx + dz * dz;
+        if (d < bestDist && std::fabs(dy) < 3.5f)
+        {
+            bestDist = d;
+            best = &remote;
+        }
+    }
+    return best;
+}
+
+// 1 = a Medkit revive (5 s), 2 = a Bandage heal (1.5 s), 0 = nothing to do.
+static int CoopActionFor(const Game& game, const RemotePlayer* target, float* needed)
+{
+    if (!target)
+        return 0;
+    if (target->dead)
+    {
+        // Only within 10 seconds of death, and only with a Medkit.
+        if (target->deadAge < 10.0f && CountItem(game.inventory, ItemType::Medkit) > 0)
+        {
+            if (needed) *needed = 5.0f;
+            return 1;
+        }
+        return 0;
+    }
+    if (target->bleeding && CountItem(game.inventory, ItemType::Bandage) > 0)
+    {
+        if (needed) *needed = 1.5f;
+        return 2;
+    }
+    return 0;
+}
+
+// Hold E near another player to revive them or to bandage their bleeding.
+static void UpdateCoopActions(Game& game, float dt)
+{
+    RemotePlayer* target = NearestCoopTarget(game, 3.5f);
+    float needed = 1.0f;
+    int kind = CoopActionFor(game, target, &needed);
+    if (kind == 0 || !ActionDown(GameAction::Interact))
+    {
+        game.holdKind = 0;
+        game.holdProgress = 0.0f;
+        game.holdLabel.clear();
+        game.holdTargetUid.clear();
+        return;
+    }
+
+    game.holdLabel = (kind == 1 ? "Reviving " : "Bandaging ") + target->name + "...";
+    if (game.holdKind != kind || game.holdTargetUid != target->uid)
+    {
+        game.holdKind = kind;
+        game.holdTargetUid = target->uid;
+        game.holdProgress = 0.0f;
+    }
+    game.holdNeeded = needed;
+    game.holdProgress += dt;
+    if (game.holdProgress < needed)
+        return;
+
+    if (kind == 1)
+    {
+        RemoveItem(game.inventory, ItemType::Medkit, 1);
+        MultiplayerLocalEvent(game, "REVIVE|" + target->uid);
+        ShowGameMessage(game, ("Medkit used on " + target->name + ".").c_str());
+        AudioPlay(GameSound::Craft);
+    }
+    else
+    {
+        RemoveItem(game.inventory, ItemType::Bandage, 1);
+        MultiplayerLocalEvent(game, "HEAL|" + target->uid + "|10|1");
+        ShowGameMessage(game, ("Bandage used on " + target->name + ".").c_str());
+        AudioPlay(GameSound::Craft);
+    }
+    game.holdKind = 0;
+    game.holdProgress = 0.0f;
+    game.holdLabel.clear();
+    game.holdTargetUid.clear();
 }
 
 static void TryEatSelected(Game& game)
@@ -1250,9 +1437,30 @@ static void TryEatSelected(Game& game)
     if (slotIdx < 0 || slotIdx >= Inventory::SLOT_COUNT)
         return;
     ItemStack& slot = game.inventory.slots[slotIdx];
-    if (!IsEdibleItem(slot.type) || slot.count <= 0)
+    if (slot.count <= 0)
+        return;
+    if (slot.type == ItemType::Bandage)
     {
-        ShowGameMessage(game, "Select an apple, berries or herb to eat.");
+        Player& p = game.player;
+        p.health = std::min(p.maxHealth, p.health + 10.0f);
+        bool stopped = p.bleeding;
+        p.bleeding = false;
+        p.bleedTimer = 0.0f;
+        p.bleedTick = 0.0f;
+        slot.count--;
+        if (slot.count <= 0) { slot.type = ItemType::Empty; slot.count = 0; }
+        ShowGameMessage(game, stopped ? "Bandage used: Health +10, bleeding stopped" : "Bandage used: Health +10");
+        AudioPlay(GameSound::Eat);
+        return;
+    }
+    if (slot.type == ItemType::Medkit)
+    {
+        ShowGameMessage(game, "Medkits revive dead friends. Hold E near them.");
+        return;
+    }
+    if (!IsEdibleItem(slot.type))
+    {
+        ShowGameMessage(game, "Select an apple, berries, herb or bandage to use.");
         return;
     }
 
@@ -1368,6 +1576,7 @@ void UpdateGameplay(Game& game, int screenWidth, int screenHeight)
     UpdateSurvival(game, dt);
     TryPickupItem(game);
     TryEatSelected(game);
+    UpdateCoopActions(game, dt);
     if (ActionPressed(GameAction::BuildPreview))
     {
         game.inventory.showDropPreview = !game.inventory.showDropPreview;
@@ -1669,13 +1878,77 @@ static void DrawTree(const BoxCollider& tree)
     }
 }
 
-static void DrawWorld(const Game& game, const Camera3D& camera, float aspect)
+// The small ship base. The player spawns on its open deck (0, 40). It does
+// not need to look perfect; it just marks the home area.
+static void DrawShipBase()
 {
-    // View culling: a thing behind the player or off screen is not drawn until
-    // the player looks at it again. Each radius covers the whole model.
+    Vector3 spawn = ShipSpawnPoint();
+    float gy = Terrain::Height(spawn.x, spawn.z);
+    float x = spawn.x, z = spawn.z;
+    Color hull = Color{ 188, 196, 210, 255 };
+    Color hullDark = Color{ 100, 110, 128, 255 };
+    Color trim = Color{ 70, 120, 190, 255 };
+    Color glass = Color{ 90, 190, 235, 255 };
+
+    // Open deck: the player stands here when a world starts or after respawn.
+    DrawCube({ x, gy + 0.05f, z + 1.0f }, 5.0f, 0.12f, 7.0f, Color{ 120, 130, 148, 255 });
+    DrawCubeWires({ x, gy + 0.05f, z + 1.0f }, 5.0f, 0.12f, 7.0f, hullDark);
+    DrawCube({ x, gy + 0.13f, z - 2.2f }, 5.0f, 0.04f, 0.3f, trim);
+    // Side rails
+    DrawCube({ x - 2.45f, gy + 0.45f, z + 1.0f }, 0.18f, 0.75f, 7.0f, hull);
+    DrawCube({ x + 2.45f, gy + 0.45f, z + 1.0f }, 0.18f, 0.75f, 7.0f, hull);
+    // Main hull behind the deck, with a painted stripe on the back wall
+    DrawCube({ x, gy + 1.4f, z + 6.8f }, 3.6f, 2.4f, 4.6f, hull);
+    DrawCubeWires({ x, gy + 1.4f, z + 6.8f }, 3.6f, 2.4f, 4.6f, hullDark);
+    DrawCube({ x, gy + 1.5f, z + 6.8f }, 3.66f, 0.4f, 4.66f, trim);
+    // Nose cone pointing forward
+    DrawCylinderEx({ x, gy + 1.4f, z + 9.0f }, { x, gy + 1.4f, z + 10.8f }, 1.5f, 0.45f, 12, hull);
+    // Cockpit glass on the roof
+    DrawCube({ x, gy + 2.95f, z + 7.0f }, 2.0f, 1.2f, 2.6f, glass);
+    DrawCubeWires({ x, gy + 2.95f, z + 7.0f }, 2.0f, 1.2f, 2.6f, hullDark);
+    // Wings
+    DrawCube({ x - 4.0f, gy + 1.3f, z + 7.0f }, 3.6f, 0.32f, 3.0f, hull);
+    DrawCube({ x + 4.0f, gy + 1.3f, z + 7.0f }, 3.6f, 0.32f, 3.0f, hull);
+    DrawCube({ x - 5.5f, gy + 1.8f, z + 7.0f }, 0.3f, 1.4f, 2.0f, trim);
+    DrawCube({ x + 5.5f, gy + 1.8f, z + 7.0f }, 0.3f, 1.4f, 2.0f, trim);
+    // Engine pods on the wings
+    DrawCylinderEx({ x - 4.2f, gy + 1.3f, z + 8.8f }, { x - 4.2f, gy + 1.3f, z + 7.6f }, 0.5f, 0.38f, 10, hullDark);
+    DrawCylinderEx({ x + 4.2f, gy + 1.3f, z + 8.8f }, { x + 4.2f, gy + 1.3f, z + 7.6f }, 0.5f, 0.38f, 10, hullDark);
+    // Landing legs
+    DrawCube({ x - 1.9f, gy + 0.7f, z + 8.4f }, 0.2f, 1.4f, 0.2f, hullDark);
+    DrawCube({ x + 1.9f, gy + 0.7f, z + 8.4f }, 0.2f, 1.4f, 0.2f, hullDark);
+    // Beacon light on the roof, in front of the cockpit
+    DrawCube({ x, gy + 2.72f, z + 5.2f }, 0.28f, 0.28f, 0.28f, Color{ 255, 210, 90, 255 });
+}
+
+static void DrawWorld(const Game& game, const Camera3D& camera, float aspect, bool shadowPass = false, Vector3 shadowCenter = { 0.0f, 0.0f, 0.0f })
+{
+    // Culling keeps the frame fast. In the normal pass an object is skipped
+    // when it is behind the player, far out of view, or far away. In the sun
+    // shadow pass the camera is the sun, so the test is a round area around
+    // the player instead. That way every object that can cast a shadow into
+    // the map is drawn, whichever way the player looks.
+    const float SHADOW_CULL = 98.0f;
+    const float VIEW_DISTANCE = 170.0f;
+    auto Visible = [&](Vector3 point, float radius) -> bool {
+        if (shadowPass)
+        {
+            float dx = point.x - shadowCenter.x;
+            float dz = point.z - shadowCenter.z;
+            float r = SHADOW_CULL + radius;
+            return dx * dx + dz * dz <= r * r;
+        }
+        float dx = point.x - camera.position.x;
+        float dz = point.z - camera.position.z;
+        float r = VIEW_DISTANCE + radius;
+        if (dx * dx + dz * dz > r * r)
+            return false;
+        return InViewCone(camera, point, radius, aspect);
+    };
+
     for (const auto& box : game.boulders)
     {
-        if (!InViewCone(camera, box.center, box.tree ? 5.0f : Vector3Length(box.halfSize) + 0.5f, aspect))
+        if (!Visible(box.center, box.tree ? 5.0f : Vector3Length(box.halfSize) + 0.5f))
             continue;
         if (box.tree)
         {
@@ -1688,6 +1961,13 @@ static void DrawWorld(const Game& game, const Camera3D& camera, float aspect)
         DrawCubeWires(box.center, box.halfSize.x * 2.0f, box.halfSize.y * 2.0f, box.halfSize.z * 2.0f, outline);
     }
 
+    // The ship base at the spawn point.
+    {
+        Vector3 ship = ShipSpawnPoint();
+        if (Visible({ ship.x, game.player.position.y + 1.5f, ship.z + 6.0f }, 10.0f))
+            DrawShipBase();
+    }
+
     // Other players in a shared world.
     for (const auto& remote : game.remotePlayers)
     {
@@ -1695,8 +1975,16 @@ static void DrawWorld(const Game& game, const Camera3D& camera, float aspect)
         for (unsigned char c : remote.uid) h = (h ^ c) * 16777619u;
         Color body = Color{ (unsigned char)(80 + (h & 127)), (unsigned char)(90 + ((h >> 8) & 127)), (unsigned char)(110 + ((h >> 16) & 127)), 255 };
         Vector3 p = remote.position;
-        if (!InViewCone(camera, { p.x, p.y + 0.3f, p.z }, 1.8f, aspect))
+        if (!Visible({ p.x, p.y + 0.3f, p.z }, 1.8f))
             continue;
+        if (remote.dead)
+        {
+            // Lying on the ground, waiting for a Medkit revive.
+            DrawCube({ p.x, p.y - 0.55f, p.z }, 0.9f, 0.35f, 0.5f, Color{ 96, 100, 116, 255 });
+            DrawCubeWires({ p.x, p.y - 0.55f, p.z }, 0.9f, 0.35f, 0.5f, Color{ 220, 80, 80, 255 });
+            DrawCube({ p.x + 0.62f, p.y - 0.52f, p.z }, 0.42f, 0.38f, 0.42f, Color{ 200, 180, 160, 255 });
+            continue;
+        }
         DrawCube({ p.x, p.y, p.z }, 0.5f, 0.9f, 0.4f, body);
         DrawCubeWires({ p.x, p.y, p.z }, 0.5f, 0.9f, 0.4f, RAYWHITE);
         DrawCube({ p.x, p.y + 0.68f, p.z }, 0.46f, 0.46f, 0.46f, Color{ 238, 205, 175, 255 });
@@ -1705,35 +1993,35 @@ static void DrawWorld(const Game& game, const Camera3D& camera, float aspect)
 
     for (const auto& fire : game.campfires)
     {
-        if (!InViewCone(camera, fire.position, 2.5f, aspect))
+        if (!Visible(fire.position, 2.5f))
             continue;
         DrawCampfire(fire);
     }
 
     for (const auto& rock : game.rocks)
     {
-        if (!InViewCone(camera, rock.position, 1.6f, aspect))
+        if (!Visible(rock.position, 1.6f))
             continue;
         DrawRockItem(rock);
     }
 
     for (const auto& stick : game.sticks)
     {
-        if (!InViewCone(camera, stick.position, 2.4f, aspect))
+        if (!Visible(stick.position, 2.4f))
             continue;
         DrawStickItem(stick);
     }
 
     for (const auto& plant : game.plants)
     {
-        if (!InViewCone(camera, plant.position, 2.2f, aspect))
+        if (!Visible(plant.position, 2.2f))
             continue;
         DrawPlantItem(plant);
     }
 
     for (const auto& food : game.foods)
     {
-        if (!InViewCone(camera, food.position, 1.2f, aspect))
+        if (!Visible(food.position, 1.2f))
             continue;
         DrawFoodItem(food);
     }
@@ -1756,8 +2044,10 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
     Terrain::UpdateSunLight(sunDir, sunStrength, Sky::SunColor(game.worldTime));
     if (SunLight::BeginShadowPass(sunDir, game.player.position, sunStrength, screenWidth, screenHeight))
     {
+        // Casters first, then the land, then flush the batches inside
+        // EndShadowPass while the depth shader is still active.
+        DrawWorld(game, SunLight::ShadowCamera(), 1.0f, true, game.player.position);
         Terrain::DrawDepth(SunLight::DepthShader());
-        DrawWorld(game, SunLight::ShadowCamera(), 1.0f);
         SunLight::EndShadowPass();
     }
 
@@ -1808,6 +2098,30 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
     BeginMode3D(camera);
     Sky::DrawBodies(camera, game.worldTime, screenWidth, screenHeight);
     EndMode3D();
+
+    // Low health: the screen slowly turns red and pulses in time with the
+    // heartbeat. main.cpp reads the same phase to zoom and blur the frame.
+    {
+        float severity = LowHealthSeverity(game.player);
+        if (severity > 0.001f && !game.player.dead)
+        {
+            float pulse = HeartbeatPulse(game.player.heartPhase);
+            float alpha = (20.0f + 105.0f * pulse) * severity;
+            DrawRectangle(0, 0, screenWidth, screenHeight, Color{ 170, 8, 10, (unsigned char)std::min(255.0f, alpha) });
+            int band = (int)(90.0f + 150.0f * severity);
+            for (int i = 0; i < 3; i++)
+            {
+                int w = band * (3 - i) / 3;
+                unsigned char a = (unsigned char)std::min(255.0f, (45.0f + 75.0f * pulse) * severity * (0.35f + 0.25f * i));
+                Color edge = { 90, 0, 0, a };
+                Color clear = { 90, 0, 0, 0 };
+                DrawRectangleGradientH(0, 0, w, screenHeight, edge, clear);
+                DrawRectangleGradientH(screenWidth - w, 0, w, screenHeight, clear, edge);
+                DrawRectangleGradientV(0, 0, screenWidth, w, edge, clear);
+                DrawRectangleGradientV(0, screenHeight - w, screenWidth, w, clear, edge);
+            }
+        }
+    }
 
     if (game.inventory.showDropPreview)
     {
@@ -1894,21 +2208,73 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
     {
         char clockText[48];
         Sky::FormatClock(game.worldTime, clockText, (int)sizeof(clockText));
-        int clockW = MeasureText(clockText, 24);
-        int clockX = screenWidth - clockW - 28;
-        DrawRectangle(clockX - 14, 18, clockW + 28, 40, Color{ 16, 22, 40, 170 });
-        DrawText(clockText, clockX + 1, 27, 24, Color{ 0, 0, 0, 180 });
-        DrawText(clockText, clockX, 26, 24, Color{ 228, 236, 250, 255 });
+        int clockW = MeasureText(clockText, 28);
+        int clockX = screenWidth - clockW - 32;
+        DrawRectangleRounded(Rectangle{ (float)(clockX - 18), 16.0f, (float)(clockW + 36), 50.0f }, 0.3f, 8, Color{ 16, 22, 40, 185 });
+        DrawText(clockText, clockX + 2, 27, 28, Color{ 0, 0, 0, 200 });
+        DrawText(clockText, clockX, 25, 28, Color{ 232, 240, 252, 255 });
     }
 
     if (game.messageTimer > 0.0f && !game.message.empty())
     {
-        int textWidth = MeasureText(game.message.c_str(), 26);
-        int boxX = screenWidth / 2 - textWidth / 2 - 18;
-        int boxY = 96;
-        DrawRectangle(boxX, boxY, textWidth + 36, 44, Color{ 20, 26, 44, 210 });
-        DrawRectangleLines(boxX, boxY, textWidth + 36, 44, Color{ 120, 150, 210, 255 });
-        DrawText(game.message.c_str(), screenWidth / 2 - textWidth / 2, boxY + 9, 26, RAYWHITE);
+        int textWidth = MeasureText(game.message.c_str(), 28);
+        int boxX = screenWidth / 2 - textWidth / 2 - 22;
+        int boxY = 92;
+        DrawRectangleRounded(Rectangle{ (float)boxX, (float)boxY, (float)(textWidth + 44), 54.0f }, 0.25f, 8, Color{ 20, 26, 44, 225 });
+        DrawRectangleRoundedLinesEx(Rectangle{ (float)boxX, (float)boxY, (float)(textWidth + 44), 54.0f }, 0.25f, 8, 2.0f, Color{ 130, 160, 220, 255 });
+        DrawText(game.message.c_str(), screenWidth / 2 - textWidth / 2, boxY + 11, 28, RAYWHITE);
+    }
+
+    // Co-op hint: hold E near another player to revive them with a Medkit or
+    // bandage their bleeding. The hold progress bar sits under the crosshair.
+    if (!game.player.dead)
+    {
+        RemotePlayer* target = NearestCoopTarget(const_cast<Game&>(game), 3.5f);
+        float needed = 1.0f;
+        int kind = CoopActionFor(game, target, &needed);
+        std::string hint;
+        Color hintColor = Color{ 255, 228, 150, 255 };
+        if (kind == 1)
+        {
+            int left = (int)std::ceil(10.0f - target->deadAge);
+            if (left < 0) left = 0;
+            hint = "Hold E with a Medkit to revive " + target->name + " (" + std::to_string(left) + "s left)";
+        }
+        else if (kind == 2)
+        {
+            hint = "Hold E with a Bandage to heal " + target->name;
+            hintColor = Color{ 175, 240, 180, 255 };
+        }
+        else if (target && target->dead)
+        {
+            hint = target->name + " is down. A Medkit can revive them within 10 seconds of death.";
+            hintColor = Color{ 255, 170, 160, 255 };
+        }
+        if (!hint.empty())
+        {
+            int w = MeasureText(hint.c_str(), 26);
+            DrawText(hint.c_str(), screenWidth / 2 - w / 2 + 2, screenHeight / 2 + 122, 26, BLACK);
+            DrawText(hint.c_str(), screenWidth / 2 - w / 2, screenHeight / 2 + 120, 26, hintColor);
+        }
+        if (game.holdProgress > 0.0f && game.holdKind != 0)
+        {
+            float frac = game.holdNeeded > 0.0f ? std::min(1.0f, game.holdProgress / game.holdNeeded) : 0.0f;
+            int bw = 380, bh = 18, bx = screenWidth / 2 - bw / 2, by = screenHeight / 2 + 168;
+            DrawRectangleRounded(Rectangle{ (float)(bx - 3), (float)(by - 3), (float)(bw + 6), (float)(bh + 6) }, 0.4f, 8, Color{ 10, 14, 24, 225 });
+            DrawRectangleRounded(Rectangle{ (float)bx, (float)by, (float)(bw * frac), (float)bh }, 0.4f, 8, Color{ 120, 215, 150, 255 });
+            DrawRectangleRoundedLinesEx(Rectangle{ (float)bx, (float)by, (float)bw, (float)bh }, 0.4f, 8, 2.0f, RAYWHITE);
+            int lw = MeasureText(game.holdLabel.c_str(), 26);
+            DrawText(game.holdLabel.c_str(), screenWidth / 2 - lw / 2 + 2, by - 32, 26, BLACK);
+            DrawText(game.holdLabel.c_str(), screenWidth / 2 - lw / 2, by - 34, 26, RAYWHITE);
+        }
+    }
+
+    if (game.player.bleeding)
+    {
+        const char* warn = "BLEEDING - press F with a bandage, or hold E near a friend";
+        int w = MeasureText(warn, 26);
+        DrawText(warn, screenWidth / 2 - w / 2 + 2, screenHeight / 2 + 62, 26, BLACK);
+        DrawText(warn, screenWidth / 2 - w / 2, screenHeight / 2 + 60, 26, Color{ 255, 95, 85, 255 });
     }
 
     DrawCrosshair(screenWidth, screenHeight, WHITE);
@@ -2037,6 +2403,9 @@ static std::string BuildWorldText(const Game& game)
 
     // Survival stats
     file << "survival " << game.player.hunger << " " << game.player.thirst << " " << game.player.health << "\n";
+    // Death and bleeding are saved, so a dead player is still dead after a rejoin.
+    file << "dead " << (game.player.dead ? 1 : 0) << "\n";
+    file << "bleeding " << (game.player.bleeding ? 1 : 0) << " " << game.player.bleedTimer << "\n";
 
     // World clock (seconds since the world started)
     file << "time " << game.worldTime << "\n";
@@ -2197,7 +2566,25 @@ bool LoadWorldFromText(Game& game, const std::string& text, const std::string& w
             {
                 if (std::isfinite(hunger)) game.player.hunger = std::clamp(hunger, 0.0f, game.player.maxHunger);
                 if (std::isfinite(thirst)) game.player.thirst = std::clamp(thirst, 0.0f, game.player.maxThirst);
-                if (std::isfinite(health)) game.player.health = std::clamp(health, 0.01f, game.player.maxHealth);
+                if (std::isfinite(health)) game.player.health = std::clamp(health, 0.0f, game.player.maxHealth);
+            }
+        }
+        else if (type == "dead")
+        {
+            int deadValue = 0;
+            iss >> deadValue;
+            game.player.dead = (deadValue != 0);
+        }
+        else if (type == "bleeding")
+        {
+            int bleedValue = 0;
+            float timer = 0.0f;
+            if (iss >> bleedValue)
+            {
+                game.player.bleeding = (bleedValue != 0);
+                if (iss >> timer && std::isfinite(timer))
+                    game.player.bleedTimer = std::clamp(timer, 0.0f, 120.0f);
+                game.player.bleedTick = 0.0f;
             }
         }
         else if (type == "time")
@@ -2484,6 +2871,13 @@ bool LoadWorldFromText(Game& game, const std::string& text, const std::string& w
                 extra--;
             }
         }
+    }
+
+    if (game.player.dead)
+    {
+        game.player.health = 0.0f;
+        game.player.bleeding = false;
+        game.player.heartPhase = 0.0f;
     }
 
     game.currentWorldName = worldName;

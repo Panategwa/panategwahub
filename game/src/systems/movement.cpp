@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 static const float ROCK_SIZE = 0.9f;
 static const float STICK_WIDTH = 0.8f;
@@ -401,6 +402,13 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
 
     float horizSpeed = std::sqrt(player.velocity.x * player.velocity.x + player.velocity.z * player.velocity.z);
 
+    // Low health (under 50) makes everything slower and weaker, step by step.
+    // 0 at 50 health or more, 1 near 0 health.
+    float lowSeverity = LowHealthSeverity(player);
+    float speedFactor = 1.0f - 0.42f * lowSeverity;   // walking, running, swimming
+    float jumpPowerFactor = 1.0f - 0.30f * lowSeverity; // jump height
+    float jumpChargeFactor = 1.0f - 0.50f * lowSeverity; // time to charge a jump
+
     // Cooldown counts down all the time, even in the air.
     if (player.slideCooldown > 0.0f)
     {
@@ -453,7 +461,8 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
             player.jumpCharge = 0.0f;
         }
         // Only hold time builds here. Stamina is not used while crouching down.
-        player.jumpHold = std::min(JUMP_HOLD_MAX, player.jumpHold + dt);
+        // At low health the charge builds slower, so a full jump takes longer.
+        player.jumpHold = std::min(JUMP_HOLD_MAX, player.jumpHold + dt * jumpChargeFactor);
         player.jumpCharge = player.jumpHold / JUMP_HOLD_MAX;
     }
     else if (player.jumpCharging)
@@ -465,7 +474,7 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
             // costs JUMP_HOLD_MAX * JUMP_STAMINA_RATE, a quick tap costs little.
             float cost = player.jumpCharge * JUMP_HOLD_MAX * JUMP_STAMINA_RATE;
             player.stamina = std::max(0.0f, player.stamina - cost);
-            float power = JUMP_SPEED_MIN + (JUMP_SPEED_MAX - JUMP_SPEED_MIN) * player.jumpCharge;
+            float power = (JUMP_SPEED_MIN + (JUMP_SPEED_MAX - JUMP_SPEED_MIN) * player.jumpCharge) * jumpPowerFactor;
             player.velocity.y = power;
             player.onGround = false;
             jumped = true;
@@ -490,14 +499,14 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
 
     // Stamina costs. A jump paid for itself above, at the moment it started.
     if (isSprinting)
-        player.stamina -= SPRINT_STAMINA_RATE * dt;
+        player.stamina -= SPRINT_STAMINA_RATE * (1.0f + 0.35f * lowSeverity) * dt;
     if (player.sliding)
         player.stamina -= SLIDE_STAMINA_RATE * dt;
     if (player.stamina < 0.0f) player.stamina = 0.0f;
 
     if (!isSprinting && !player.sliding && !player.jumpCharging && canRegen && player.stamina < player.maxStamina)
     {
-        player.stamina += STAMINA_REGEN_RATE * dt;
+        player.stamina += STAMINA_REGEN_RATE * (1.0f - 0.65f * lowSeverity) * dt;
         if (player.stamina > player.maxStamina) player.stamina = player.maxStamina;
     }
 
@@ -531,6 +540,7 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
         targetSpeed = WALK_SPEED;
     if (player.jumpCharging)
         targetSpeed *= JUMP_CHARGE_SLOW;
+    targetSpeed *= speedFactor;
 
     if (player.sliding)
     {
@@ -591,6 +601,14 @@ void UpdatePlayerMovement(Player& player, const std::vector<BoxCollider>& boxes,
             float damage = (impact - FALL_SAFE_SPEED) * FALL_DAMAGE_PER_SPEED;
             player.health = std::max(0.0f, player.health - damage);
             AudioPlay(GameSound::Hurt);
+            // A heavy fall can start bleeding. It hurts over time until a
+            // bandage stops it or the body stops it by itself.
+            if (damage >= 10.0f && player.health > 0.0f && !player.bleeding && (rand() % 100) < 50)
+            {
+                player.bleeding = true;
+                player.bleedTimer = 25.0f + (float)(rand() % 16);
+                player.bleedTick = 0.0f;
+            }
         }
     }
 

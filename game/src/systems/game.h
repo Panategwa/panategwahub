@@ -1,5 +1,6 @@
 #pragma once
 #include "raylib.h"
+#include <cmath>
 #include <vector>
 #include <string>
 #include "account.h"
@@ -10,7 +11,8 @@ enum class GameState
     WorldSelection,
     Playing,
     Paused,
-    Multiplayer
+    Multiplayer,
+    Dead
 };
 
 enum class MainMenuAction
@@ -72,7 +74,18 @@ enum class ItemType
     Apple = 15,
     Berries = 16,
 
-    Count = 17
+    // Medical items
+    Bandage = 17,   // heals 10 health and stops bleeding (self or a friend)
+    Medkit = 18,    // revives a dead friend when held with E for 5 seconds
+
+    Count = 19
+};
+
+enum class DeathMenuAction
+{
+    None,
+    Respawn,
+    MainMenu
 };
 
 // Resource family of an item. Items of the same family share inventory
@@ -150,6 +163,8 @@ inline const char* GetItemTypeName(ItemType type)
         case ItemType::Bush: return "Berry Bush";
         case ItemType::Apple: return "Apple";
         case ItemType::Berries: return "Berries";
+        case ItemType::Bandage: return "Bandage";
+        case ItemType::Medkit: return "Medkit";
         case ItemType::Empty:
         default: return "None";
     }
@@ -218,6 +233,9 @@ struct RemotePlayer
     Vector3 position = { 0.0f, 0.0f, 0.0f };
     float yaw = 0.0f;
     float pitch = 0.0f;
+    bool dead = false;       // lying down, can be revived for a short time
+    bool bleeding = false;   // a friend can stop this with a bandage
+    float deadAge = 0.0f;    // seconds since this player was seen dead
 };
 
 struct ChatEntry
@@ -266,7 +284,46 @@ struct Player
     float maxThirst = 100.0f;
     float health = 100.0f;
     float maxHealth = 100.0f;
+    bool dead = false;          // dead players see the death screen
+    bool bleeding = false;      // loses health over time until a bandage or time stops it
+    float bleedTimer = 0.0f;    // seconds until bleeding stops by itself
+    float bleedTick = 0.0f;     // time since the last bleeding damage tick
+    float heartPhase = 0.0f;    // 0..1 loop shared by the heartbeat sound and the screen pulse
 };
+
+// How bad the low-health effects are: 0 at 50 health or more, 1 near 0 health.
+// The effects grow gradually as health drops below 50.
+inline float LowHealthSeverity(const Player& player)
+{
+    if (player.dead || player.health <= 0.0f)
+        return 1.0f;
+    if (player.health >= 50.0f)
+        return 0.0f;
+    return (50.0f - player.health) / 50.0f;
+}
+
+// Heart rate in beats per minute. It rises as health drops.
+inline float HeartbeatBpm(float severity)
+{
+    return 58.0f + 78.0f * severity;
+}
+
+// Two-thump heartbeat shape for a 0..1 phase. Peaks line up with the sound.
+inline float HeartbeatPulse(float phase)
+{
+    auto bump = [phase](float center, float width) {
+        float d = phase - center;
+        return std::exp(-(d * d) / (2.0f * width * width));
+    };
+    float v = bump(0.10f, 0.055f) + 0.65f * bump(0.36f, 0.050f);
+    return v > 1.0f ? 1.0f : v;
+}
+
+// Where the player spawns in a world: the deck of the ship base.
+inline Vector3 ShipSpawnPoint()
+{
+    return { 0.0f, 0.0f, 40.0f };
+}
 
 // Eye height above the feet. The eye stays 0.6 above the top of the body box,
 // so it drops when the player crouches or slides.
@@ -329,6 +386,12 @@ struct Game
     bool mpKeepOpen = true;  // host setting: hand the world to another player on leave
     bool mpPublic = true;    // host setting: show this world in the Open worlds list
     bool settingsOpen = false;
+    // Co-op action hold (revive with a Medkit, bandage a friend).
+    int holdKind = 0;            // 0 = none, 1 = revive, 2 = bandage
+    float holdProgress = 0.0f;
+    float holdNeeded = 1.0f;
+    std::string holdTargetUid;
+    std::string holdLabel;
     char chatInput[161] = "";
     std::vector<ChatEntry> chatLog;
 };
@@ -336,6 +399,7 @@ struct Game
 void InitGame(Game& game);
 void ResetWorld(Game& game);
 void ResetPlayer(Player& player);
+void RespawnPlayer(Game& game);
 
 void UpdateGameplay(Game& game, int screenWidth, int screenHeight);
 void DrawGameScene(const Game& game, int screenWidth, int screenHeight);
@@ -363,6 +427,7 @@ void ShowMenuError(const char* message);
 MainMenuAction DrawMainMenu(int screenWidth, int screenHeight);
 MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight);
 PauseMenuAction DrawPauseMenu(int screenWidth, int screenHeight);
+DeathMenuAction DrawDeathScreen(int screenWidth, int screenHeight);
 
 // World system functions
 std::vector<WorldData> GetWorldList();
