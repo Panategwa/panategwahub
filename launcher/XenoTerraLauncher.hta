@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>XenoTerra Launcher 10.8</title>
+    <title>XenoTerra Launcher</title>
     <hta:application
         id="xenoTerraLauncher"
         applicationname="XenoTerra Launcher"
@@ -1963,7 +1963,6 @@
         var REPO_URL = "https://github.com/Panategwa/PanategwaHub.git";
 
         /* Installed-client settings. The setup file installs Launcher\ and a Game\ folder next to it. */
-        var LAUNCHER_VERSION = "10.8";
         var SITE_BASE = "https://panategwa.github.io/panategwahub/website/";
         var LAUNCHER_MANIFEST_URL = SITE_BASE + "downloads/launcher-version.json";
         var launcherUpdateAvailable = false;
@@ -3606,25 +3605,53 @@
             return false;
         }
 
+        // The launcher has no version number. It compares its own file with the
+        // published file, and an update exists when the two files are different.
+        function readBinaryText(path) {
+            try {
+                var stream = new ActiveXObject("ADODB.Stream");
+                stream.Type = 2;
+                stream.Charset = "iso-8859-1";
+                stream.Open();
+                stream.LoadFromFile(path);
+                var text = stream.ReadText();
+                stream.Close();
+                return text;
+            } catch (e) { return null; }
+        }
+
         function checkPackagedLauncherUpdate(callback) {
             try {
                 var request = new ActiveXObject("MSXML2.XMLHTTP.6.0");
                 request.onreadystatechange = function () {
                     if (request.readyState !== 4) return;
-                    if (request.status >= 200 && request.status < 300) {
-                        try {
-                            var manifest = JSON.parse(request.responseText);
-                            var remote = trimText(manifest && manifest.version);
-                            callback(!!remote && isVersionNewer(remote, LAUNCHER_VERSION), remote || "");
-                        } catch (parseError) { callback(false, ""); }
-                    } else {
-                        callback(false, "");
-                    }
+                    if (request.status < 200 || request.status >= 300) { callback(false); return; }
+                    try {
+                        var manifest = JSON.parse(request.responseText);
+                        var url = String((manifest && manifest.url) || (SITE_BASE + "downloads/XenoTerraLauncher.hta"));
+                        var fileReq = new ActiveXObject("MSXML2.XMLHTTP.6.0");
+                        fileReq.open("GET", url + "?t=" + (new Date().getTime()), false);
+                        fileReq.send(null);
+                        if (fileReq.status < 200 || fileReq.status >= 300) { callback(false); return; }
+                        var body = fileReq.responseBody;
+                        if (!body || !body.length) { callback(false); return; }
+                        var remoteFile = fso.BuildPath(fso.GetSpecialFolder(2), "XenoTerraLauncher-check-" + String(new Date().getTime()) + ".hta");
+                        var stream = new ActiveXObject("ADODB.Stream");
+                        stream.Type = 1;
+                        stream.Open();
+                        stream.Write(body);
+                        stream.SaveToFile(remoteFile, 2);
+                        stream.Close();
+                        var remoteText = readBinaryText(remoteFile);
+                        var localText = readBinaryText(fso.GetAbsolutePathName(launcherFile));
+                        try { fso.DeleteFile(remoteFile, true); } catch (deleteError) { }
+                        callback(!!remoteText && !!localText && remoteText !== localText);
+                    } catch (parseError) { callback(false); }
                 };
                 request.open("GET", LAUNCHER_MANIFEST_URL + "?t=" + (new Date().getTime()), true);
                 request.send(null);
             } catch (e) {
-                callback(false, "");
+                callback(false);
             }
         }
 
@@ -4425,9 +4452,6 @@
                     manifestReq.send(null);
                     if (manifestReq.status < 200 || manifestReq.status >= 300) throw new Error("version file HTTP " + manifestReq.status);
                     var manifest = JSON.parse(manifestReq.responseText);
-                    var remoteVersion = trimText(manifest && manifest.version);
-                    if (!remoteVersion) throw new Error("the launcher version file is empty");
-                    if (!isVersionNewer(remoteVersion, LAUNCHER_VERSION)) throw new Error("the launcher is already up to date");
                     var url = String((manifest && manifest.url) || (SITE_BASE + "downloads/XenoTerraLauncher.hta"));
 
                     var fileReq = new ActiveXObject("MSXML2.XMLHTTP.6.0");
@@ -4665,12 +4689,12 @@
                                 setStatus("updateStatus", "UP TO DATE", "ok");
                                 byId("updateDescription").innerText = "XenoTerra " + (local || latest) + " is the latest version.";
                             }
-                            checkPackagedLauncherUpdate(function (launcherNewer, remoteLauncher) {
+                            checkPackagedLauncherUpdate(function (launcherNewer) {
                                 if (!launcherNewer) return;
                                 launcherUpdateAvailable = true;
                                 byId("updateLauncherBtn").disabled = false;
                                 setStatus("updateStatus", "UPDATE AVAILABLE", "warn");
-                                byId("updateDescription").innerText = "Launcher update available: " + remoteLauncher + " (installed: " + LAUNCHER_VERSION + "). Click Update Launcher to install it.";
+                                byId("updateDescription").innerText = "A launcher update is available. Click UPDATE LAUNCHER to install it.";
                             });
                             if (byId("versionsOverlay") && byId("versionsOverlay").className.indexOf("active") !== -1) renderVersions();
                         } catch (parseError) {
@@ -4969,7 +4993,7 @@
             <div class="loading-status" id="loadingStatus">Checking game files...</div>
             <div class="loading-track"><div class="loading-progress" id="loadingProgress"></div></div>
         </div>
-        <div class="loading-bottomline"><span>STARTING</span><span>VERSION 10.8</span></div>
+        <div class="loading-bottomline"><span>STARTING</span><span>WINDOWS CLIENT</span></div>
     </div>
 
     <div class="app" id="appRoot">
@@ -4986,7 +5010,7 @@
             </nav>
             <div class="topbar-right">
                 <div class="activity"><span class="channel-dot" id="activityDot"></span><span id="activityStatus">LOCAL SYSTEMS</span></div>
-                <div class="version">CLIENT &nbsp; 10.8</div>
+                <div class="version">CLIENT</div>
             </div>
         </header>
 
@@ -5233,7 +5257,7 @@
             </div>
             <button class="btn primary play-button" id="playButton" onclick="launchGame()" disabled><span class="play-arrow">&#9654;</span> LAUNCH GAME</button>
         </section>
-        <footer class="footer"><div><strong>XENOTERRA</strong> &nbsp; / &nbsp; GAME LAUNCHER</div><div>VERSION 10.8</div></footer>
+        <footer class="footer"><div><strong>XENOTERRA</strong> &nbsp; / &nbsp; GAME LAUNCHER</div><div>PANATEGWA</div></footer>
         <div class="settings-overlay" id="versionsOverlay" tabindex="-1">
             <section class="settings-modal" role="dialog" aria-label="Game versions">
                 <div class="settings-modal-head">
