@@ -101,7 +101,8 @@ namespace
         float aspect = (float)sw / (float)sh;
         float tanHalfY = std::tan(45.0f * DEG2RAD);
         float tanHalfX = tanHalfY * aspect;
-        sx = (float)sw * 0.5f + (std::tan(rel) / tanHalfX) * ((float)sw * 0.5f);
+        // The camera's screen right is -X when yaw is 0, so use the minus sign.
+        sx = (float)sw * 0.5f - (std::tan(rel) / tanHalfX) * ((float)sw * 0.5f);
         sy = (float)sh * 0.5f - (std::tan(relY) / tanHalfY) * ((float)sh * 0.5f);
         return sx > -120.0f && sx < (float)sw + 120.0f && sy > -120.0f && sy < (float)sh + 120.0f;
     }

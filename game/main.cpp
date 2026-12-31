@@ -140,6 +140,44 @@ static void ApplyMouseTransform(const Viewport& v)
     SetMouseOffset((int)(-v.offsetX), (int)(-v.offsetY));
 }
 
+// Borderless fullscreen: the game fills the monitor like fullscreen, but it is
+// a normal window. It is not exclusive and not always on top, so Alt+Tab and
+// other open windows work as usual.
+static bool g_borderless = false;
+static Rectangle g_windowedRect = { 0.0f, 0.0f, 1280.0f, 720.0f }; // normal window size and place
+
+static void SetBorderlessFullscreen(bool on)
+{
+    if (on == g_borderless)
+        return;
+    if (on)
+    {
+        // Remember the normal window so leaving fullscreen puts it back.
+        Vector2 pos = GetWindowPosition();
+        g_windowedRect = { pos.x, pos.y, (float)GetScreenWidth(), (float)GetScreenHeight() };
+
+        int monitor = GetCurrentMonitor();
+        Vector2 monitorPos = GetMonitorPosition(monitor);
+        int monitorW = GetMonitorWidth(monitor);
+        int monitorH = GetMonitorHeight(monitor);
+
+        // No frame, no always-on-top: the game stays a plain window at the
+        // size of the monitor.
+        SetWindowState(FLAG_WINDOW_UNDECORATED);
+        ClearWindowState(FLAG_WINDOW_TOPMOST);
+        SetWindowSize(monitorW, monitorH);
+        SetWindowPosition((int)monitorPos.x, (int)monitorPos.y);
+        g_borderless = true;
+    }
+    else
+    {
+        ClearWindowState(FLAG_WINDOW_UNDECORATED);
+        SetWindowSize((int)g_windowedRect.width, (int)g_windowedRect.height);
+        SetWindowPosition((int)g_windowedRect.x, (int)g_windowedRect.y);
+        g_borderless = false;
+    }
+}
+
 static void SaveCurrentWorld(Game& game)
 {
     if (game.mpConnected && !game.hostingWorld)
@@ -213,9 +251,20 @@ int main(int argc, char** argv)
         SetConfigFlags(FLAG_VSYNC_HINT);
 
     std::string windowTitle = std::string("Xenoterra ") + Styles::game_version;
-    InitWindow(dev.windowed ? 1280 : screenWidth, dev.windowed ? 720 : screenHeight, windowTitle.c_str());
+    int windowedW = 1280;
+    int windowedH = 720;
+    InitWindow(windowedW, windowedH, windowTitle.c_str());
+    {
+        // Start the normal window in the middle of the monitor.
+        int monitor = GetCurrentMonitor();
+        Vector2 monitorPos = GetMonitorPosition(monitor);
+        int monitorW = GetMonitorWidth(monitor);
+        int monitorH = GetMonitorHeight(monitor);
+        SetWindowPosition((int)monitorPos.x + (monitorW - windowedW) / 2, (int)monitorPos.y + (monitorH - windowedH) / 2);
+        g_windowedRect = { (float)GetWindowPosition().x, (float)GetWindowPosition().y, (float)windowedW, (float)windowedH };
+    }
     if (!dev.windowed)
-        ToggleFullscreen();
+        SetBorderlessFullscreen(true);
     SetTargetFPS(GetSettings().maxFps);
     int appliedMaxFps = GetSettings().maxFps;
     bool showFps = false;
@@ -268,7 +317,7 @@ int main(int argc, char** argv)
 
         if (IsKeyPressed(KEY_F11))
         {
-            ToggleFullscreen();
+            SetBorderlessFullscreen(!g_borderless);
         }
 
         // F3 turns the frames-per-second counter on and off.

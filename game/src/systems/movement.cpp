@@ -55,9 +55,9 @@ static const float SLIDE_COOLDOWN = 5.0f;     // wait after a slide ends
 
 // --- Charged jump ---
 static const float JUMP_HOLD_MAX = 0.2f;      // longest charge in seconds
-static const float JUMP_SPEED_MIN = 4.7f;     // short tap
-static const float JUMP_SPEED_MAX = 7.2f;     // full charge (0.2 s hold)
-static const float JUMP_CHARGE_DROP = 0.35f;  // body lowers up to this while charging
+static const float JUMP_SPEED_MIN = 5.4f;     // short tap
+static const float JUMP_SPEED_MAX = 6.5f;     // full charge (0.2 s hold)
+static const float JUMP_CHARGE_DROP = 0.12f;  // body lowers up to this while charging
 static const float JUMP_CHARGE_SLOW = 0.65f;  // move speed factor while charging
 
 // --- Fall damage ---

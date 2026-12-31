@@ -206,7 +206,8 @@ static void PopulateWorld(Game& game)
         for (int attempt = 0; attempt < 3000 && placed < mix.count; attempt++)
         {
             Vector2 p = randPos();
-            if (std::fabs(p.x) < 6.0f && std::fabs(p.y - 40.0f) < 6.0f)
+            Vector3 spawn = ShipSpawnPoint();
+            if (std::fabs(p.x - spawn.x) < 6.0f && std::fabs(p.y - spawn.z) < 6.0f)
                 continue; // keep the spawn point clear
             if (Terrain::InCrashCrater(p.x, p.y, 4.0f))
                 continue; // keep the crash site and crater rim clear
@@ -234,7 +235,8 @@ static void PopulateWorld(Game& game)
         for (int attempt = 0; attempt < 4000 && placed < mix.count; attempt++)
         {
             Vector2 p = randPos();
-            if (std::fabs(p.x) < 2.5f && std::fabs(p.y - 40.0f) < 2.5f)
+            Vector3 spawn = ShipSpawnPoint();
+            if (std::fabs(p.x - spawn.x) < 2.5f && std::fabs(p.y - spawn.z) < 2.5f)
                 continue; // keep the spawn point clear
             if (Terrain::InCrashCrater(p.x, p.y, 1.6f))
                 continue; // keep the crater floor clear
@@ -411,9 +413,10 @@ void ResetWorld(Game& game)
     PopulateWorld(game);
 
     // Never spawn the player inside an item: clear loose items at the spawn.
+    Vector3 spawnPoint = ShipSpawnPoint();
     auto ClearAtSpawn = [&](std::vector<Item>& items) {
-        items.erase(std::remove_if(items.begin(), items.end(), [](const Item& item) {
-            return std::fabs(item.position.x) < 1.4f && std::fabs(item.position.z - 32.0f) < 1.4f;
+        items.erase(std::remove_if(items.begin(), items.end(), [spawnPoint](const Item& item) {
+            return std::fabs(item.position.x - spawnPoint.x) < 1.4f && std::fabs(item.position.z - spawnPoint.z) < 1.4f;
         }), items.end());
     };
     ClearAtSpawn(game.rocks);
@@ -2074,7 +2077,8 @@ static void DrawCrashDecor(bool shadowPass)
         float radius = 5.3f + 2.1f * CrashRand(i, 11u);
         float x = cx + std::cos(angle) * radius;
         float z = cz + std::sin(angle) * radius;
-        if (std::fabs(x) < 1.2f && std::fabs(z - 40.0f) < 1.5f)
+        Vector3 spawn = ShipSpawnPoint();
+        if (std::fabs(x - spawn.x) < 1.2f && std::fabs(z - spawn.z) < 1.5f)
             continue; // keep the player spawn clear
         float y = Terrain::SurfaceHeight(x, z);
         float h = 0.55f + 0.7f * CrashRand(i, 23u);
@@ -2282,6 +2286,8 @@ static void DrawWorld(const Game& game, const Camera3D& camera, float aspect, bo
 
     for (const auto& box : game.boulders)
     {
+        if (box.fixed)
+            continue; // hidden hitboxes of the ship and rim rocks; the crash site draws them
         if (!Visible(box.center, box.tree ? 5.0f : Vector3Length(box.halfSize) + 0.5f))
             continue;
         if (box.tree)

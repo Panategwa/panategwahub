@@ -58,7 +58,10 @@ namespace
         "{\n"
         "    fragTexCoord = vertexTexCoord;\n"
         "    fragColor = vertexColor;\n"
-        "    fragWorldPos = (matModel * vec4(vertexPosition, 1.0)).xyz;\n"
+        "    // Batched shapes arrive here already moved to world space (raylib\n"
+        "    // applies the model matrix on the CPU), so the vertex is the world\n"
+        "    // position. The terrain mesh is also built in world space.\n"
+        "    fragWorldPos = vertexPosition;\n"
         "    gl_Position = mvp * vec4(vertexPosition, 1.0);\n"
         "}\n";
 
@@ -79,7 +82,7 @@ namespace
         "    fragTexCoord = vertexTexCoord;\n"
         "    fragColor = vertexColor;\n"
         "    fragWorldPos = (matModel * vec4(vertexPosition, 1.0)).xyz;\n"
-        "    fragNormal = normalize((matModel * vec4(vertexNormal, 0.0)).xyz);\n"
+        "    fragNormal = normalize(vertexNormal);\n"
         "    gl_Position = mvp * vec4(vertexPosition, 1.0);\n"
         "}\n";
 

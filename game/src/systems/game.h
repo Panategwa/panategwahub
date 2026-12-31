@@ -321,11 +321,11 @@ inline float HeartbeatPulse(float phase)
     return v > 1.0f ? 1.0f : v;
 }
 
-// Where the player spawns in a world: just outside the crash crater, looking
-// at the crashed ship.
+// Where the player spawns in a world: right beside the wreck, at the south
+// rim of the crash crater, looking at the crashed ship.
 inline Vector3 ShipSpawnPoint()
 {
-    return { 0.0f, 0.0f, 32.0f };
+    return { 0.0f, 0.0f, 37.2f };
 }
 
 // Eye height above the feet. The eye stays 0.6 above the top of the body box,

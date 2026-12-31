@@ -57,7 +57,10 @@ namespace
         "float skyAt(vec2 s)\n"
         "{\n"
         "    vec2 q = clamp(s, 0.0, 1.0);\n"
-        "    return step(0.99995, texture(texture0, vec2(q.x, 1.0 - q.y)).r);\n"
+        "    // Only open sky is far enough to reach this depth. The sun and the\n"
+        "    // moons sit at a distance of 700, so they stay below it and stop the\n"
+        "    // rays at their edge instead of letting the rays shine over them.\n"
+        "    return step(0.999998, texture(texture0, vec2(q.x, 1.0 - q.y)).r);\n"
         "}\n"
         "void main()\n"
         "{\n"
@@ -210,7 +213,9 @@ namespace GodRays
         float aspect = (float)DESIGN_W / (float)DESIGN_H;
         float tanHalfY = std::tan(45.0f * DEG2RAD);
         float tanHalfX = tanHalfY * aspect;
-        float sx = (float)DESIGN_W * 0.5f + (std::tan(rel) / tanHalfX) * ((float)DESIGN_W * 0.5f);
+        // The camera looks down -Z of its own basis, so the right side of the
+        // screen is -X when yaw is 0. A flat projection would mirror the sun.
+        float sx = (float)DESIGN_W * 0.5f - (std::tan(rel) / tanHalfX) * ((float)DESIGN_W * 0.5f);
         float sy = (float)DESIGN_H * 0.5f - (std::tan(relY) / tanHalfY) * ((float)DESIGN_H * 0.5f);
         float sunUV[2] = { sx / (float)DESIGN_W, sy / (float)DESIGN_H };
 
