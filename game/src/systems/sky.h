@@ -38,6 +38,17 @@ namespace Sky
     float SunStrength(double worldTime);
     Color SunColor(double worldTime);
 
+    // Solar eclipse: how much of the sun disk a moon covers (0 = none, 1 =
+    // full cover). When a moon lines up with the sun, the sky darkens and the
+    // moon casts its shadow on the land.
+    float EclipseStrength(double worldTime);
+
+    // Draws the moon shadow casters into the sun shadow pass. Call inside the
+    // shadow pass while the depth shader is active. The spheres sit near the
+    // player along the moon direction, sized so their shadow matches the moon
+    // disk in the sky. Moons away from the sun draw nothing.
+    void DrawEclipseCasters(double worldTime, Vector3 center);
+
     // Writes the clock text, for example "Day 3  14:05".
     void FormatClock(double worldTime, char* out, int outSize);
 }

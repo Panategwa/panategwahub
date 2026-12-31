@@ -1,4 +1,5 @@
 #include "raylib.h"
+#include "rlgl.h"
 #include "src/systems/game.h"
 #include "src/systems/terrain.h"
 #include "src/systems/sky.h"
@@ -20,6 +21,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
+#include <filesystem>
 #include <string>
 
 // The whole interface is laid out on a fixed 1920x1080 canvas. Every frame is
@@ -29,6 +32,36 @@
 // resolution, instead of assuming the window is 1920x1080.
 static const int DESIGN_WIDTH = 1920;
 static const int DESIGN_HEIGHT = 1080;
+
+// F12 saves a screenshot into a Screenshots folder next to the game.
+static std::string NewScreenshotPath()
+{
+    std::error_code ec;
+    std::filesystem::path dir = std::filesystem::path(GetApplicationDirectory()) / "Screenshots";
+    std::filesystem::create_directories(dir, ec);
+    std::time_t now = std::time(nullptr);
+    std::tm tm = {};
+#ifdef _WIN32
+    localtime_s(&tm, &now);
+#else
+    tm = *std::localtime(&now);
+#endif
+    char name[64];
+    std::strftime(name, sizeof(name), "xenoterra-%Y%m%d-%H%M%S.png", &tm);
+    return (dir / name).string();
+}
+
+static bool SaveGameScreenshot(const std::string& path)
+{
+    // Push the waiting 2D batch to the screen first, so the picture is whole.
+    rlDrawRenderBatchActive();
+    Image image = LoadImageFromScreen();
+    if (image.data == nullptr)
+        return false;
+    bool ok = ExportImage(image, path.c_str());
+    UnloadImage(image);
+    return ok;
+}
 
 static bool EscapePressedOnce()
 {
@@ -309,11 +342,29 @@ int main(int argc, char** argv)
 
     float devClock = 0.0f;
     float devQuitClock = -1.0f;
+    float screenshotToast = 0.0f;
 
     while (game.running && !WindowShouldClose())
     {
         float frameTime = GetFrameTime();
         if (frameTime > 0.1f) frameTime = 0.1f;
+        if (screenshotToast > 0.0f)
+            screenshotToast -= frameTime;
+
+        // When another window has focus (Snipping Tool, a screenshot app, or
+        // any other window), free the mouse and keep the last frame on screen.
+        // The world stops, so the screenshot shows a clean, still picture.
+        if (!devLocal && !IsWindowFocused())
+        {
+            if (game.cursorHidden)
+            {
+                EnableCursor();
+                game.cursorHidden = false;
+            }
+            PollInputEvents();
+            WaitTime(0.03);
+            continue;
+        }
 
         if (IsKeyPressed(KEY_F11))
         {
@@ -767,6 +818,24 @@ int main(int argc, char** argv)
         // Rays sit on top of the scene, in the same screen rectangle.
         if (showRays)
             GodRays::Draw(dest, Sky::SunColor(game.worldTime));
+
+        // F12 saves the picture of this frame. The toast is drawn after the
+        // capture, so it never appears in the screenshot itself.
+        if (IsKeyPressed(KEY_F12))
+        {
+            std::string shotPath = NewScreenshotPath();
+            bool saved = SaveGameScreenshot(shotPath);
+            screenshotToast = saved ? 2.5f : 0.0f;
+            std::printf("SCREENSHOT: %s -> %s\n", shotPath.c_str(), saved ? "ok" : "failed");
+        }
+        if (screenshotToast > 0.0f)
+        {
+            const char* toast = "Screenshot saved";
+            int toastWidth = MeasureText(toast, 24);
+            DrawRectangle(screenWidth / 2 - toastWidth / 2 - 16, 24, toastWidth + 32, 44, Color{ 20, 26, 44, 220 });
+            DrawRectangleLines(screenWidth / 2 - toastWidth / 2 - 16, 24, toastWidth + 32, 44, Color{ 120, 150, 210, 255 });
+            DrawText(toast, screenWidth / 2 - toastWidth / 2, 34, 24, RAYWHITE);
+        }
 
         EndDrawing();
         if (devLocal)

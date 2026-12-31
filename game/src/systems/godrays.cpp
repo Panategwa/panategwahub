@@ -197,26 +197,32 @@ namespace GodRays
         float daylight = Sky::SunStrength(worldTime);
         // Rays grow with the sun's height and fade out when it is at the horizon.
         float lift = Clamp01((dir.y + 0.02f) / 0.10f);
-        float strength = daylight * lift;
+        // A solar eclipse hides the sun, so the rays fade with it.
+        float strength = daylight * lift * (1.0f - 0.9f * Sky::EclipseStrength(worldTime));
         if (strength < 0.02f)
             return;
 
-        // Place the sun on the screen with the same camera the scene uses.
-        float rel = std::atan2(dir.x, dir.z) - player.yaw;
-        while (rel > 3.14159265f) rel -= PI2;
-        while (rel < -3.14159265f) rel += PI2;
-        float elev = std::asinf(dir.y < -1.0f ? -1.0f : (dir.y > 1.0f ? 1.0f : dir.y));
-        float relY = elev - player.pitch;
-        if (rel <= -1.48f || rel >= 1.48f || relY <= -1.40f || relY >= 1.40f)
+        // Place the sun on the screen with the exact camera basis the scene
+        // uses. The old flat atan(tan) form was only right at zero pitch, so
+        // the ray centre drifted away from the real sun at other angles.
+        float cp = std::cos(player.pitch);
+        Vector3 forward = { cp * std::sin(player.yaw), std::sin(player.pitch), cp * std::cos(player.yaw) };
+        Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, Vector3{ 0.0f, 1.0f, 0.0f }));
+        Vector3 up = Vector3CrossProduct(right, forward);
+        float along = Vector3DotProduct(dir, forward);
+        if (along <= 0.08f)
             return;
+        float xc = Vector3DotProduct(dir, right) / along;
+        float yc = Vector3DotProduct(dir, up) / along;
 
         float aspect = (float)DESIGN_W / (float)DESIGN_H;
         float tanHalfY = std::tan(45.0f * DEG2RAD);
         float tanHalfX = tanHalfY * aspect;
-        // The camera looks down -Z of its own basis, so the right side of the
-        // screen is -X when yaw is 0. A flat projection would mirror the sun.
-        float sx = (float)DESIGN_W * 0.5f - (std::tan(rel) / tanHalfX) * ((float)DESIGN_W * 0.5f);
-        float sy = (float)DESIGN_H * 0.5f - (std::tan(relY) / tanHalfY) * ((float)DESIGN_H * 0.5f);
+        // Right of the camera maps to right on the screen.
+        float sx = (float)DESIGN_W * 0.5f + (xc / tanHalfX) * ((float)DESIGN_W * 0.5f);
+        float sy = (float)DESIGN_H * 0.5f - (yc / tanHalfY) * ((float)DESIGN_H * 0.5f);
+        if (sx < -(float)DESIGN_W || sx > (float)DESIGN_W * 2.0f || sy < -(float)DESIGN_H || sy > (float)DESIGN_H * 2.0f)
+            return;
         float sunUV[2] = { sx / (float)DESIGN_W, sy / (float)DESIGN_H };
 
         // Draw the scene depth texture as the source quad: the batch binds it

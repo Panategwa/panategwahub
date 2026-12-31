@@ -12,6 +12,9 @@ namespace
 
     // The sun and moons sit this far from the camera (the world is only 360 wide).
     const float BodyDistance = 700.0f;
+    const float SunRadius = 46.0f;
+    const float SmallMoonRadius = 27.0f;
+    const float BigMoonRadius = 60.0f;
 
     float Clamp01(float v)
     {
@@ -55,7 +58,39 @@ namespace
         float daylight;
         float night;
         float dusk;
+        float eclipse; // 0 = no eclipse, 1 = the sun is fully covered
     };
+
+    // Area of the sun disk covered by a moon disk, as a fraction of the sun
+    // disk. All values are angles in radians.
+    float DiskCoverage(float sunR, float moonR, float sep)
+    {
+        if (sep >= sunR + moonR) return 0.0f;
+        if (sep + sunR <= moonR) return 1.0f;      // total eclipse
+        if (sep + moonR <= sunR)
+        {
+            float r = moonR / sunR;                // annular eclipse: dark centre
+            return r * r;
+        }
+        float d = sep;
+        float a1 = std::acos((d * d + sunR * sunR - moonR * moonR) / (2.0f * d * sunR));
+        float a2 = std::acos((d * d + moonR * moonR - sunR * sunR) / (2.0f * d * moonR));
+        float rad = (-d + sunR + moonR) * (d + sunR - moonR) * (d - sunR + moonR) * (d + sunR + moonR);
+        float area = sunR * sunR * a1 + moonR * moonR * a2 - 0.5f * std::sqrt(rad > 0.0f ? rad : 0.0f);
+        float cover = area / (PI * sunR * sunR);
+        return cover < 0.0f ? 0.0f : (cover > 1.0f ? 1.0f : cover);
+    }
+
+    float EclipseFor(Vector3 sunDir, Vector3 moonDir, float moonRadius)
+    {
+        float d = Vector3DotProduct(sunDir, moonDir);
+        if (d > 1.0f) d = 1.0f;
+        if (d < -1.0f) d = -1.0f;
+        float sep = std::acos(d);
+        float sunAng = std::atan(SunRadius / BodyDistance);
+        float moonAng = std::atan(moonRadius / BodyDistance);
+        return DiskCoverage(sunAng, moonAng, sep);
+    }
 
     SkyState ComputeState(double worldTime)
     {
@@ -74,36 +109,42 @@ namespace
         float smallAngle = (float)(smallTurns - std::floor(smallTurns)) * PI2 + 1.1f;
         s.smallMoonDir = Vector3Normalize(Vector3{ std::cos(smallAngle), std::sin(smallAngle) * 0.85f, 0.30f });
 
-        // Big moon: one orbit every 46 days.
+        // Big moon: one orbit every 46 days. Its path is a little wider than
+        // before so it can line up with the sun for a total solar eclipse.
         double bigTurns = worldTime / ((double)Sky::BigMoonDays * Sky::DayLength);
         float bigAngle = (float)(bigTurns - std::floor(bigTurns)) * PI2 + 2.4f;
-        s.bigMoonDir = Vector3Normalize(Vector3{ std::cos(bigAngle), std::sin(bigAngle) * 0.90f, 0.25f });
+        s.bigMoonDir = Vector3Normalize(Vector3{ std::cos(bigAngle), std::sin(bigAngle) * 0.88f, 0.33f });
 
         s.daylight = Smooth(-0.12f, 0.18f, s.sunDir.y);
         s.night = 1.0f - s.daylight;
         s.dusk = Clamp01(1.0f - std::fabs(s.sunDir.y) / 0.30f);
+
+        // Solar eclipse: either moon can cover part or all of the sun disk.
+        float cover = std::max(EclipseFor(s.sunDir, s.smallMoonDir, SmallMoonRadius),
+                               EclipseFor(s.sunDir, s.bigMoonDir, BigMoonRadius));
+        s.eclipse = Clamp01(cover) * Smooth(-0.02f, 0.08f, s.sunDir.y);
         return s;
     }
 
     // Projects a world direction into screen space for the 90 degree camera.
     bool ProjectDirection(Vector3 dir, const Player& player, int sw, int sh, float& sx, float& sy)
     {
-        float yawObj = std::atan2(dir.x, dir.z);
-        float rel = yawObj - player.yaw;
-        while (rel > PI) rel -= PI2;
-        while (rel < -PI) rel += PI2;
-        float elev = std::asinf(dir.y < -1.0f ? -1.0f : (dir.y > 1.0f ? 1.0f : dir.y));
-        float relY = elev - player.pitch;
-
-        if (rel <= -1.45f || rel >= 1.45f) return false;
-        if (relY <= -1.35f || relY >= 1.35f) return false;
+        // Exact camera basis, the same one the scene camera uses. The flat
+        // angle form before was only right at zero pitch.
+        float cp = std::cos(player.pitch);
+        Vector3 forward = { cp * std::sin(player.yaw), std::sin(player.pitch), cp * std::cos(player.yaw) };
+        Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, Vector3{ 0.0f, 1.0f, 0.0f }));
+        Vector3 up = Vector3CrossProduct(right, forward);
+        float along = Vector3DotProduct(dir, forward);
+        if (along <= 0.08f) return false;
+        float xc = Vector3DotProduct(dir, right) / along;
+        float yc = Vector3DotProduct(dir, up) / along;
 
         float aspect = (float)sw / (float)sh;
         float tanHalfY = std::tan(45.0f * DEG2RAD);
         float tanHalfX = tanHalfY * aspect;
-        // The camera's screen right is -X when yaw is 0, so use the minus sign.
-        sx = (float)sw * 0.5f - (std::tan(rel) / tanHalfX) * ((float)sw * 0.5f);
-        sy = (float)sh * 0.5f - (std::tan(relY) / tanHalfY) * ((float)sh * 0.5f);
+        sx = (float)sw * 0.5f + (xc / tanHalfX) * ((float)sw * 0.5f);
+        sy = (float)sh * 0.5f - (yc / tanHalfY) * ((float)sh * 0.5f);
         return sx > -120.0f && sx < (float)sw + 120.0f && sy > -120.0f && sy < (float)sh + 120.0f;
     }
 
@@ -190,6 +231,8 @@ namespace Sky
         Color dusk = Color{ 232, 126, 78, 255 };
         Color c = MixColor(night, day, s.daylight);
         c = MixColor(c, dusk, s.dusk * 0.45f);
+        // An eclipse pulls the sky toward a deep twilight blue.
+        c = MixColor(c, Color{ 9, 13, 32, 255 }, s.eclipse * 0.82f);
         return c;
     }
 
@@ -205,6 +248,7 @@ namespace Sky
         Color zenithDusk = { 96, 84, 150, 255 };
         Color zenith = MixColor(zenithNight, zenithDay, s.daylight);
         zenith = MixColor(zenith, zenithDusk, s.dusk * 0.35f);
+        zenith = MixColor(zenith, zenithNight, s.eclipse * 0.85f);
 
         // Screen height of the horizon for the current camera pitch.
         float tanHalf = std::tan(45.0f * DEG2RAD);
@@ -226,9 +270,11 @@ namespace Sky
         SkyState s = ComputeState(worldTime);
 
         // 1. Night and dusk tint over the 3D world. It sits under the HUD.
-        if (s.night > 0.01f)
+        // An eclipse makes the day dark like late dusk.
+        float dark = std::max(s.night, s.eclipse * 0.88f);
+        if (dark > 0.01f)
         {
-            int a = (int)(150.0f * s.night);
+            int a = (int)(150.0f * dark);
             DrawRectangle(0, 0, sw, sh, Color{ 8, 14, 38, (unsigned char)(a > 255 ? 255 : a) });
         }
         if (s.dusk > 0.01f)
@@ -238,7 +284,7 @@ namespace Sky
         }
 
         // 2. Stars: fixed places in the sky. Only stars in the view are drawn.
-        if (s.night > 0.05f)
+        if (dark > 0.05f)
         {
             double now = GetTime();
             for (int i = 0; i < 220; i++)
@@ -251,7 +297,7 @@ namespace Sky
                 if (!ProjectDirection(dir, player, sw, sh, x, y)) continue;
 
                 float twinkle = 0.55f + 0.45f * std::sin((float)now * 1.6f + (float)i * 1.7f);
-                int a = (int)(215.0f * s.night * twinkle);
+                int a = (int)(215.0f * dark * twinkle);
                 int size = (Hash01(i * 3 + 3, 91u) > 0.85f) ? 3 : 2;
                 DrawRectangle((int)x, (int)y, size, size, Color{ 235, 240, 255, (unsigned char)(a > 255 ? 255 : a) });
             }
@@ -272,13 +318,15 @@ namespace Sky
             {
                 Vector3 p = BodyPosition(camera, s.sunDir);
                 Color sunColor = MixColor(Color{ 255, 178, 96, 255 }, Color{ 255, 245, 205, 255 }, s.daylight);
-                // The glow spheres do not write depth, so they never hide the sun.
+                // The sun and its glow do not write depth. That keeps the sun
+                // behind the land, but lets a moon in front of the sun draw
+                // over it for a solar eclipse.
                 rlDisableDepthMask();
                 DrawSphereEx(p, 72.0f, 12, 12, Color{ 255, 214, 130, (unsigned char)(30 * vis) });
                 DrawSphereEx(p, 58.0f, 14, 14, Color{ 255, 226, 150, (unsigned char)(66 * vis) });
-                rlDrawRenderBatchActive(); // draw the glow now, with no depth write
-                rlEnableDepthMask();
                 DrawSphereEx(p, 46.0f, 20, 20, Color{ sunColor.r, sunColor.g, sunColor.b, (unsigned char)(255 * vis) });
+                rlDrawRenderBatchActive(); // draw the sun now, with no depth write
+                rlEnableDepthMask();
             }
         }
 
@@ -290,6 +338,8 @@ namespace Sky
             if (BodyInView(camera, s.smallMoonDir, std::atan(r * 1.9f / BodyDistance), aspect))
             {
                 Vector3 p = BodyPosition(camera, s.smallMoonDir);
+                // During an eclipse the moon is a solid black disk over the sun.
+                if (EclipseFor(s.sunDir, s.smallMoonDir, r) > 0.01f) vis = 1.0f;
                 unsigned char a = (unsigned char)(245 * vis);
                 rlDisableDepthMask();
                 DrawSphereEx(p, r * 1.9f, 12, 12, Color{ 170, 200, 255, (unsigned char)(24 * vis) });
@@ -315,6 +365,8 @@ namespace Sky
             if (BodyInView(camera, s.bigMoonDir, std::atan(r * 1.8f / BodyDistance), aspect))
             {
                 Vector3 p = BodyPosition(camera, s.bigMoonDir);
+                // During an eclipse the moon is a solid black disk over the sun.
+                if (EclipseFor(s.sunDir, s.bigMoonDir, r) > 0.01f) vis = 1.0f;
                 unsigned char a = (unsigned char)(250 * vis);
                 rlDisableDepthMask();
                 DrawSphereEx(p, r * 1.8f, 14, 14, Color{ 190, 210, 255, (unsigned char)(26 * vis) });
@@ -346,7 +398,42 @@ namespace Sky
         SkyState s = ComputeState(worldTime);
         // Warm orange light near the horizon, white light high in the sky.
         float warm = s.dusk * 0.9f;
-        return Color{ 255, MixByte(255, 196, warm), MixByte(255, 150, warm), 255 };
+        // An eclipse removes most of the sun light from the land.
+        float dim = 1.0f - 0.72f * s.eclipse;
+        return Color{
+            MixByte(0, 255, dim),
+            MixByte(0, MixByte(255, 196, warm), dim),
+            MixByte(0, MixByte(255, 150, warm), dim),
+            255
+        };
+    }
+
+    float EclipseStrength(double worldTime)
+    {
+        return ComputeState(worldTime).eclipse;
+    }
+
+    void DrawEclipseCasters(double worldTime, Vector3 center)
+    {
+        SkyState s = ComputeState(worldTime);
+        if (s.sunDir.y <= 0.04f)
+            return;
+
+        auto Cast = [&](Vector3 moonDir, float moonRadius)
+        {
+            if (EclipseFor(s.sunDir, moonDir, moonRadius) <= 0.005f)
+                return;
+            // The sphere sits between the sun and the player, close enough to
+            // fit inside the shadow map around the player. Its size gives the
+            // same sky angle as the moon at BodyDistance, so the shadow on the
+            // ground is about the size of the moon's disk.
+            const float D = 110.0f;
+            Vector3 p = Vector3Add(center, Vector3Scale(moonDir, D));
+            float r = D * (moonRadius / BodyDistance);
+            DrawSphereEx(p, r, 20, 18, WHITE);
+        };
+        Cast(s.smallMoonDir, SmallMoonRadius);
+        Cast(s.bigMoonDir, BigMoonRadius);
     }
 
     void FormatClock(double worldTime, char* out, int outSize)

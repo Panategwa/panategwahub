@@ -2238,8 +2238,11 @@ static void DrawShipCrashed(bool shadowPass)
     if (!shadowPass)
     {
         float now = (float)GetTime();
-        rlDisableDepthMask();
+        // Flush the solid batch first: the ship and its ground are still in
+        // this batch, and they must write depth. (When the mask was turned
+        // off first, the terrain drawn later covered parts of the ship.)
         rlDrawRenderBatchActive();
+        rlDisableDepthMask();
         BeginBlendMode(BLEND_ALPHA);
         for (int i = 0; i < 6; i++)
         {
@@ -2391,6 +2394,9 @@ void DrawGameScene(const Game& game, int screenWidth, int screenHeight)
         // EndShadowPass while the depth shader is still active.
         DrawWorld(game, SunLight::ShadowCamera(), 1.0f, true, game.player.position);
         Terrain::DrawDepth(SunLight::DepthShader());
+        // Moons in front of the sun also block the sun light, so a solar
+        // eclipse makes a shadow on the land.
+        Sky::DrawEclipseCasters(game.worldTime, game.player.position);
         SunLight::EndShadowPass();
     }
 
