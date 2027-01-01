@@ -1,13 +1,12 @@
 param(
     [Parameter(Mandatory = $true)][string]$ManifestUrl,
     [Parameter(Mandatory = $true)][string]$GameDir,
-    [Parameter(Mandatory = $true)][string]$StatusFile,
-    [string]$TargetVersion = ""
+    [Parameter(Mandatory = $true)][string]$StatusFile
 )
 
-# Downloads one XenoTerra game version, checks it, and installs it into
-# GameDir\versions\<version>. The launcher starts this script and reads
-# StatusFile for progress.
+# Downloads the XenoTerra game, checks it, and installs it into GameDir.
+# An update replaces the installed game files directly in GameDir.
+# The launcher starts this script and reads StatusFile for progress.
 # StatusFile format: phase|percent|message   (phases: manifest, download,
 # extract, done, error).
 # Saved worlds (GameDir\worlds) and custom sounds (GameDir\sounds) are never
@@ -36,67 +35,57 @@ function Get-TextNoCache {
     finally { $client.Dispose() }
 }
 
-function Get-VersionSlug {
-    param([string]$Version)
-    $slug = ([string]$Version).Trim()
-    $slug = ($slug -replace '[^A-Za-z0-9._-]+', '-').Trim('-')
-    if (-not $slug) { $slug = "version" }
-    return $slug
-}
-
-# Make LinkDir a junction to SharedDir. A real folder from an older layout is
-# merged into SharedDir first, so no saved data is lost.
-function Ensure-SharedLink {
-    param([string]$LinkDir, [string]$SharedDir)
-    $item = Get-Item -LiteralPath $LinkDir -Force -ErrorAction SilentlyContinue
-    if ($item) {
-        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return }
-        foreach ($child in @(Get-ChildItem -LiteralPath $LinkDir -Force)) {
-            $target = Join-Path $SharedDir $child.Name
-            if (-not (Test-Path -LiteralPath $target)) {
-                Copy-Item -LiteralPath $child.FullName -Destination $target -Recurse -Force
+# Remove an old Game\versions folder from older installs. Junction links to the
+# shared worlds and sounds are removed first, so the shared data is safe.
+function Remove-LegacyVersions {
+    param([string]$Dir)
+    if (-not (Test-Path -LiteralPath $Dir)) { return }
+    foreach ($versionFolder in @(Get-ChildItem -LiteralPath $Dir -Directory -Force)) {
+        foreach ($name in @("worlds", "sounds")) {
+            $link = Join-Path $versionFolder.FullName $name
+            $item = Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
+            if (-not $item) { continue }
+            $shared = Join-Path $GameDir $name
+            if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                cmd /c rmdir "$link" 2>$null | Out-Null
+            } else {
+                if (-not (Test-Path -LiteralPath $shared)) { New-Item -ItemType Directory -Path $shared -Force | Out-Null }
+                Get-ChildItem -LiteralPath $link -Force | ForEach-Object {
+                    $target = Join-Path $shared $_.Name
+                    if (-not (Test-Path -LiteralPath $target)) {
+                        Copy-Item -LiteralPath $_.FullName -Destination $target -Recurse -Force
+                    }
+                }
+                Remove-Item -LiteralPath $link -Recurse -Force
             }
         }
-        Remove-Item -LiteralPath $LinkDir -Recurse -Force
+        Remove-Item -LiteralPath $versionFolder.FullName -Recurse -Force -ErrorAction SilentlyContinue
     }
-    try { New-Item -ItemType Junction -Path $LinkDir -Target $SharedDir | Out-Null } catch { }
+    Remove-Item -LiteralPath $Dir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 $zipPath = Join-Path ([IO.Path]::GetTempPath()) ("XenoTerra-game-" + [Guid]::NewGuid().ToString("N") + ".zip")
 $extractDir = Join-Path ([IO.Path]::GetTempPath()) ("XenoTerra-game-" + [Guid]::NewGuid().ToString("N"))
 
 try {
-    Write-Status "manifest" 5 "Checking the game version list..."
+    Write-Status "manifest" 5 "Checking the game version..."
     $manifestRequestUrl = $ManifestUrl
     if ($manifestRequestUrl.IndexOf("?") -ge 0) { $manifestRequestUrl += "&t=" + [DateTime]::UtcNow.Ticks }
     else { $manifestRequestUrl += "?t=" + [DateTime]::UtcNow.Ticks }
     $manifest = (Get-TextNoCache $manifestRequestUrl) | ConvertFrom-Json
     if (-not $manifest -or -not $manifest.url) { throw "The game version file has no download link." }
 
-    # Pick the requested version from the history, or the latest one.
-    $entry = $manifest
-    $wanted = ([string]$TargetVersion).Trim()
-    if ($wanted -and $manifest.versions) {
-        foreach ($candidate in @($manifest.versions)) {
-            if ($candidate -and ([string]$candidate.version).Trim() -eq $wanted) {
-                $entry = $candidate
-                break
-            }
-        }
-    }
-
-    $version = ([string]$entry.version).Trim()
-    if (-not $version) { $version = ([string]$manifest.version).Trim() }
-    $url = ([string]$entry.url).Trim()
-    if (-not $url) { $url = ([string]$manifest.url).Trim() }
+    $version = ([string]$manifest.version).Trim()
+    if (-not $version) { $version = "latest" }
+    $url = ([string]$manifest.url).Trim()
     if ($url -notmatch '^https?://') {
         $base = $ManifestUrl.Substring(0, $ManifestUrl.LastIndexOf('/') + 1)
         $url = $base + $url.TrimStart('/')
     }
     $expectedHash = ""
-    if ($entry.sha256) { $expectedHash = ([string]$entry.sha256).Trim().ToLowerInvariant() }
+    if ($manifest.sha256) { $expectedHash = ([string]$manifest.sha256).Trim().ToLowerInvariant() }
     $expectedSize = 0
-    try { if ($entry.size) { $expectedSize = [int64]$entry.size } } catch { }
+    try { if ($manifest.size) { $expectedSize = [int64]$manifest.size } } catch { }
 
     Write-Status "download" 8 "Downloading XenoTerra $version..."
     $request = [Net.HttpWebRequest]::Create($url)
@@ -168,25 +157,24 @@ try {
         throw "Close XenoTerra before you install or update it."
     }
 
-    # Each version has its own folder: GameDir\versions\<version>.
-    $versionsDir = Join-Path $GameDir "versions"
-    $versionDir = Join-Path $versionsDir (Get-VersionSlug $version)
-    if (-not (Test-Path -LiteralPath $versionDir)) { New-Item -ItemType Directory -Path $versionDir -Force | Out-Null }
+    if (-not (Test-Path -LiteralPath $GameDir)) { New-Item -ItemType Directory -Path $GameDir -Force | Out-Null }
 
-    $oldExe = Join-Path $versionDir "XenoterraEngine.exe"
+    # Replace the old game files in GameDir. Old Game\versions folders are
+    # removed: an update replaces the installed game in one place.
+    $oldExe = Join-Path $GameDir "XenoterraEngine.exe"
     if (Test-Path -LiteralPath $oldExe) { Remove-Item -LiteralPath $oldExe -Force }
-    $oldTextures = Join-Path $versionDir "textures"
+    $oldTextures = Join-Path $GameDir "textures"
     if (Test-Path -LiteralPath $oldTextures) { Remove-Item -LiteralPath $oldTextures -Recurse -Force }
+    Remove-LegacyVersions -Dir (Join-Path $GameDir "versions")
 
     foreach ($item in @(Get-ChildItem -LiteralPath $sourceRoot -Force)) {
         if ($item.Name -ieq "worlds") { continue }
         if ($item.Name -ieq "sounds") { continue }
-        Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $versionDir $item.Name) -Recurse -Force
+        Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $GameDir $item.Name) -Recurse -Force
     }
-    [IO.File]::WriteAllText((Join-Path $versionDir "installed-version.txt"), $version, (New-Object Text.UTF8Encoding($false)))
+    [IO.File]::WriteAllText((Join-Path $GameDir "installed-version.txt"), $version, (New-Object Text.UTF8Encoding($false)))
 
-    # Shared worlds and sounds folders for all versions. Every build reads next
-    # to the exe, so link those folders to the shared ones (junctions need no admin).
+    # Saved worlds and custom sounds stay in GameDir\worlds and GameDir\sounds.
     $sharedWorlds = Join-Path $GameDir "worlds"
     if (-not (Test-Path -LiteralPath $sharedWorlds)) { New-Item -ItemType Directory -Path $sharedWorlds -Force | Out-Null }
     $sharedSounds = Join-Path $GameDir "sounds"
@@ -203,8 +191,6 @@ try {
             }
         }
     }
-    Ensure-SharedLink -LinkDir (Join-Path $versionDir "worlds") -SharedDir $sharedWorlds
-    Ensure-SharedLink -LinkDir (Join-Path $versionDir "sounds") -SharedDir $sharedSounds
 
     Write-Status "done" 100 "XenoTerra $version is installed."
     exit 0

@@ -1,42 +1,8 @@
 {
     "version":  "v0.0.3 - Alpha",
-    "url":  "https://panategwa.github.io/panategwahub/website/downloads/XenoTerra-Windows-v0.0.3---Alpha-c09a51f6.zip",
-    "size":  1283795,
-    "sha256":  "c09a51f6cdf35c39cf5edf745528c6463c55ad9a1ef6ff44d639eb00f9688e8e",
-    "released":  "2026-12-31",
-    "notes":  "Windows 64-bit build v0.0.3 - Alpha.",
-    "versions":  [
-                     {
-                         "version":  "25",
-                         "url":  "https://panategwa.github.io/panategwahub/website/downloads/XenoTerra-Windows-v25-e4e432b6.zip",
-                         "size":  1247521,
-                         "sha256":  "e4e432b65f26ca31b87b18e0b43d8a400373e67f5190c6e95bf59b6ccb8a4609",
-                         "released":  "2026-12-29",
-                         "notes":  "Windows 64-bit build 25."
-                     },
-                     {
-                         "version":  "v0.0.1 - Alpha",
-                         "url":  "https://panategwa.github.io/panategwahub/website/downloads/XenoTerra-Windows-v0.0.1---Alpha-8ae1d820.zip",
-                         "size":  1265241,
-                         "sha256":  "8ae1d820d3eed00a135805275b8cb17848f3fbb98d8ac26c61b77e63e56da0cf",
-                         "released":  "2026-12-30",
-                         "notes":  "Windows 64-bit build v0.0.1 - Alpha."
-                     },
-                     {
-                         "version":  "v0.0.2 - Alpha",
-                         "url":  "https://panategwa.github.io/panategwahub/website/downloads/XenoTerra-Windows-v0.0.2---Alpha-71a3dfbb.zip",
-                         "size":  1274125,
-                         "sha256":  "71a3dfbbf8d45a479ee9c9759d60368389423b65b073afeb3af76d7e56b1c43f",
-                         "released":  "2026-12-31",
-                         "notes":  "Windows 64-bit build v0.0.2 - Alpha."
-                     },
-                     {
-                         "version":  "v0.0.3 - Alpha",
-                         "url":  "https://panategwa.github.io/panategwahub/website/downloads/XenoTerra-Windows-v0.0.3---Alpha-c09a51f6.zip",
-                         "size":  1283795,
-                         "sha256":  "c09a51f6cdf35c39cf5edf745528c6463c55ad9a1ef6ff44d639eb00f9688e8e",
-                         "released":  "2026-12-31",
-                         "notes":  "Windows 64-bit build v0.0.3 - Alpha."
-                     }
-                 ]
+    "url":  "https://panategwa.github.io/panategwahub/website/downloads/XenoTerra-Windows-v0.0.3---Alpha-b127336a.zip",
+    "size":  1282165,
+    "sha256":  "b127336a815cef240efc92baea47dd92d942d4f86158a9bc0e8792f21e978a5b",
+    "released":  "2027-01-01",
+    "notes":  "Windows 64-bit build v0.0.3 - Alpha."
 }

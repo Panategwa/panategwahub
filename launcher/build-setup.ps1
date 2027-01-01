@@ -80,64 +80,17 @@ try {
 $zipSize = (Get-Item -LiteralPath $zipPath).Length
 $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 # Versioned file name: a new build always gets a new URL, so web caches never
-# serve an old zip for a new version file. Old version zips are kept, so the
-# launcher can install and run every version that has ever existed.
+# serve an old zip for a new version file.
 $zipName = "XenoTerra-Windows-$versionSlug-$($zipHash.Substring(0, 8)).zip"
 $versionedZipPath = Join-Path $downloadsDir $zipName
 if (Test-Path -LiteralPath $versionedZipPath) { Remove-Item -LiteralPath $versionedZipPath -Force }
 Move-Item -LiteralPath $zipPath -Destination $versionedZipPath -Force
 $zipPath = $versionedZipPath
-# Remove stale packages of this same version only. Packages of other versions
-# are kept forever so the launcher can install any old version.
+# Remove stale packages of this same version only.
 Get-ChildItem -LiteralPath $downloadsDir -Filter ("XenoTerra-Windows-" + $versionSlug + "-*.zip") |
     Where-Object { $_.Name -ne $zipName } | Remove-Item -Force
 $releaseDate = Get-Date -Format "yyyy-MM-dd"
-$newEntry = [ordered]@{
-    version = $version
-    url = $siteRoot + $zipName
-    size = $zipSize
-    sha256 = $zipHash
-    released = $releaseDate
-    notes = "Windows 64-bit build $version."
-}
-
-# Keep the version history. Each build adds its version to the list and leaves
-# older versions in place so installed launchers can still download them.
 $manifestPath = Join-Path $downloadsDir "game-version.json"
-$versionHistory = @()
-if (Test-Path -LiteralPath $manifestPath) {
-    try {
-        $oldManifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-        if ($oldManifest -and $oldManifest.versions) {
-            foreach ($oldEntry in @($oldManifest.versions)) {
-                if (-not $oldEntry -or -not $oldEntry.version) { continue }
-                $oldVersion = ([string]$oldEntry.version).Trim()
-                if ($oldVersion -eq $version) { continue }
-                $versionHistory += [ordered]@{
-                    version = $oldVersion
-                    url = [string]$oldEntry.url
-                    size = [int64]$oldEntry.size
-                    sha256 = [string]$oldEntry.sha256
-                    released = [string]$oldEntry.released
-                    notes = [string]$oldEntry.notes
-                }
-            }
-        } elseif ($oldManifest -and $oldManifest.version) {
-            $oldVersion = ([string]$oldManifest.version).Trim()
-            if ($oldVersion -ne $version) {
-                $versionHistory += [ordered]@{
-                    version = $oldVersion
-                    url = [string]$oldManifest.url
-                    size = [int64]$oldManifest.size
-                    sha256 = [string]$oldManifest.sha256
-                    released = [string]$oldManifest.released
-                    notes = [string]$oldManifest.notes
-                }
-            }
-        }
-    } catch { }
-}
-$versionHistory += $newEntry
 $manifest = [ordered]@{
     version = $version
     url = $siteRoot + $zipName
@@ -145,7 +98,6 @@ $manifest = [ordered]@{
     sha256 = $zipHash
     released = $releaseDate
     notes = "Windows 64-bit build $version."
-    versions = $versionHistory
 }
 $manifestJson = ($manifest | ConvertTo-Json -Depth 5) + "`n"
 [IO.File]::WriteAllText($manifestPath, $manifestJson, (New-Object Text.UTF8Encoding($false)))

@@ -613,20 +613,8 @@
         .settings-foot .btn + .btn { margin-left: 9px; }
         .settings-foot .settings-done { min-width: 105px; }
 
-        /* Multi-version manager: install, launch and delete any game version. */
-        .versions-heading { margin: 14px 0 6px; color: #6f8fa8; font-size: 8px; font-weight: 800; letter-spacing: 1.5px; }
-        .versions-heading:first-child { margin-top: 4px; }
-        .versions-row { display: -ms-flexbox; display: flex; -ms-flex-align: center; align-items: center; -ms-flex-pack: justify; justify-content: space-between; padding: 10px 0; border-top: 1px solid #1c2c40; }
-        .versions-copy { min-width: 0; padding-right: 12px; }
-        .versions-copy strong { display: block; color: #e8f3ff; font-size: 12px; font-weight: 700; }
-        .versions-copy span { display: block; margin-top: 3px; color: #7f98b0; font-size: 8px; letter-spacing: .5px; word-break: break-all; }
-        .versions-actions { display: -ms-flexbox; display: flex; -ms-flex: 0 0 auto; flex: 0 0 auto; }
-        .versions-actions .btn { -ms-flex: 0 0 auto; flex: 0 0 auto; min-width: 82px; margin-left: 7px; }
-        #versionsList { max-height: 390px; overflow-y: auto; padding: 4px 24px 10px; }
-        .version-select { height: 30px; max-width: 190px; margin-left: 12px; padding: 0 8px; border: 1px solid #2c4a66; border-radius: 5px; background: #0a1525; color: #cfe4f7; font-family: inherit; font-size: 9px; outline: none; }
-        /* Version selection is only shown on the Updates page. */
-        .app.view-home .version-select, .app.view-home #versionsBtn,
-        .app.view-account .version-select, .app.view-account #versionsBtn { display: none; }
+        /* Game version is only shown on the Updates page. */
+        .app.view-home #versionRow, .app.view-account #versionRow { display: none; }
 
         .loading { background: #030712; }
         .loading-sky { background: radial-gradient(ellipse at 69% 37%, #132847 0%, #091426 40%, #030711 82%); }
@@ -1970,12 +1958,6 @@
         var gameDownloadRunning = false;
         var downloadPollTimer = null;
         var installedVersion = "";
-        var downloadingVersion = "";
-        /* Installed game versions live in Game\\versions\\<version>. */
-        var installedVersions = {};
-        var installedVersionOrder = [];
-        var selectedVersionFolder = "";
-        var remoteVersionList = [];
 
         function byId(id) { return document.getElementById(id); }
 
@@ -3444,7 +3426,7 @@
         document.onkeydown = function (evt) {
             evt = evt || window.event;
             var key = evt.key || evt.keyCode;
-            if (key === "Escape" || key === 27) { closeSettings(); closeVersions(); }
+            if (key === "Escape" || key === 27) { closeSettings(); }
         };
 
         function trimText(value) {
@@ -3664,287 +3646,100 @@
             return packaged;
         }
 
-        function versionSlug(version) {
-            var slug = trimText(version).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
-            return slug || "version";
-        }
-
-        function readVersionFile(dir) {
-            try {
-                if (!fso || !dir) return "";
-                var file = fso.BuildPath(dir, "installed-version.txt");
-                if (!fso.FileExists(file)) return "";
-                var stream = fso.OpenTextFile(file, 1, false);
-                var text = stream.AtEndOfStream ? "" : stream.ReadLine();
-                stream.Close();
-                return trimText(text);
-            } catch (versionError) {
-                return "";
-            }
-        }
-
-        /* Old installs kept the game files directly in Game\\. Move them into
-           Game\\versions\\<version> once, so every version works the same way. */
-        function migrateLegacyInstall() {
-            try {
-                if (!fso || !gameDir) return;
-                var legacyExe = fso.BuildPath(gameDir, "XenoterraEngine.exe");
-                if (!fso.FileExists(legacyExe)) return;
-                var version = readVersionFile(gameDir) || "legacy";
-                var versionsRoot = fso.BuildPath(gameDir, "versions");
-                if (!fso.FolderExists(versionsRoot)) fso.CreateFolder(versionsRoot);
-                var target = fso.BuildPath(versionsRoot, versionSlug(version));
-                if (!fso.FolderExists(target)) fso.CreateFolder(target);
-                var names = ["XenoterraEngine.exe", "textures", "sounds", "installed-version.txt"];
-                for (var i = 0; i < names.length; i++) {
-                    var src = fso.BuildPath(gameDir, names[i]);
-                    var dst = fso.BuildPath(target, names[i]);
-                    if (fso.FileExists(src)) {
-                        if (fso.FileExists(dst)) fso.DeleteFile(dst, true);
-                        fso.MoveFile(src, dst);
-                    } else if (fso.FolderExists(src)) {
-                        if (fso.FolderExists(dst)) fso.DeleteFolder(dst, true);
-                        fso.MoveFolder(src, dst);
-                    }
-                }
-                if (!readVersionFile(target)) {
-                    var out = fso.CreateTextFile(fso.BuildPath(target, "installed-version.txt"), true);
-                    out.Write(version);
-                    out.Close();
-                }
-            } catch (migrateError) { }
-        }
-
-        function isJunction(path) {
+        function isJunctionPath(path) {
             try {
                 return wsh.Run('cmd.exe /c fsutil reparsepoint query "' + path + '" >nul 2>nul', 0, true) === 0;
             } catch (reparseError) { return false; }
         }
 
-        /* Every version uses the shared Game\\worlds and Game\\sounds folders.
-           A folder junction lets every build (also older ones that read next to
-           the exe) see the same worlds and custom sounds. */
-        function ensureSharedLink(versionDir, name) {
+        /* Old installs kept the game in Game\versions\<version>. Move the
+           newest installed game up into Game\ and remove the versions folder. */
+        function migrateLegacyVersions() {
             try {
-                if (!fso || !wsh || !gameDir || !versionDir) return;
-                var sharedDir = fso.BuildPath(gameDir, name);
-                if (!fso.FolderExists(sharedDir)) fso.CreateFolder(sharedDir);
-                var linkDir = fso.BuildPath(versionDir, name);
-                if (fso.FolderExists(linkDir)) {
-                    if (isJunction(linkDir)) return;
-                    /* A real folder from an older layout: merge its files into the
-                       shared folder, then replace it with a junction. */
-                    var folder = fso.GetFolder(linkDir);
-                    var files = new Enumerator(folder.Files);
-                    for (; !files.atEnd(); files.moveNext()) {
-                        var file = files.item();
-                        var fileTarget = fso.BuildPath(sharedDir, file.Name);
-                        if (!fso.FileExists(fileTarget)) fso.CopyFile(file.Path, fileTarget, false);
-                        fso.DeleteFile(file.Path, true);
-                    }
-                    var subs = new Enumerator(folder.SubFolders);
-                    for (; !subs.atEnd(); subs.moveNext()) {
-                        var sub = subs.item();
-                        var subTarget = fso.BuildPath(sharedDir, sub.Name);
-                        if (!fso.FolderExists(subTarget)) fso.CopyFolder(sub.Path, subTarget, false);
-                        fso.DeleteFolder(sub.Path, true);
-                    }
-                    fso.DeleteFolder(linkDir, true);
-                }
-                wsh.Run('cmd.exe /c mklink /J "' + linkDir + '" "' + sharedDir + '"', 0, true);
-            } catch (sharedLinkError) { }
-        }
-
-        function ensureWorldsLink(versionDir) {
-            ensureSharedLink(versionDir, "worlds");
-            ensureSharedLink(versionDir, "sounds");
-        }
-
-        /* Delete one version folder without touching the shared worlds and
-           sounds. FSO DeleteFolder follows junctions and would delete their
-           target, so remove the junction links first. */
-        function removeVersionFolder(dir) {
-            if (!fso || !dir || !fso.FolderExists(dir)) return;
-            var linked = ["worlds", "sounds"];
-            for (var i = 0; i < linked.length; i++) {
-                var link = fso.BuildPath(dir, linked[i]);
-                if (fso.FolderExists(link) && isJunction(link)) {
-                    try { wsh.Run('cmd.exe /c rmdir "' + link + '"', 0, true); } catch (unlinkError) { }
-                }
-            }
-            if (fso.FolderExists(dir)) fso.DeleteFolder(dir, true);
-        }
-
-        function scanInstalledVersions() {
-            installedVersions = {};
-            installedVersionOrder = [];
-            if (!fso || !gameDir) return;
-            migrateLegacyInstall();
-            var root = fso.BuildPath(gameDir, "versions");
-            if (!fso.FolderExists(root)) {
-                try { fso.CreateFolder(root); } catch (createError) { }
-            }
-            try {
-                if (fso.FolderExists(root)) {
+                if (!fso || !gameDir) return;
+                var root = fso.BuildPath(gameDir, "versions");
+                if (!fso.FolderExists(root)) return;
+                var installedExe = fso.BuildPath(gameDir, "XenoterraEngine.exe");
+                if (!fso.FileExists(installedExe)) {
+                    var best = "";
+                    var bestVersion = "";
                     var folder = fso.GetFolder(root);
                     var entries = new Enumerator(folder.SubFolders);
                     for (; !entries.atEnd(); entries.moveNext()) {
                         var sub = entries.item();
-                        var exe = fso.BuildPath(sub.Path, "XenoterraEngine.exe");
-                        if (!fso.FileExists(exe)) continue;
+                        if (!fso.FileExists(fso.BuildPath(sub.Path, "XenoterraEngine.exe"))) continue;
                         var ver = readVersionFile(sub.Path) || sub.Name;
-                        installedVersions[sub.Name] = { folder: sub.Name, version: ver, dir: sub.Path, exe: exe };
-                        installedVersionOrder.push(sub.Name);
-                        ensureWorldsLink(sub.Path);
+                        if (!best || ver > bestVersion) { best = sub.Path; bestVersion = ver; }
+                    }
+                    if (best) {
+                        var names = ["XenoterraEngine.exe", "textures", "installed-version.txt"];
+                        for (var i = 0; i < names.length; i++) {
+                            var src = fso.BuildPath(best, names[i]);
+                            var dst = fso.BuildPath(gameDir, names[i]);
+                            if (fso.FileExists(src)) {
+                                if (fso.FileExists(dst)) fso.DeleteFile(dst, true);
+                                fso.MoveFile(src, dst);
+                            } else if (fso.FolderExists(src)) {
+                                if (fso.FolderExists(dst)) fso.DeleteFolder(dst, true);
+                                fso.MoveFolder(src, dst);
+                            }
+                        }
                     }
                 }
-            } catch (scanError) { }
-            installedVersionOrder.sort(function (a, b) {
-                var va = installedVersions[a].version;
-                var vb = installedVersions[b].version;
-                return va < vb ? -1 : (va > vb ? 1 : 0);
-            });
-            if (!selectedVersionFolder || !installedVersions[selectedVersionFolder]) {
-                selectedVersionFolder = installedVersionOrder.length ? installedVersionOrder[installedVersionOrder.length - 1] : "";
-            }
-            gameExe = selectedVersionFolder ? installedVersions[selectedVersionFolder].exe : getInstalledGameExe(gameDir);
+                /* Remove junction links first, so the shared worlds and sounds
+                   folders stay. A real folder from an older layout is merged
+                   into the shared folder first. */
+                var rootFolder = fso.GetFolder(root);
+                var subs = new Enumerator(rootFolder.SubFolders);
+                var versionDirs = [];
+                for (; !subs.atEnd(); subs.moveNext()) versionDirs.push(subs.item().Path);
+                for (var d = 0; d < versionDirs.length; d++) {
+                    var linked = ["worlds", "sounds"];
+                    for (var j = 0; j < linked.length; j++) {
+                        var link = fso.BuildPath(versionDirs[d], linked[j]);
+                        if (!fso.FolderExists(link)) continue;
+                        if (isJunctionPath(link)) {
+                            try { wsh.Run('cmd.exe /c rmdir "' + link + '"', 0, true); } catch (unlinkError) { }
+                        } else {
+                            var shared = fso.BuildPath(gameDir, linked[j]);
+                            if (!fso.FolderExists(shared)) fso.CreateFolder(shared);
+                            var realFolder = fso.GetFolder(link);
+                            var files = new Enumerator(realFolder.Files);
+                            for (; !files.atEnd(); files.moveNext()) {
+                                var file = files.item();
+                                var fileTarget = fso.BuildPath(shared, file.Name);
+                                if (!fso.FileExists(fileTarget)) fso.CopyFile(file.Path, fileTarget, false);
+                            }
+                            var realSubs = new Enumerator(realFolder.SubFolders);
+                            for (; !realSubs.atEnd(); realSubs.moveNext()) {
+                                var realSub = realSubs.item();
+                                var subTarget = fso.BuildPath(shared, realSub.Name);
+                                if (!fso.FolderExists(subTarget)) fso.CopyFolder(realSub.Path, subTarget, false);
+                            }
+                            fso.DeleteFolder(link, true);
+                        }
+                    }
+                }
+                fso.DeleteFolder(root, true);
+            } catch (migrateError) { }
         }
 
         function readInstalledVersion() {
             installedVersion = "";
             try {
-                if (selectedVersionFolder && installedVersions[selectedVersionFolder])
-                    installedVersion = installedVersions[selectedVersionFolder].version;
-                else if (fso && gameDir)
-                    installedVersion = readVersionFile(gameDir);
+                if (fso && gameDir) installedVersion = readVersionFile(gameDir);
             } catch (versionError) {
                 installedVersion = "";
             }
             return installedVersion;
         }
 
-        function refreshVersionSelect() {
-            var select = byId("versionSelect");
-            if (!select) return;
-            select.innerHTML = "";
-            if (!installedVersionOrder.length) {
-                var none = document.createElement("option");
-                none.value = "";
-                none.text = "No versions";
-                select.add(none);
-                select.disabled = true;
-                return;
-            }
-            select.disabled = false;
-            for (var i = 0; i < installedVersionOrder.length; i++) {
-                var info = installedVersions[installedVersionOrder[i]];
-                var option = document.createElement("option");
-                option.value = info.folder;
-                option.text = info.version;
-                if (info.folder === selectedVersionFolder) option.selected = true;
-                select.add(option);
-            }
-        }
-
-        function selectVersion(folder) {
-            if (!folder || !installedVersions[folder]) return;
-            selectedVersionFolder = folder;
-            refreshGameStatus();
-            if (byId("updateDescription") && !checkingUpdates) {
-                byId("updateDescription").innerText = "Ready to launch " + installedVersions[folder].version + ".";
-            }
-            setStatus("updateStatus", "VERSION SELECTED", "ok");
-        }
-
-        function escapeVersionHtml(value) {
-            return String(value === null || value === undefined ? "" : value)
-                .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-        }
-
-        function openVersions() {
-            closeSettings();
-            renderVersions();
-            byId("versionsOverlay").className = "settings-overlay active";
-        }
-
-        function closeVersions() {
-            var overlay = byId("versionsOverlay");
-            if (overlay) overlay.className = "settings-overlay";
-        }
-
-        function renderVersions() {
-            var list = byId("versionsList");
-            if (!list) return;
-            scanInstalledVersions();
-            var html = "<div class='versions-heading'>INSTALLED VERSIONS</div>";
-            if (!installedVersionOrder.length) {
-                html += "<div class='versions-row'><div class='versions-copy'><strong>No versions installed</strong><span>Close this window and click DOWNLOAD GAME.</span></div></div>";
-            }
-            for (var i = 0; i < installedVersionOrder.length; i++) {
-                var info = installedVersions[installedVersionOrder[i]];
-                var selected = info.folder === selectedVersionFolder;
-                html += "<div class='versions-row'><div class='versions-copy'><strong>" + escapeVersionHtml(info.version) + (selected ? " (selected)" : "") + "</strong><span>Game\\versions\\" + escapeVersionHtml(info.folder) + "</span></div>" +
-                    "<div class='versions-actions'>" +
-                    "<button class='btn primary' onclick=\"launchVersion('" + info.folder + "')\">LAUNCH</button>" +
-                    "<button class='btn danger' onclick=\"deleteVersion('" + info.folder + "')\">DELETE</button>" +
-                    "</div></div>";
-            }
-            if (remoteVersionList.length) {
-                html += "<div class='versions-heading'>AVAILABLE VERSIONS</div>";
-                for (var j = 0; j < remoteVersionList.length; j++) {
-                    var remote = remoteVersionList[j];
-                    var have = false;
-                    for (var k = 0; k < installedVersionOrder.length; k++) {
-                        if (installedVersions[installedVersionOrder[k]].version === remote.version) { have = true; break; }
-                    }
-                    html += "<div class='versions-row'><div class='versions-copy'><strong>" + escapeVersionHtml(remote.version) + "</strong><span>" + escapeVersionHtml(remote.released || "") + (have ? " - installed" : "") + "</span></div>" +
-                        "<div class='versions-actions'>" +
-                        (have ? "" : "<button class='btn' onclick=\"downloadVersion('" + escapeVersionHtml(remote.version).replace(/&#39;/g, "") + "')\">DOWNLOAD</button>") +
-                        "</div></div>";
-                }
-            }
-            list.innerHTML = html;
-        }
-
-        function deleteVersion(folder) {
-            var info = installedVersions[folder];
-            if (!info) return;
-            if (gameProcessWasRunning || launchingGame) {
-                showError("Close XenoTerra before deleting a version.");
-                return;
-            }
-            if (!confirm("Delete XenoTerra " + info.version + "? Your worlds and custom sounds stay in the Game folder.")) return;
-            try {
-                removeVersionFolder(info.dir);
-                if (selectedVersionFolder === folder) selectedVersionFolder = "";
-                scanInstalledVersions();
-                refreshGameStatus();
-                renderVersions();
-                setStatus("updateStatus", "VERSION REMOVED", "ok");
-                byId("updateDescription").innerText = "XenoTerra " + info.version + " was removed. Worlds and sounds are kept.";
-            } catch (e) {
-                showError("Could not delete the version: " + e.message);
-            }
-        }
-
-        function launchVersion(folder) {
-            if (!installedVersions[folder]) return;
-            selectVersion(folder);
-            closeVersions();
-            launchGame();
-        }
-
-        function downloadVersion(version) {
-            closeVersions();
-            downloadGame(version);
-        }
 
         function updateBuildLabels() {
             var configValue = byId("buildConfig");
             if (!configValue) return;
             var packaged = false;
-            try { packaged = installedVersionOrder.length > 0 || !!(fso && gameDir && fso.FileExists(fso.BuildPath(gameDir, "XenoterraEngine.exe"))); } catch (configError) { }
+            try { packaged = !!(fso && gameDir && fso.FileExists(fso.BuildPath(gameDir, "XenoterraEngine.exe"))); } catch (configError) { }
             configValue.innerText = packaged ? "Packaged build" : "x64-Debug";
             var sourceValue = byId("sourceControl");
             if (sourceValue) sourceValue.innerText = packaged ? "Release package" : "Git";
@@ -3962,19 +3757,19 @@
             }
 
             try {
-                scanInstalledVersions();
+                migrateLegacyVersions();
                 readInstalledVersion();
-                refreshVersionSelect();
+                gameExe = getInstalledGameExe(gameDir);
+                if (byId("installedVersionLabel")) byId("installedVersionLabel").innerText = installedVersion || "-";
                 var sourcePresent = false;
                 try { sourcePresent = fso.FolderExists(fso.BuildPath(repoRoot, ".git")); } catch (gitFolderError) { }
                 var outputFolderExists = false;
                 try { outputFolderExists = fso.FolderExists(fso.BuildPath(gameDir, "out")); } catch (outputFolderCheckError) { }
                 var packagedExists = false;
-                try { packagedExists = installedVersionOrder.length > 0 || fso.FileExists(fso.BuildPath(gameDir, "XenoterraEngine.exe")); } catch (packagedCheckError) { }
+                try { packagedExists = fso.FileExists(fso.BuildPath(gameDir, "XenoterraEngine.exe")); } catch (packagedCheckError) { }
                 byId("deleteBtn").disabled = !(outputFolderExists || packagedExists);
                 if (byId("verifyBtn")) byId("verifyBtn").disabled = false;
                 if (byId("openFolderBtn")) byId("openFolderBtn").disabled = !fso.FolderExists(gameDir) && !fso.FolderExists(repoRoot);
-                if (byId("versionsBtn")) byId("versionsBtn").disabled = false;
                 if (gameExe && fso.FileExists(gameExe)) {
                     var versionText = installedVersion ? (" " + installedVersion) : "";
                     byId("gameStatus").innerText = "XenoTerra" + versionText + " is installed and ready to launch.";
@@ -3998,7 +3793,6 @@
                     byId("installBtn").disabled = gameDownloadRunning;
                 }
                 updateBuildLabels();
-                if (byId("versionsOverlay") && byId("versionsOverlay").className.indexOf("active") !== -1) renderVersions();
             } catch (e) {
                 byId("gameStatus").innerText = "The game installation could not be checked.";
                 setStatus("gamePill", "CHECK FAILED", "err");
@@ -4039,7 +3833,7 @@
 
             window.setTimeout(function () {
                 try {
-                    var launchFolder = (selectedVersionFolder && installedVersions[selectedVersionFolder]) ? installedVersions[selectedVersionFolder].dir : gameDir;
+                    var launchFolder = gameDir;
                     shell.ShellExecute(gameExe, "", launchFolder, "open", 1);
                     launchSucceeded = true;
                     gameProcessWasRunning = false;
@@ -4413,8 +4207,7 @@
             byId("updateLauncherBtn").disabled = disabled || !updateAvailable || !isGitCheckout() || !launcherIsInsideRepo();
             byId("updateGameBtn").disabled = disabled || !updateAvailable || (!isGitCheckout() && (!fso || !fso.FolderExists(gameDir)));
             byId("checkUpdatesBtn").disabled = disabled || checkingUpdates;
-            byId("deleteBtn").disabled = disabled || !fso || !gameDir || (!fso.FolderExists(fso.BuildPath(gameDir, "out")) && installedVersionOrder.length === 0 && !fso.FileExists(fso.BuildPath(gameDir, "XenoterraEngine.exe")));
-            if (byId("versionsBtn")) byId("versionsBtn").disabled = disabled;
+            byId("deleteBtn").disabled = disabled || !fso || !gameDir || (!fso.FolderExists(fso.BuildPath(gameDir, "out")) && !fso.FileExists(fso.BuildPath(gameDir, "XenoterraEngine.exe")));
             if (byId("verifyBtn")) byId("verifyBtn").disabled = disabled;
             if (byId("openFolderBtn")) byId("openFolderBtn").disabled = disabled || !fso || (!fso.FolderExists(gameDir) && !fso.FolderExists(repoRoot));
         }
@@ -4498,7 +4291,7 @@
 
         function updateGame() {
             if (!isGitCheckout()) {
-                downloadGame("");
+                downloadGame();
                 return;
             }
             startGitAction("Updating game source files...", "git pull --ff-only origin " + remoteBranch, function () {
@@ -4512,30 +4305,6 @@
 
         function deleteGame() {
             if (!fso || !gameDir) return;
-            // Installed versions: remove the selected version only. Worlds and
-            // custom sounds stay in the shared Game folder.
-            scanInstalledVersions();
-            if (selectedVersionFolder && installedVersions[selectedVersionFolder]) {
-                if (gameProcessWasRunning || launchingGame) {
-                    showError("Close XenoTerra before deleting a version.");
-                    return;
-                }
-                var selectedInfo = installedVersions[selectedVersionFolder];
-                if (!confirm("Delete XenoTerra " + selectedInfo.version + "? Your worlds and custom sounds stay in the Game folder.")) return;
-                clearError();
-                try {
-                    removeVersionFolder(selectedInfo.dir);
-                    selectedVersionFolder = "";
-                    scanInstalledVersions();
-                    refreshGameStatus();
-                    setStatus("updateStatus", "VERSION REMOVED", "ok");
-                    byId("updateDescription").innerText = "XenoTerra " + selectedInfo.version + " was removed. Worlds and sounds are kept.";
-                } catch (e) {
-                    showError("Could not remove the game files: " + e.message);
-                    setStatus("updateStatus", "REMOVE FAILED", "err");
-                }
-                return;
-            }
             var packaged = false;
             try { packaged = fso.FileExists(fso.BuildPath(gameDir, "XenoterraEngine.exe")); } catch (packagedError) { }
             var question = packaged ? "Remove the installed game files? Your saved worlds stay in the Game folder." : "Delete the local Game\\out build folder? This removes compiled build files, not your source code.";
@@ -4574,7 +4343,7 @@
                 return;
             }
             if (!isGitCheckout()) {
-                downloadGame("");
+                downloadGame();
                 return;
             }
             var sourcePresent = false;
@@ -4664,24 +4433,15 @@
                         try {
                             var manifest = JSON.parse(request.responseText);
                             var latest = trimText(manifest && manifest.version);
-                            remoteVersionList = [];
-                            if (manifest && manifest.versions) {
-                                for (var vi = manifest.versions.length - 1; vi >= 0; vi--) {
-                                    var entry = manifest.versions[vi];
-                                    if (!entry || !trimText(entry.version)) continue;
-                                    remoteVersionList.push({ version: trimText(entry.version), released: trimText(entry.released), url: trimText(entry.url) });
-                                }
-                            }
-                            if (!remoteVersionList.length && latest) remoteVersionList.push({ version: latest, released: trimText(manifest.released), url: trimText(manifest.url) });
                             var local = readInstalledVersion();
-                            if (!local && !installedVersionOrder.length) {
+                            if (!local && !fso.FileExists(fso.BuildPath(gameDir, "XenoterraEngine.exe"))) {
                                 setStatus("updateStatus", "GAME NOT INSTALLED", "warn");
                                 byId("updateDescription").innerText = latest ? ("The latest game version is " + latest + ". Click Download Game to install it.") : "The game is not installed yet.";
                                 setUpdateButtonsEnabled(false);
                             } else if (latest && latest !== local) {
                                 updateAvailable = true;
                                 setStatus("updateStatus", "UPDATE AVAILABLE", "warn");
-                                byId("updateDescription").innerText = "Game update available: " + latest + " (selected: " + local + "). Click Update Game to install it. Use VERSION to run or delete any installed version.";
+                                byId("updateDescription").innerText = "Game update available: " + latest + " (installed: " + local + "). Click Update Game to install it.";
                                 byId("updateGameBtn").disabled = false;
                                 byId("updateLauncherBtn").disabled = true;
                                 byId("checkUpdatesBtn").disabled = false;
@@ -4696,7 +4456,6 @@
                                 setStatus("updateStatus", "UPDATE AVAILABLE", "warn");
                                 byId("updateDescription").innerText = "A launcher update is available. Click UPDATE LAUNCHER to install it.";
                             });
-                            if (byId("versionsOverlay") && byId("versionsOverlay").className.indexOf("active") !== -1) renderVersions();
                         } catch (parseError) {
                             finishUpdateCheckError("The game version file could not be read.");
                         }
@@ -4761,14 +4520,6 @@
             byId("activityDot").className = "channel-dot";
             if (ok) {
                 clearError();
-                scanInstalledVersions();
-                if (downloadingVersion) {
-                    for (var folderName in installedVersions) {
-                        if (!installedVersions.hasOwnProperty(folderName)) continue;
-                        if (installedVersions[folderName].version === downloadingVersion) { selectedVersionFolder = folderName; break; }
-                    }
-                }
-                downloadingVersion = "";
                 refreshGameStatus();
                 setStatus("updateStatus", "GAME INSTALLED", "ok");
                 byId("updateDescription").innerText = installedVersion ? ("XenoTerra " + installedVersion + " is installed.") : "The game is installed.";
@@ -4783,10 +4534,9 @@
             }
         }
 
-        function downloadGame(targetVersion) {
+        function downloadGame() {
             if (gameDownloadRunning || commandRunning || !fso || !wsh || !gameDir) return;
             clearError();
-            downloadingVersion = trimText(targetVersion || "");
             gameDownloadRunning = true;
             setStatus("gamePill", "DOWNLOADING", "warn");
             byId("gameStatus").innerText = "Preparing to download the game...";
@@ -4813,8 +4563,7 @@
                 return;
             }
 
-            var targetArg = downloadingVersion ? (" -TargetVersion '" + downloadingVersion.replace(/'/g, "''") + "'") : "";
-            var psCommand = "& '" + scriptPath + "' -ManifestUrl '" + GAME_MANIFEST_URL + "' -GameDir '" + gameDir + "' -StatusFile '" + statusFile + "'" + targetArg;
+            var psCommand = "& '" + scriptPath + "' -ManifestUrl '" + GAME_MANIFEST_URL + "' -GameDir '" + gameDir + "' -StatusFile '" + statusFile + "'";
             var command = 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + psCommand + '"';
             startDownloadPolling(statusFile);
             runCmd(command, launcherDir, function (result) {
@@ -5197,15 +4946,12 @@
                     <div class="detail-list">
                         <div class="detail-row"><span class="detail-label">UPDATE CHANNEL</span><span class="detail-value" id="remoteBranchLabel">GitHub</span></div>
                         <div class="detail-row"><span class="detail-label">SOURCE CONTROL</span><span class="detail-value" id="sourceControl">Git</span></div>
-                        <div class="detail-row"><span class="detail-label">VERSION</span><select class="version-select" id="versionSelect" title="Game version to launch" onchange="selectVersion(this.value)"></select></div>
+                        <div class="detail-row" id="versionRow"><span class="detail-label">VERSION</span><span class="detail-value" id="installedVersionLabel">-</span></div>
                     </div>
                     <div class="panel-actions">
                         <button class="btn" id="updateLauncherBtn" onclick="updateLauncher()" disabled>UPDATE LAUNCHER</button>
                         <button class="btn" id="updateGameBtn" onclick="updateGame()" disabled>UPDATE GAME</button>
                         <button class="btn" id="checkUpdatesBtn" onclick="checkUpdates()">CHECK AGAIN</button>
-                    </div>
-                    <div class="panel-actions">
-                        <button class="btn" id="versionsBtn" onclick="openVersions()">VERSION</button>
                     </div>
                     
                 </section>
@@ -5258,22 +5004,6 @@
             <button class="btn primary play-button" id="playButton" onclick="launchGame()" disabled><span class="play-arrow">&#9654;</span> LAUNCH GAME</button>
         </section>
         <footer class="footer"><div><strong>XENOTERRA</strong> &nbsp; / &nbsp; GAME LAUNCHER</div><div>PANATEGWA</div></footer>
-        <div class="settings-overlay" id="versionsOverlay" tabindex="-1">
-            <section class="settings-modal" role="dialog" aria-label="Game versions">
-                <div class="settings-modal-head">
-                    <div>
-                        <div class="settings-kicker">XENOTERRA // VERSION MANAGER</div>
-                        <h2>Game versions</h2>
-                        <p>Launch any installed version. Delete removes that version only: your worlds and custom sounds stay in the Game folder.</p>
-                    </div>
-                    <button class="modal-close" onclick="closeVersions()" title="Close versions">&#215;</button>
-                </div>
-                <div id="versionsList"></div>
-                <div class="settings-foot">
-                    <button class="btn primary settings-done" onclick="closeVersions()">DONE</button>
-                </div>
-            </section>
-        </div>
         <div class="settings-overlay" id="settingsOverlay" tabindex="-1">
             <section class="settings-modal" role="dialog" aria-label="Launcher settings">
                 <div class="settings-modal-head">

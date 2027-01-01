@@ -22,8 +22,6 @@ static int renamingWorldIndex = -1;
 static bool renameInputActive = false;
 // Index of the world whose Delete button is waiting for a second click.
 static int deleteConfirmIndex = -1;
-// World waiting for the player to confirm loading an old-version world.
-static int versionWarningWorldIndex = -1;
 
 void ShowMenuError(const char* message)
 {
@@ -144,38 +142,6 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
     DrawMenuErrorToast(screenWidth);
 
     std::vector<WorldData> worlds = GetWorldList();
-
-    // Old-world warning: the world can still be loaded, but the player sees
-    // which version made it first. Cancel goes back to the world list.
-    if (versionWarningWorldIndex >= 0 && versionWarningWorldIndex < (int)worlds.size())
-    {
-        DrawRectangle(0, 0, screenWidth, screenHeight, Color{ 0, 0, 0, 150 });
-        int w = 760;
-        int h = 320;
-        int x = screenWidth / 2 - w / 2;
-        int y = screenHeight / 2 - h / 2;
-        DrawPanelBox(Rectangle{ (float)x, (float)y, (float)w, (float)h }, Styles::PanelBg, Styles::PanelBorder);
-        DrawText("Old world version", x + 32, y + 28, 34, Color{ 255, 210, 120, 255 });
-        std::string line1 = "\"" + worlds[versionWarningWorldIndex].name + "\" was saved with " + WorldVersionLabel(worlds[versionWarningWorldIndex].gameVersion) + ".";
-        std::string line2 = std::string("You are running ") + Styles::game_version + ".";
-        DrawText(line1.c_str(), x + 32, y + 86, 22, RAYWHITE);
-        DrawText(line2.c_str(), x + 32, y + 120, 22, RAYWHITE);
-        DrawText("You can still join this world, but some things may not work correctly.", x + 32, y + 166, 20, Color{ 190, 205, 230, 255 });
-        Rectangle playBtn = { (float)(x + 32), (float)(y + h - 84), 320.0f, 48.0f };
-        Rectangle cancelBtn = { (float)(x + w - 32 - 240), (float)(y + h - 84), 240.0f, 48.0f };
-        if (DrawUiButton(playBtn, "Join anyway", Color{ 240, 200, 120, 255 }))
-        {
-            selectedWorldIndex = versionWarningWorldIndex;
-            versionWarningWorldIndex = -1;
-            return MainMenuAction::Play;
-        }
-        if (DrawUiButton(cancelBtn, "Cancel"))
-        {
-            versionWarningWorldIndex = -1;
-            selectedWorldIndex = -1;
-        }
-        return MainMenuAction::None;
-    }
 
     // ---- Left side: Create New World panel ----
     int leftX = Styles::SelectionLeftX;
@@ -440,11 +406,6 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
             if (DrawUiButton(worldBtn, worlds[i].name.c_str()))
             {
                 selectedWorldIndex = (int)i;
-                if (IsOldWorldVersion(worlds[i].gameVersion))
-                {
-                    versionWarningWorldIndex = (int)i;
-                    return MainMenuAction::None;
-                }
                 return MainMenuAction::Play;
             }
         }
@@ -545,6 +506,11 @@ MainMenuAction DrawWorldSelection(int screenWidth, int screenHeight)
         (float)Styles::BackBtnHeight
     };
     if (DrawUiButton(backBtn, "Back")) return MainMenuAction::Quit;
+
+    std::string ver = Styles::game_version;
+    DrawText(ver.c_str(),
+        screenWidth - MeasureText(ver.c_str(), 20) - 24,
+        screenHeight - 44, 20, Styles::HintTextColor);
 
     return MainMenuAction::None;
 }
