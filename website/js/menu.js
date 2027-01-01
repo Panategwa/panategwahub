@@ -110,7 +110,7 @@
       '<div class="menu-scroll">',
       '    <div class="line">',
       '      <div class="menu-main-title">The Panategwa Hub</div>',
-      '      <div class="menu-sub-title">0.0.3 - Alpha, Internal Testing</div>',
+      '      <div class="menu-sub-title">0.0.4 - Alpha, Internal Testing</div>',
       '      <div class="menu-site-time" id="menu-site-time">On the site for: --</div>',
       "    </div>",
       "",

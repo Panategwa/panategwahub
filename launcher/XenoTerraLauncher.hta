@@ -1956,6 +1956,7 @@
         var launcherUpdateAvailable = false;
         var GAME_MANIFEST_URL = SITE_BASE + "downloads/game-version.json";
         var gameDownloadRunning = false;
+        var verifyRunning = false;
         var downloadPollTimer = null;
         var installedVersion = "";
 
@@ -3374,30 +3375,75 @@
         }
 
 
+        /* Scan the game folder against the release package. Missing or damaged
+           files are copied again. Saved worlds and custom sounds are kept. */
         function verifyBuild() {
             clearError();
-            if (!fso || !gameExe) {
+            if (!fso || !wsh || !gameDir) {
                 showError("The launcher has not finished initializing.");
                 return;
             }
+            if (verifyRunning || gameDownloadRunning || commandRunning) return;
+            var launcherDir = fso.GetParentFolderName(launcherFile);
+            var scriptPath = fso.BuildPath(launcherDir, "DownloadGame.ps1");
+            if (!fso.FileExists(scriptPath)) {
+                showError("The verify script was not found next to the launcher. Run the setup file again.");
+                return;
+            }
+            verifyRunning = true;
+            if (byId("verifyBtn")) byId("verifyBtn").disabled = true;
+            setStatus("gamePill", "SCANNING", "warn");
+            byId("gameStatus").innerText = "Scanning the game folder for missing or damaged files...";
+            byId("activityStatus").innerText = "CHECKING FILES";
+            byId("activityDot").className = "channel-dot activity-dot working";
+            byId("dockState").innerText = "SCANNING FILES";
+            byId("playButton").disabled = true;
+
+            var statusFile = "";
             try {
-                var exists = fso.FileExists(gameExe);
-                var gameFolderExists = fso.FolderExists(gameDir);
-                var buildFolder = fso.BuildPath(gameDir, "out\\build\\x64-Debug");
-                var buildFolderExists = fso.FolderExists(buildFolder);
-                if (exists) {
-                    setStatus("gamePill", "BUILD VERIFIED", "ok");
-                    byId("gameStatus").innerText = "Verification complete. XenoterraEngine.exe is present and ready to launch.";
-                    byId("dockState").innerText = "READY TO LAUNCH";
-                    byId("playButton").disabled = false;
+                statusFile = fso.BuildPath(fso.GetSpecialFolder(2), "XenoTerra-verify-status.txt");
+                if (fso.FileExists(statusFile)) fso.DeleteFile(statusFile, true);
+            } catch (prepareError) {
+                finishVerify(false, "Could not prepare the file check: " + prepareError.message);
+                return;
+            }
+
+            var verifyTimer = window.setInterval(function () {
+                var status = readDownloadStatus(statusFile);
+                if (!status || !status.message || status.phase === "error") return;
+                byId("gameStatus").innerText = status.message;
+            }, 250);
+
+            var psCommand = "& '" + scriptPath + "' -ManifestUrl '" + GAME_MANIFEST_URL + "' -GameDir '" + gameDir + "' -StatusFile '" + statusFile + "' -Verify";
+            var command = 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + psCommand + '"';
+            runCmd(command, launcherDir, function (result) {
+                window.clearInterval(verifyTimer);
+                var status = readDownloadStatus(statusFile);
+                if (result.code === 0 && status && status.phase === "done") {
+                    finishVerify(true, status.message);
                 } else {
-                    setStatus("gamePill", "BUILD NOT FOUND", "warn");
-                    byId("gameStatus").innerText = gameFolderExists ? "The Game folder exists, but XenoterraEngine.exe is missing. Click Download Game to install it." : "The Game folder was not found. Click Download Game to install it.";
-                    byId("dockState").innerText = "BUILD MISSING";
-                    byId("playButton").disabled = true;
+                    var details = (status && status.phase === "error" && status.message) ? status.message : "";
+                    if (!details) details = trimText(result.err) || trimText(result.out) || ("The verify script returned exit code " + result.code + ".");
+                    finishVerify(false, details);
                 }
-            } catch (e) {
-                showError("Build verification failed: " + e.message);
+            });
+        }
+
+        function finishVerify(ok, message) {
+            verifyRunning = false;
+            byId("activityStatus").innerText = "LOCAL CLIENT";
+            byId("activityDot").className = "channel-dot";
+            if (byId("verifyBtn")) byId("verifyBtn").disabled = false;
+            refreshGameStatus();
+            if (ok) {
+                clearError();
+                setStatus("gamePill", "BUILD VERIFIED", "ok");
+                byId("gameStatus").innerText = message || "Scan complete. All game files are intact.";
+                if (fso.FileExists(gameExe)) byId("dockState").innerText = "READY TO LAUNCH";
+            } else {
+                showError("Build verification failed: " + message);
+                setStatus("gamePill", "VERIFY FAILED", "err");
+                byId("gameStatus").innerText = "The game files could not be repaired. Check your connection and try again.";
             }
         }
 
@@ -3635,6 +3681,17 @@
             } catch (e) {
                 callback(false);
             }
+        }
+
+        function readVersionFile(dir) {
+            try {
+                var path = fso.BuildPath(dir, "installed-version.txt");
+                if (!fso.FileExists(path)) return "";
+                var stream = fso.OpenTextFile(path, 1, false);
+                var text = stream.AtEndOfStream ? "" : stream.ReadAll();
+                stream.Close();
+                return trimText(text);
+            } catch (e) { return ""; }
         }
 
         function getInstalledGameExe(dir) {
@@ -4535,7 +4592,7 @@
         }
 
         function downloadGame() {
-            if (gameDownloadRunning || commandRunning || !fso || !wsh || !gameDir) return;
+            if (gameDownloadRunning || verifyRunning || commandRunning || !fso || !wsh || !gameDir) return;
             clearError();
             gameDownloadRunning = true;
             setStatus("gamePill", "DOWNLOADING", "warn");

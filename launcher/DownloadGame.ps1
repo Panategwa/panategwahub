@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$ManifestUrl,
     [Parameter(Mandatory = $true)][string]$GameDir,
-    [Parameter(Mandatory = $true)][string]$StatusFile
+    [Parameter(Mandatory = $true)][string]$StatusFile,
+    [switch]$Verify
 )
 
 # Downloads the XenoTerra game, checks it, and installs it into GameDir.
@@ -33,6 +34,39 @@ function Get-TextNoCache {
     $client.CachePolicy = New-Object Net.Cache.HttpRequestCachePolicy([Net.Cache.HttpRequestCacheLevel]::NoCache)
     try { return $client.DownloadString($Url) }
     finally { $client.Dispose() }
+}
+
+# Compare the package files with the installed game folder. Missing or
+# damaged files are copied again. Saved worlds and custom sounds are skipped.
+function Repair-GameFiles {
+    param([string]$Source, [string]$Destination)
+    foreach ($item in @(Get-ChildItem -LiteralPath $Source -Force)) {
+        if ($item.Name -ieq "worlds" -or $item.Name -ieq "sounds" -or $item.Name -ieq "installed-version.txt") { continue }
+        $target = Join-Path $Destination $item.Name
+        if ($item.PSIsContainer) {
+            if (-not (Test-Path -LiteralPath $target)) {
+                New-Item -ItemType Directory -Path $target -Force | Out-Null
+                $script:repairCount++
+            }
+            Repair-GameFiles -Source $item.FullName -Destination $target
+        } else {
+            $needsCopy = $false
+            if (-not (Test-Path -LiteralPath $target)) {
+                $needsCopy = $true
+            } else {
+                $existing = Get-Item -LiteralPath $target -Force
+                if ($existing.Length -ne $item.Length) {
+                    $needsCopy = $true
+                } elseif ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash) {
+                    $needsCopy = $true
+                }
+            }
+            if ($needsCopy) {
+                Copy-Item -LiteralPath $item.FullName -Destination $target -Force
+                $script:repairCount++
+            }
+        }
+    }
 }
 
 # Remove an old Game\versions folder from older installs. Junction links to the
@@ -87,7 +121,9 @@ try {
     $expectedSize = 0
     try { if ($manifest.size) { $expectedSize = [int64]$manifest.size } } catch { }
 
-    Write-Status "download" 8 "Downloading XenoTerra $version..."
+    $activity = "Downloading"
+    if ($Verify) { $activity = "Checking" }
+    Write-Status "download" 8 ("{0} XenoTerra {1}..." -f $activity, $version)
     $request = [Net.HttpWebRequest]::Create($url)
     $request.UserAgent = "XenoTerraLauncher"
     $request.Timeout = 30000
@@ -111,10 +147,10 @@ try {
                     $lastReport = $now
                     if ($total -gt 0) {
                         $percent = [int](8 + [Math]::Min(82, ($received / $total) * 82))
-                        $message = "Downloading XenoTerra {0}... {1} / {2} MB" -f $version, [Math]::Round($received / 1MB, 1), [Math]::Round($total / 1MB, 1)
+                        $message = "{0} XenoTerra {1}... {2} / {3} MB" -f $activity, $version, [Math]::Round($received / 1MB, 1), [Math]::Round($total / 1MB, 1)
                     } else {
                         $percent = 40
-                        $message = "Downloading XenoTerra {0}... {1} MB" -f $version, [Math]::Round($received / 1MB, 1)
+                        $message = "{0} XenoTerra {1}... {2} MB" -f $activity, $version, [Math]::Round($received / 1MB, 1)
                     }
                     Write-Status "download" $percent $message
                 }
@@ -153,6 +189,48 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $sourceRoot "XenoterraEngine.exe"))) {
         throw "The downloaded package does not contain XenoterraEngine.exe."
     }
+    if ($Verify) {
+        Write-Status "verify" 96 "Scanning game files for missing or damaged files..."
+        if (Get-Process -Name "XenoterraEngine" -ErrorAction SilentlyContinue) {
+            throw "Close XenoTerra before you verify or repair it."
+        }
+        if (-not (Test-Path -LiteralPath $GameDir)) { New-Item -ItemType Directory -Path $GameDir -Force | Out-Null }
+        $script:repairCount = 0
+        Repair-GameFiles -Source $sourceRoot -Destination $GameDir
+        foreach ($shared in @("worlds", "sounds")) {
+            $sharedPath = Join-Path $GameDir $shared
+            if (-not (Test-Path -LiteralPath $sharedPath)) {
+                New-Item -ItemType Directory -Path $sharedPath -Force | Out-Null
+                $script:repairCount++
+            }
+        }
+        $versionPath = Join-Path $GameDir "installed-version.txt"
+        $versionText = ""
+        if (Test-Path -LiteralPath $versionPath) { $versionText = [IO.File]::ReadAllText($versionPath).Trim() }
+        if ($versionText -ne $version) {
+            [IO.File]::WriteAllText($versionPath, $version, (New-Object Text.UTF8Encoding($false)))
+            $script:repairCount++
+        }
+        # Add default sounds only when they are missing. Custom sounds are kept.
+        $packageSounds = Join-Path $sourceRoot "sounds"
+        if (Test-Path -LiteralPath $packageSounds) {
+            $sharedSounds = Join-Path $GameDir "sounds"
+            foreach ($soundFile in @(Get-ChildItem -LiteralPath $packageSounds -Force)) {
+                $soundTarget = Join-Path $sharedSounds $soundFile.Name
+                if (-not (Test-Path -LiteralPath $soundTarget)) {
+                    Copy-Item -LiteralPath $soundFile.FullName -Destination $soundTarget -Recurse -Force
+                    $script:repairCount++
+                }
+            }
+        }
+        if ($script:repairCount -gt 0) {
+            Write-Status "done" 100 ("Scan complete. {0} missing or damaged file(s) repaired." -f $script:repairCount)
+        } else {
+            Write-Status "done" 100 "Scan complete. All game files are intact."
+        }
+        exit 0
+    }
+
     if (Get-Process -Name "XenoterraEngine" -ErrorAction SilentlyContinue) {
         throw "Close XenoTerra before you install or update it."
     }
